@@ -154,3 +154,25 @@ class ValueTransfers(unittest.TestCase):
         self.assertEqual(candidate.read_bytes(), donor.read_bytes())
         self.cli('rsz', 'transfer', *args, '--field', 'missing', '-o', self.output, status=2)
         self.assertFalse(self.output.exists())
+
+    @unittest.skipUnless(os.getenv('REASY_MHR_EPV') and os.getenv('REASY_MHWA_EPV'),
+                         'Requires the Rise common and Wilds beta EPV fixtures')
+    def test_pfb18_list_to_pfb17_array_across_registries(self):
+        from file_handlers.rsz.inspection import load_rsz
+        from tools.cli.runtime import MHR_REGISTRY
+        from utils.type_registry import TypeRegistry
+        source = Path(os.environ['REASY_MHR_EPV'])
+        donor = Path(os.environ['REASY_MHWA_EPV'])
+        registry = Path(MHR_REGISTRY).with_name('rszmhwilds_obt.json')
+        out = self.folder / 'converted.pfb.17'
+        report = self.cli('rsz', 'transfer', source, '--donor', donor, '--donor-registry', registry,
+                          '--instance', 12, '--donor-instance', 370, '--field', 'Elements[2]',
+                          '--donor-field', 'v1[13]', '--merge-objects', '-o', out)['details']
+        self.assertEqual(report['merged_objects'], 2)
+        self.assertEqual(report['copied_instances'], 0)
+        self.assertIn('Elements[2].GUID', [r['field'] for r in report['skipped']])
+        rise = TypeRegistry(str(MHR_REGISTRY))
+        old, new = load_rsz(source, rise), load_rsz(out, rise)
+        self.assertEqual(new.object_table, old.object_table)
+        self.assertEqual(new.parsed_elements[5]['GroupNameLv0'].value.rstrip('\0'), 'Group_4')
+        self.assertEqual(new.parsed_elements[6]['GUID'].guid_str, old.parsed_elements[6]['GUID'].guid_str)

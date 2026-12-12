@@ -8,6 +8,13 @@ from utils.enum_manager import registry_enums
 from utils.rsz_game import infer_registry_game
 
 
+def element_type(native):
+    prefix = 'System.Collections.Generic.List`1<'
+    if native.startswith(prefix) and native.endswith('>'):
+        return native[len(prefix):-1]
+    return native[:-2] if native.endswith('[]') else native
+
+
 def _members(registry, native_type):
     entry = registry_enums(registry.json_path).get(native_type, [])
     return entry["values"] if isinstance(entry, dict) else entry

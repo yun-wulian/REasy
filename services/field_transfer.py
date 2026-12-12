@@ -4,7 +4,10 @@ from dataclasses import dataclass, field
 
 
 def _check(value):
-    if isinstance(value, (list, tuple)):
+    if isinstance(value, dict):
+        for part in value.values():
+            _check(part)
+    elif isinstance(value, (list, tuple)):
         for part in value:
             _check(part)
     elif isinstance(value, float) and not math.isfinite(value):

@@ -6,11 +6,11 @@ import re
 
 from services.field_transfer import TransferPlan
 from .graph_copy import copy_graph
-from .inspection import graph_value, scalar, type_name
+from .inspection import element_type, graph_value, scalar, type_name
 from .rsz_data_types import ArrayData, ObjectData, StructData, UserDataData
 from .rsz_instance_operations import RszInstanceOperations
 from .scalar_editing import verified_bytes
-from .utils.rsz_field_utils import update_references_with_mapping
+from .utils.rsz_field_utils import VALUE_COMPONENTS, update_references_with_mapping
 
 _REF = (ObjectData, UserDataData)
 
@@ -28,7 +28,10 @@ def _select(fields, name):
 
 
 def _signature(item):
-    return type(item), getattr(item, 'orig_type', None), getattr(item, 'element_class', None)
+    native = getattr(item, 'orig_type', '') or ''
+    if isinstance(item, (ArrayData, ObjectData, UserDataData)):
+        native = element_type(native)
+    return type(item), native, getattr(item, 'element_class', None)
 
 
 def _refs(fields):
@@ -54,6 +57,8 @@ def _summary(doc, item):
         value = scalar(item)
         if len(value) <= 32:
             return value
+    elif type(item).__name__ in VALUE_COMPONENTS:
+        return scalar(item)
     else:
         if type(getattr(item, 'value', None)) not in (int, float, str, bool):
             raise ValueError(f'Unsupported field type {type(item).__name__}')
@@ -115,14 +120,24 @@ class FieldTransfer:
                 raise ValueError(f'{path}: shared reference topology differs')
         self.pairs[ids[0]] = ids[1:]
         banks = self._banks(ids)
+        layouts = {(doc.instance_infos[index].type_id, doc.instance_infos[index].crc)
+                   for (doc, _), index in zip(self.documents, ids, strict=True)}
         for name in dict.fromkeys(k for bank in banks for k in bank):
             child = f'{path}.{name}'
+            if len(layouts) > 1 and re.fullmatch(r'v\d+', name):
+                self.skipped.append(dict(field=child, reason='unidentified field in different layouts'))
+                continue
             if not all(name in bank for bank in banks):
                 self.skipped.append(dict(field=child, reason='not in every layout'))
                 continue
             values = [bank[name] for bank in banks]
             if len({_signature(value) for value in values}) != 1:
                 self.skipped.append(dict(field=child, reason='different field types'))
+                continue
+            item = values[0]
+            if (not isinstance(item, (ArrayData, StructData)) and type(item).__name__ not in VALUE_COMPONENTS
+                    and type(getattr(item, 'value', None)) not in (int, float, str, bool)):
+                self.skipped.append(dict(field=child, reason=f'preserved {type(item).__name__}'))
                 continue
             self._visit(child, values, True)
 
@@ -167,6 +182,13 @@ class FieldTransfer:
             item = captured[i]
             if isinstance(item, (ArrayData, StructData)):
                 target.values[:] = item.values
+                if isinstance(item, ArrayData) and item.orig_type != target.orig_type:
+                    for child in target.values:
+                        if getattr(child, 'orig_type', None) == item.orig_type:
+                            child.orig_type = target.orig_type
+            elif type(item).__name__ in VALUE_COMPONENTS:
+                for key in VALUE_COMPONENTS[type(item).__name__]:
+                    setattr(target, key, getattr(item, key))
             else:
                 target.value = item.value
                 if isinstance(target, UserDataData):
