@@ -288,7 +288,8 @@ class MotListPreviewWidget(QWidget):
         self.motion_changed.emit(motion)
         self.controller.clear()
         try:
-            if self._using_source_rig or self._target is None:
+            target = None if self._using_source_rig else self._target
+            if target is None:
                 rig = rig_from_motion_skeleton(
                     motion,
                     scale=self.evaluation_profile.source_preview_scale,
@@ -297,9 +298,11 @@ class MotListPreviewWidget(QWidget):
                 scale = ", ".join(f"{value:g}" for value in self.evaluation_profile.source_preview_scale)
                 rig_description = self.tr("MOT source skeleton (profile scale {scale})").format(scale=scale)
             else:
-                rig = self._target.rig
-                rig_description = self._target.label
+                rig = target.rig
+                rig_description = target.label
             self.rig_label.setText(rig_description)
+            has_mesh = target is not None and (target.mesh is not None or bool(target.parts))
+            self.viewport.refuse_game_lighting("" if has_mesh else self.tr("Load a mesh for Game lighting."))
             if not self.controller.load(
                 motion,
                 rig,
