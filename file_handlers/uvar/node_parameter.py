@@ -47,8 +47,8 @@ class NodeParameter(BaseModel):
             
             if self.type == NodeValueType.Guid:
                 guid_offset = handler.read('<Q')
-                with handler.seek_temp(guid_offset):
-                    self.value = handler.read_guid()
+                handler.seek_relative(guid_offset)
+                self.value = handler.read_guid()
             else:
                 reader = PARAM_READERS.get(self.type)
                 if reader is None:

@@ -3824,7 +3824,7 @@ class BnkEditModel:
             raise ValueError(
                 f"Event {event_id} references missing/non-Action objects: {invalid}"
             )
-        self.upsert_objects(((0x04, event_id, _pack_event_payload(event_id, actions)),))
+        self.upsert_objects(((0x04, event_id, _pack_event_payload(event_id, actions, self.result.bank_version)),))
 
     def delete_objects(self, object_ids) -> None:
         object_ids = {_object_id(value) for value in object_ids}

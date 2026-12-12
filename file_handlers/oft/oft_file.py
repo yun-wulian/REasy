@@ -38,8 +38,8 @@ class OftFile:
         self.version_match = resolved.match
         return True
 
-    def font(self, *, face_index: int = 0) -> SfntFont:
-        return SfntFont(self.sfnt_data, face_index=face_index)
+    def font(self, *, face_index: int = 0, allow_missing_vmtx: bool = False) -> SfntFont:
+        return SfntFont(self.sfnt_data, face_index=face_index, allow_missing_vmtx=allow_missing_vmtx)
 
     def write(self) -> bytes:
         layout = self.version_match.layout if self.version_match else self.version

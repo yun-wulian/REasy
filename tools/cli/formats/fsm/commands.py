@@ -20,7 +20,7 @@ STRUCTURAL = {
     'state-add-event': ('state_add_event', 'Append a cloned transition event'),
     'event-copy': ('event_copy', 'Clone a shared transition event into a private copy for one state'),
     'state-order': ('state_order', 'Reorder state priority using a complete position permutation'),
-    'state-transition': ('state_transition', 'Set TransitionData fields (EndType/exitFrame) of one state'),
+    'state-transition': ('state_transition', 'Set state transition fields including interpolationFrame, startFrame and exitFrame'),
 }
 SCALAR = {
     'action-edit': ('action_edit', 'Set existing Action scalar fields'),
@@ -33,9 +33,22 @@ SCALAR = {
 
 
 def register_commands(commands, *, prefix=()):
-    from .query import inspect as inspect_query, render
+    from .query import inspect as inspect_query, render, transitions
+    from tools.cli.runtime import read_parser
+    for name in ('transitions', 'validate'):
+        sub = read_parser(commands, name, 'Inspect map ownership and interpolation' if name == 'transitions'
+                          else 'Validate the native graph and transition tables')
+        sub.add_argument('--registry', type=Path)
+        if name == 'transitions':
+            sub.add_argument('--node', help='filter by a node selector')
+            sub.add_argument('--map-id', type=integer, help='transition map identity')
+            sub.add_argument('--offset', type=integer, default=0, help='skip matching maps')
+            sub.add_argument('--limit', type=integer, help='map page size (compact default 5)')
+            sub.add_argument('--detail-limit', type=integer, help='page size for owners and shared maps (compact default 5)')
+            sub.add_argument('--detail-offset', type=integer, default=0, help='skip owners and shared maps for each result')
+        sub.set_defaults(inspect=transitions)
     for name, help_text in [('query', 'Find nodes'), ('dump', 'Inspect complete nodes and their references')]:
-        sub = commands.add_parser(name, help=help_text)
+        sub = commands.add_parser(name, help=help_text, description=help_text)
         sub.add_argument('source', type=Path)
         sub.add_argument('--node', action='append', required=name == 'dump', help='exact node selector (repeatable)')
         sub.add_argument('--name', help='node name substring')
@@ -45,6 +58,7 @@ def register_commands(commands, *, prefix=()):
         sub.add_argument('--actions', action='store_true')
         sub.add_argument('--states', action='store_true')
         sub.add_argument('--limit', type=integer)
+        sub.add_argument('--registry', type=Path)
         sub.add_argument('--json', action='store_true', default=argparse.SUPPRESS)
         sub.set_defaults(kind='read', inspect=inspect_query, render=render)
     for name, (module_name, help_text) in STRUCTURAL.items():
@@ -57,6 +71,8 @@ def register_commands(commands, *, prefix=()):
                 action.type = assignment
             elif action.type is int:
                 action.type = integer
+        if name == 'state-transition':
+            sub.set_defaults(extra_inputs=lambda args: (args.registry,))
         if name == 'action-import':
             sub.set_defaults(extra_inputs=lambda args: (args.from_fsm,))
     for name, (function, help_text) in SCALAR.items():
@@ -70,6 +86,8 @@ def register_commands(commands, *, prefix=()):
         if name in ('action-edit', 'effect', 'hit-request'):
             sub.add_argument('--position', type=integer, help='Action slot on the node')
         if name in ('action-edit', 'condition-edit', 'event-edit'):
+            sub.add_argument('--registry', type=Path, help='override automatic RSZ registry selection')
+            sub.set_defaults(extra_inputs=lambda args: (args.registry,))
             sub.add_argument('--set', action='append', required=True, type=assignment, metavar='FIELD=VALUE')
         if name == 'event-edit':
             sub.add_argument('--class', dest='klass', required=True)

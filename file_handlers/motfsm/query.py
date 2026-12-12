@@ -3,6 +3,7 @@ from dataclasses import asdict
 
 from file_handlers.motfsm.graph_model import MotfsmGraph
 from file_handlers.motfsm.selection import identity, resolve_node
+from file_handlers.motfsm.scalar_editing import identity_field
 from file_handlers.rsz.inspection import field_record
 
 # The Rise motion-playing Action; its v4_MotionID is reported as the node's motion IDs.
@@ -20,7 +21,8 @@ def instance_record(instance, enums):
         'field_details': {field.name: field_record(
             field.data, instance.block.document.type_registry, enums, native_type=field.native_type)
             for field in instance.fields},
-        'editable_fields': [field.name for field in instance.fields if field.binding is not None],
+        'editable_fields': [field.name for field in instance.fields
+                            if field.binding is not None and not identity_field(instance, field)],
     }
 
 

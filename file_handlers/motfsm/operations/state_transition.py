@@ -19,6 +19,7 @@ stay identical, and REasy's rebuild() must be stable on the candidate.
 """
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 from file_handlers.motfsm.motfsm_file import MotfsmFile
 from file_handlers.motfsm.validation import variable_snapshot
 from file_handlers.motfsm.transitions import TransitionTables, patch_record, edit_state_transition
@@ -32,11 +33,18 @@ class StateTransitionPlan:
     node: str
     state: int
     set: tuple[str, ...]
+    registry: Path | None = None
 
 
 def build(source: bytes, plan: StateTransitionPlan) -> bytes:
-    document = MotfsmFile()
-    document.read(source)
+    def read(data):
+        doc = MotfsmFile()
+        if plan.registry:
+            doc.set_rsz_type_info_path(plan.registry)
+        doc.read(data)
+        return doc
+
+    document = read(source)
     node = document.bhvt.nodes[resolve_node(document, plan.node)]
 
     def resolve_on(doc):
@@ -60,13 +68,11 @@ def build(source: bytes, plan: StateTransitionPlan) -> bytes:
         name, text = name.strip(), text.strip()
         if not name:
             raise ValueError(f'bad assignment {item!r}')
-        doc = MotfsmFile()
-        doc.read(after)
+        doc = read(after)
         binding, tables, index = resolve_on(doc)
         expected = patch_record(tables, index, name, text)
         updated = edit_state_transition(doc, binding, name, text)
-        prepared = MotfsmFile()
-        prepared.read(updated)
+        prepared = read(updated)
         saved_tables = TransitionTables(prepared)
         saved_index = saved_tables.resolve(resolve_on(prepared)[0].value)
         if saved_tables.record(saved_index)[4:] != expected[4:]:
@@ -83,8 +89,7 @@ def build(source: bytes, plan: StateTransitionPlan) -> bytes:
         log.info(f'  {name}: {before_fields.get(name)} -> '
               f'{[f.value for f in now if f.name == name]}')
 
-    verified = MotfsmFile()
-    verified.read(after)
+    verified = read(after)
     if verified.rebuild() != after:
         raise ValueError('rebuild is not stable on the candidate')
     return after

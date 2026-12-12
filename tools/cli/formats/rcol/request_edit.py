@@ -1,17 +1,13 @@
-"""Set scalar parameters on one RCOL request set (in place, fixed-size fields only).
-
-"""
+"""Set typed request parameters against the native root selected by the RCOL layout."""
 import argparse
-import contextlib
-import io
 from pathlib import Path
 
-
-from file_handlers.rcol.rcol_handler import RcolHandler
-from file_handlers.rsz.rsz_data_types import ArrayData, ObjectData, UserDataData
-
-from tools.cli.runtime import MHR_REGISTRY as REGISTRY
+from file_handlers.rsz.authoring import change
+from services.resource_edits import json_value
+from tools.cli.runtime import MHR_REGISTRY
 from .selection import configure as configure_selection, resolve
+from .shape import _read
+from .structure import userdata_root, verified
 
 
 def assignment(text):
@@ -21,62 +17,26 @@ def assignment(text):
     try:
         return name, int(value, 0)
     except ValueError:
-        return name, float(value)
+        if value.casefold() in ('true', 'false'):
+            return name, value.casefold() == 'true'
+        if value.startswith(('[', '{', '"')):
+            return name, json_value(value)
+        try:
+            return name, float(value)
+        except ValueError:
+            return name, value
 
 
 def configure(parser):
     configure_selection(parser, required=True)
+    parser.add_argument('--registry', type=Path, default=MHR_REGISTRY)
     parser.add_argument('--set', dest='assignments', action='append', type=assignment, required=True, metavar='FIELD=VALUE')
 
 
 def run(args):
-    SOURCE = args.source.resolve()
-    source_bytes = SOURCE.read_bytes()
-
-    handler = RcolHandler()
-    handler.filepath = str(SOURCE)
-    handler.init_type_registry(str(REGISTRY))
-    handler.read(source_bytes)
-    rcol, rsz = handler.rcol, handler.rcol.rsz
-    index = resolve(rcol, args)
-    instance = rsz.object_table[index]
-    fields = rsz.parsed_elements[instance]
-    print(f'request id {args.request_id} (table index {index}) instance #{instance} name={rcol.request_sets[index].info.name!r}')
+    handler = _read(args, args.source.read_bytes())
+    i = resolve(handler.rcol, args)
+    instance = userdata_root(handler.rcol, i, None)
     for name, value in args.assignments:
-        field = fields.get(name)
-        assert field is not None, f'{name} is not a field of this userdata'
-        assert hasattr(field, 'value') and not isinstance(field, (ObjectData, UserDataData, ArrayData)), name
-        print(f'  {name}: {field.value!r} -> {value!r}')
-        field.value = value
-    with contextlib.redirect_stdout(io.StringIO()):
-        output = handler.rebuild()
-
-    reopened = RcolHandler()
-    reopened.filepath = str(SOURCE)
-    reopened.init_type_registry(str(REGISTRY))
-    reopened.read(output)
-    assert reopened.rebuild() == output, 'not stable'
-    new_fields = reopened.rcol.rsz.parsed_elements[reopened.rcol.rsz.object_table[index]]
-    for name, value in args.assignments:
-        assert new_fields[name].value == value, (name, new_fields[name].value)
-        print(f'  verified {name} = {new_fields[name].value!r}')
-    # nothing else may move: compare every other request's raw userdata bytes through the resolver
-    changed = 0
-    for other, request in enumerate(reopened.rcol.request_sets):
-        before = rsz.parsed_elements[rsz.object_table[other]]
-        after = reopened.rcol.rsz.parsed_elements[reopened.rcol.rsz.object_table[other]]
-        for name in before:
-            if other == index and name in {item[0] for item in args.assignments}:
-                continue
-            old, new = before[name], after[name]
-            if isinstance(old, (ObjectData, UserDataData)):
-                assert old.value == new.value, (request.info.id, name)
-            elif isinstance(old, ArrayData):
-                assert len(old.values) == len(new.values), (request.info.id, name)
-            else:
-                assert old.value == new.value, (request.info.id, name)
-            changed += 1
-    print(f'parameters compared across all {len(reopened.rcol.request_sets)} request sets: only the requested fields moved')
-
-
-    return bytes(output)
+        change(handler.rcol.rsz, 'set', instance, name, value=value)
+    return verified(args, handler, dict(index=i, instance=instance, fields=[k for k, _ in args.assignments]))

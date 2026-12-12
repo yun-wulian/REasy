@@ -16,7 +16,8 @@ class CompactClipV43Parser(CompactClipV27Parser):
         profile.require_versions(mot_clip=43)
         self.profile = profile
 
-    def parse_result(self, c, clip_offset, following_data_offset=None, *, pointer_base=0, **_):
+    def parse_result(self, c, clip_offset, following_data_offset=None, *, pointer_base=0,
+                     gui_embedded=False, **_):
         c.require(clip_offset, 112, 'compact CLIP v43 header')
         if c.u32(clip_offset) != CLIP_MAGIC or c.u32(clip_offset+4) != self.profile.mot_clip.version:
             raise MotionParseError(f'{c.label}: expected compact CLIP v{self.profile.mot_clip.version}')
@@ -40,7 +41,14 @@ class CompactClipV43Parser(CompactClipV27Parser):
         self._attach_graph(c, nodes, props, keys, lasts, speeds)
         self._attach_curves(c, keys, lasts, speeds, hermite, bezier)
         self._decode_values(c, props, [*keys, *lasts], ascii_offset, wide, oword, frozenset())
-        ranges, end = self._read_extra_ranges(c, extra, nodes, pointer_base)
+        if gui_embedded:
+            if raw[-1] or offsets[:-1] != sorted(offsets[:-1]) or n != clip_offset + 112:
+                raise MotionParseError(f'{c.label}: invalid embedded CLIP section layout')
+            if any(p.prop.property_type == ClipPropertyType.PATH_POINT3D for p in props):
+                raise MotionParseError(f'{c.label}: embedded CLIP has an external vector pool')
+            ranges, end = [], oword
+        else:
+            ranges, end = self._read_extra_ranges(c, extra, nodes, pointer_base)
         if not nodes:
             raise MotionParseError(f'{c.label}: compact CLIP has no root')
         if following_data_offset is not None and following_data_offset != align_up(end, 16):
@@ -48,7 +56,7 @@ class CompactClipV43Parser(CompactClipV27Parser):
         return CompactClipV27ParseResult(
             CompactMotClip(c.f32(clip_offset+8), nodes[0].node, ranges), clip_offset,
             pointer_base, bytes(16), dict(zip(names, raw)), dict(zip(names, offsets)),
-            nodes, props, keys, speeds, lasts, hermite, bezier, align_up(end, 16))
+            nodes, props, keys, speeds, lasts, hermite, bezier, end if gui_embedded else align_up(end, 16))
 
     def _read_nodes(self, c, offset, count, pointer_base, ascii_offset, unicode_offset):
         c.require(offset, count*40, 'compact CLIP v43 nodes')

@@ -409,7 +409,7 @@ def delete_sequences(document, motion_id, *, categories=None, positions=None, sc
 def edit_clip(document, motion_id, *, sequence=None, category=None, scope='motion', operation,
               donor=None, source_id=None, source_sequence=None, source_category=None, source_scope='motion',
               node_index=None, property_index=None, key_index=None, target_node_index=None,
-              target_property_index=None, shift=0.0, frame=None):
+              target_property_index=None, shift=0.0, frame=None, value=None, terminal=False):
     from ..mot_clip.edit_v43 import ClipGraph
     document = materialize(document)
     original = document
@@ -460,6 +460,10 @@ def edit_clip(document, motion_id, *, sequence=None, category=None, scope='motio
         graph.delete_property(property_index)
     elif operation == 'key-delete':
         graph.delete_key(property_index, key_index)
+    elif operation in ('node-edit', 'property-edit', 'key-edit', 'speed-edit'):
+        from .key_editing import edit_graph
+        edit_graph(graph, operation, value, node_index=node_index, property_index=property_index,
+                   key_index=key_index, terminal=terminal)
     else:
         raise MotionWriteError(f'Unknown CLIP edit: {operation}')
     start, end = record.parsed.clip_offset, record.parsed.physical_end

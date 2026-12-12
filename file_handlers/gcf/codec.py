@@ -176,6 +176,14 @@ class GcfV15Codec:
                     )
                 )
 
+        return self._read_tables(reader, GcfLayout(root_offset, message_offset, triplet_offset, localize_offset),
+                                 GcfData(version, delay_raw, language_count, slot_count, path_count, ruby_ratio,
+                                         root_reserved, reader.utf16(icon_path_offset, "icon font path"), font_slots))
+
+    def _read_tables(self, reader, layout, model):
+        message_offset = layout.message_assets_offset
+        triplet_offset = layout.asset_language_triplets_offset
+        localize_offset = layout.localize_assets_offset
         message_count, message_reserved = reader.unpack(
             "<II", message_offset, "message section header"
         )
@@ -224,28 +232,12 @@ class GcfV15Codec:
                 )
             )
 
-        model = GcfData(
-            version=version,
-            delay_language_font_load_raw=delay_raw,
-            language_count=language_count,
-            font_slot_count=slot_count,
-            font_asset_path_count=path_count,
-            default_ruby_size_ratio=ruby_ratio,
-            root_reserved=root_reserved,
-            icon_font_asset_path=reader.utf16(icon_path_offset, "icon font path"),
-            font_slots=font_slots,
-            message_section_reserved=message_reserved,
-            message_asset_paths=message_paths,
-            asset_language_triplets=triplets,
-            localize_section_reserved=localize_reserved,
-            localize_assets=localize_assets,
-        )
-        return model, GcfLayout(
-            root_offset,
-            message_offset,
-            triplet_offset,
-            localize_offset,
-        )
+        model.message_section_reserved = message_reserved
+        model.message_asset_paths = message_paths
+        model.asset_language_triplets = triplets
+        model.localize_section_reserved = localize_reserved
+        model.localize_assets = localize_assets
+        return model, layout
 
     def _slot_grid(self, model: GcfData) -> list[FontSlotMapping]:
         expected = model.language_count * model.font_slot_count
@@ -343,6 +335,13 @@ class GcfV15Codec:
                 _finite(mapping.adjust_scale[1], "font adjustment scale Y"),
             )
 
+        self._write_tables(builder, model, message_offset, triplet_offset, localize_offset)
+        struct.pack_into("<I4sQQQQ", builder.data, header_offset, model.version, self.profile.magic,
+                         root_offset, message_offset, triplet_offset, localize_offset)
+        return bytes(builder.data)
+
+    @staticmethod
+    def _write_tables(builder, model, message_offset, triplet_offset, localize_offset):
         struct.pack_into(
             "<II",
             builder.data,
@@ -388,21 +387,82 @@ class GcfV15Codec:
                 builder.string(asset.path),
             )
 
-        struct.pack_into(
-            "<I4sQQQQ",
-            builder.data,
-            header_offset,
-            model.version,
-            self.profile.magic,
-            root_offset,
-            message_offset,
-            triplet_offset,
-            localize_offset,
-        )
-        return bytes(builder.data)
+
+class GcfV26Codec(GcfV15Codec):
+    profile = gcf_profile(26)
+    header_size = 56
+    root_header_size = 32
+
+    def read(self, data):
+        r = _Reader(data)
+        version, magic, root, messages, triplets, localize, styles, tail = r.unpack("<I4s6Q", 0, "GCF header")
+        if (version, magic) != (self.profile.version, self.profile.magic):
+            raise GcfFormatError("Invalid GCF header")
+        if not (self.header_size <= root < messages < triplets < localize < styles < tail):
+            raise GcfFormatError("Invalid GCF section order")
+        languages, ruby, x, y, z, reserved, icon = r.unpack("<I4fIQ", root, "font header")
+        for number in (ruby, x, y, z):
+            _finite(number, "font header")
+        base = root + self.root_header_size
+        slots = base + 8 * languages
+        records = slots + 16 * languages * 8
+        if not languages or records + 16 * languages * 16 != messages:
+            raise GcfFormatError("Invalid font table size")
+        r.require(base, messages - base, "font tables")
+        fonts = [r.utf16(r.unpack("<Q", base + i * 8, "language")[0], "language font") for i in range(languages)]
+        mappings = []
+        for i in range(languages * 16):
+            offset, = r.unpack("<Q", slots + i * 8, "slot pointer")
+            if not records <= offset < messages or (offset - records) % 16:
+                raise GcfFormatError("Invalid font slot pointer")
+            path, sx, sy = r.unpack("<Qff", offset, "font slot")
+            language, slot = divmod(i, 16)
+            mappings.append(FontSlotMapping(language, self.profile.language_name(language),
+                                            slot, self.profile.font_slot_name(slot), (r.utf16(path, "font"),),
+                                            (_finite(sx, "scale X"), _finite(sy, "scale Y"))))
+        color, style = r.unpack("<QQ", styles, "style resources")
+        if styles + 16 != tail or r.unpack("<Q", tail, "extension")[0]:
+            raise GcfFormatError("Unsupported GCF extension")
+        model = GcfData(version, 0, languages, 16, 1, ruby, reserved, r.utf16(icon, "icon font"), mappings,
+                        language_fonts=fonts, root_values=(x, y, z), color_path=r.utf16(color, "color"),
+                        style_path=r.utf16(style, "style"))
+        return self._read_tables(r, GcfLayout(root, messages, triplets, localize), model)
+
+    def write(self, model):
+        if (model.version != self.profile.version or model.delay_language_font_load_raw or
+                model.language_count != len(model.language_fonts) or not model.language_count or
+                (model.font_slot_count, model.font_asset_path_count) != (16, 1) or len(model.root_values) != 3):
+            raise GcfFormatError("Invalid GCF 26 font dimensions or header")
+        grid = self._slot_grid(model)
+        b = _Builder()
+        b.reserve(self.header_size)
+        root = b.reserve(self.root_header_size)
+        base = b.reserve(8 * model.language_count)
+        slots = b.reserve(8 * len(grid))
+        records = b.reserve(16 * len(grid))
+        messages = b.reserve(8 + len(model.message_asset_paths) * 8)
+        triplets = b.reserve(4 + len(model.asset_language_triplets) * 12)
+        localize = b.reserve(8 + len(model.localize_assets) * 16)
+        styles = b.reserve(16)
+        tail = b.reserve(8)
+        struct.pack_into("<I4s6Q", b.data, 0, model.version, self.profile.magic,
+                         root, messages, triplets, localize, styles, tail)
+        values = (model.default_ruby_size_ratio, *model.root_values)
+        struct.pack_into("<I4fIQ", b.data, root, model.language_count, *(_finite(v, "font header") for v in values),
+                         model.root_reserved, b.string(model.icon_font_asset_path))
+        for i, font in enumerate(model.language_fonts):
+            struct.pack_into("<Q", b.data, base + i * 8, b.string(font))
+        for i, mapping in enumerate(grid):
+            offset = records + 16 * i
+            struct.pack_into("<Q", b.data, slots + i * 8, offset)
+            struct.pack_into("<Qff", b.data, offset, b.string(mapping.asset_paths[0]),
+                             *(_finite(v, "font scale") for v in mapping.adjust_scale))
+        self._write_tables(b, model, messages, triplets, localize)
+        struct.pack_into("<QQ", b.data, styles, b.string(model.color_path), b.string(model.style_path))
+        return bytes(b.data)
 
 
-GCF_CODECS: dict[int, GcfCodec] = {15: GcfV15Codec()}
+GCF_CODECS: dict[int, GcfCodec] = {15: GcfV15Codec(), 26: GcfV26Codec()}
 
 
 def gcf_codec(version: int) -> GcfCodec:
@@ -425,7 +485,7 @@ def decode_gcf(data: bytes) -> tuple[GcfData, GcfLayout]:
     from dataclasses import replace
     from utils.format_version import LayoutCandidate, resolve_layout
 
-    candidates = [LayoutCandidate(key, codec, ('DMC5',)) for key, codec in GCF_CODECS.items()]
+    candidates = [LayoutCandidate(key, codec, ('DMC5',) if key == 15 else ()) for key, codec in GCF_CODECS.items()]
     def read(codec):
         bound = copy(codec)
         bound.profile = replace(codec.profile, version=version)

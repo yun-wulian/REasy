@@ -40,6 +40,17 @@ def run_packer(
     *, progress_runner=None, auto_download=True
 ) -> Tuple[int, str]:
     exe = _ensure_packer(auto_download=auto_download, progress_runner=progress_runner)
+    return _invoke(exe, src_dir, dest_pak)
+
+
+def run_local_packer(src_dir: Path, dest_pak: Path) -> Tuple[int, str]:
+    """Use the installed packer without checking for updates or downloading."""
+    if not _EXE_PATH.is_file():
+        raise FileNotFoundError(f"Install REE.Packer first: {_EXE_PATH}")
+    return _invoke(_EXE_PATH, src_dir, dest_pak)
+
+
+def _invoke(exe: Path, src_dir: str | Path, dest_pak: str | Path) -> Tuple[int, str]:
     cmd = [str(exe), str(src_dir), str(dest_pak)]
     proc = subprocess.Popen(
         cmd, cwd=exe.parent,

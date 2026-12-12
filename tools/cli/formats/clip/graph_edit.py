@@ -1,5 +1,6 @@
 """CLI selectors for native node, property, and key copy/delete operations."""
 from pathlib import Path
+from services.resource_edits import json_value
 
 from file_handlers.motion.mhr.codec import MHR_MOTION_FORMAT_CODEC as RISE
 from tools.cli.runtime import EditResult
@@ -39,7 +40,13 @@ def configure(parser):
         parser.add_argument('--node-index', type=int, required=True, help='parsed node table index')
     else:
         parser.add_argument('--property-index', type=int, required=True, help='parsed property table index')
-    if level == 'key':
+    if action == 'edit':
+        parser.add_argument('--value', type=json_value, required=True, help='JSON object of fields to change')
+    if level == 'key' and action == 'edit':
+        selection = parser.add_mutually_exclusive_group(required=True)
+        selection.add_argument('--key-index', type=int)
+        selection.add_argument('--terminal', action='store_true', help='select the active last key')
+    elif level in ('key', 'speed'):
         parser.add_argument('--key-index', type=int, required=True, help='key position within the selected property')
 
 
@@ -50,7 +57,7 @@ def run(args):
     donor = RISE.parse(donor_path.read_bytes(), label=str(donor_path)) if donor_path else None
     names = ('sequence', 'category', 'scope', 'operation', 'source_id', 'source_sequence',
              'source_category', 'source_scope', 'node_index', 'property_index', 'key_index',
-             'target_node_index', 'target_property_index', 'shift', 'frame')
+             'target_node_index', 'target_property_index', 'shift', 'frame', 'value', 'terminal')
     options = {name: getattr(args, name) for name in names if hasattr(args, name)}
     if options['sequence'] is None and options['category'] is None and options.get('source_category') is not None:
         options['category'] = options['source_category']

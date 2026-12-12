@@ -15,6 +15,10 @@ EDIT_COMMANDS = {
         'property-delete': ('graph_edit', 'Delete a CLIP property and its keys'),
         'key-copy': ('graph_edit', 'Copy a CLIP property key'),
         'key-delete': ('graph_edit', 'Delete a CLIP property key'),
+        'node-edit': ('graph_edit', 'Rename a CLIP node'),
+        'property-edit': ('graph_edit', 'Set property timing, name, array index or flags'),
+        'key-edit': ('graph_edit', 'Edit key frame, interpolation, typed value or curve tangents'),
+        'speed-edit': ('graph_edit', 'Edit speed point frame, rate, interpolation or curve tangents'),
         'track-add': ('track_add', 'Insert a cloned BOOL track into a flat compact CLIP section'),
         'events-drop': ('events_drop', 'Silence selected scalar event keys'),
         'event-move': ('event_move', 'Move an effect or sound trigger to another frame'),
@@ -27,6 +31,7 @@ EDIT_COMMANDS = {
         'element-edit': ('element_edit', 'Edit rotation, joint, or unparent frame'),
     },
     'rcol': {
+        'shape-edit': ('shape', 'Edit shape geometry or joint names for a specific group'),
         'request-add': ('request_add', 'Clone request userdata while reusing the shape group'),
         'request-edit': ('request_edit', 'Set scalar request userdata fields'),
     },
@@ -34,10 +39,20 @@ EDIT_COMMANDS = {
 
 
 def build_parser():
-    parser = Parser(prog='python -m tools', description='REasy resource CLI for agents and scripts.')
+    parser = Parser(prog='python -m tools',
+                    description='Start with discover, inspect FILE or search KEYWORDS. '
+                                'Then use schema DOMAIN COMMAND --fields --examples --compact.')
     parser.add_argument('--json', action='store_true', help='one JSON document on stdout; diagnostics on stderr')
-    domains = parser.add_subparsers(dest='domain', required=True)
-    from .formats import audio
+    domains = parser.add_subparsers(dest='domain', required=True, metavar='COMMAND')
+    from . import catalog, plan
+    catalog.register(domains, parser)
+    plan.register(domains, parser)
+    from .formats import audio, documents, media, pak, shaders, visual
+    shaders.register(domains)
+    media.register(domains)
+    visual.register(domains)
+    pak.register(domains)
+    documents.register(domains)
     audio.configure(domains)
     from . import move
     group = domains.add_parser('move', help='Validate or retime a MOTLIST/FSM/RCOL move bundle')
@@ -61,16 +76,25 @@ def build_parser():
             module = importlib.import_module(f'.formats.{domain}.{module_name}', __package__)
             module.configure(sub)
             sub.set_defaults(run=module.run)
-            if domain in ('pfb', 'rcol'):
+            if domain == 'rcol':
+                sub.set_defaults(extra_inputs=lambda args: (args.registry,))
+            elif domain == 'pfb':
                 sub.set_defaults(extra_inputs=lambda args: (MHR_REGISTRY,))
             for action in sub._actions:
                 if action.type is int:
                     action.type = integer
         if domain in ('motion', 'clip'):
-            from .formats import motion
+            from .formats import motion, motion_keys
+            motion_keys.register(commands, domain)
             sub = read_parser(commands, 'query', 'List motion IDs, names, and sequence categories')
             motion.configure_query(sub)
             sub.set_defaults(inspect=motion.query)
+            for name in ('diff', 'validate'):
+                sub = read_parser(commands, name, f'{name.title()} parsed {domain.upper()} slots')
+                sub.add_argument('--motion', action='append', type=integer)
+                if name == 'diff':
+                    sub.add_argument('--other', required=True, type=Path)
+                sub.set_defaults(inspect=motion.inspect)
             if domain == 'motion':
                 from .formats import motion_batch
                 motion_batch.configure(commands)
@@ -107,6 +131,7 @@ def build_parser():
                 sub.add_argument('--registry', type=Path, default=MHR_REGISTRY)
                 sub.set_defaults(inspect=rsz.elements)
             else:
+                rsz.register(commands)
                 sub = mutation_parser(commands, 'field-edit', 'Set scalar fields in a PFB/SCN/USER instance')
                 sub.add_argument('--registry', type=Path, default=MHR_REGISTRY)
                 sub.add_argument('--instance', required=True, type=integer)
@@ -128,10 +153,12 @@ def build_parser():
                 sub.add_argument('--registry', type=Path, default=MHR_REGISTRY)
                 sub.set_defaults(inspect=rsz.references)
         elif domain == 'rcol':
-            from .formats.rcol import query
+            from .formats.rcol import query, structure
+            structure.register(commands)
             from .formats.rcol.selection import configure as configure_selection
             sub = read_parser(commands, 'query', 'List requests, groups, shapes, and userdata fields')
             configure_selection(sub)
+            sub.add_argument('--userdata', action='store_true', help='include fields of per-request shape roots')
             sub.add_argument('--registry', type=Path, default=MHR_REGISTRY)
             sub.set_defaults(inspect=query.run)
         else:
@@ -140,6 +167,7 @@ def build_parser():
             sub.add_argument('--game-dir', help='resolve the input as a virtual path in game resources')
             sub.set_defaults(inspect=efx.query)
             efx.register_edits(commands)
+            visual.register_efx(commands)
         if domain in ('motion', 'clip', 'pfb', 'rcol', 'rsz', 'efx'):
             add_batch(commands, prefix=(domain,))
     add_batch(domains, depth=2)

@@ -54,7 +54,7 @@ class TexHandler(TextureViewerHandler):
             height=header.height,
             mip_count=header.mip_count,
             dxgi_format=header.format,
-            array_size=max(1, getattr(header, 'image_count', 1)),
+            array_size=1,  # The payload contains only the requested image.
         )
         return dds_header + b"".join(mip_bytes)
 

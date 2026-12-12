@@ -438,21 +438,26 @@ def new_collection_element(
     )
 
 
-def iter_field_reference_entries(fields):
+def iter_field_reference_entries(fields, prefix=""):
     """
-    Yield references from direct fields and one level of ArrayData elements.
+    Yield reference paths within one instance, including nested struct members.
 
     Yields:
         tuple: (field_name, reference_object, array_index)
         array_index is None for direct fields.
     """
     for field_name, field_data in fields.items():
+        path = prefix + field_name
         if is_reference_type(field_data):
-            yield field_name, field_data, None
-        elif is_array_type(field_data):
+            yield path, field_data, None
+        elif isinstance(field_data, dict):
+            yield from iter_field_reference_entries(field_data, path + "/")
+        elif is_array_type(field_data) or isinstance(field_data, StructData):
             for index, element in enumerate(field_data.values):
                 if is_reference_type(element):
-                    yield field_name, element, index
+                    yield path, element, index
+                elif isinstance(element, dict):
+                    yield from iter_field_reference_entries(element, f"{path}/{index}/")
 
 
 def get_reference_id_and_type(obj):

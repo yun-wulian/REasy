@@ -231,7 +231,7 @@ class _GposLookup:
 class SfntFont:
     """One face from a decoded SFNT or TTC payload."""
 
-    def __init__(self, data: bytes, *, face_index: int = 0) -> None:
+    def __init__(self, data: bytes, *, face_index: int = 0, allow_missing_vmtx: bool = False) -> None:
         self.data = data
         self._reader = _Reader(data)
         self.face_offsets = self._face_offsets()
@@ -249,9 +249,15 @@ class SfntFont:
         self.horizontal_line_metrics, self.horizontal_metrics = self._read_metrics(
             "hhea", "hmtx"
         )
-        self.vertical_line_metrics, self.vertical_metrics = self._read_metrics(
-            "vhea", "vmtx", required=False
-        )
+        self.metric_diagnostics: list[str] = []
+        if allow_missing_vmtx and "vhea" in self.tables and "vmtx" not in self.tables:
+            self._table("vhea", 36)
+            self.metric_diagnostics.append("Missing vmtx table. Vertical glyph metrics unavailable.")
+            self.vertical_line_metrics, self.vertical_metrics = None, ()
+        else:
+            self.vertical_line_metrics, self.vertical_metrics = self._read_metrics(
+                "vhea", "vmtx", required=False
+            )
         self.cmap_diagnostics: list[str] = []
         self.cmaps = self._read_cmaps()
         if not self.cmaps:

@@ -9,6 +9,8 @@ from file_handlers.efx.editing import EfxEditor, empty_file, references
 from tools.cli.runtime import EditResult, mutation_parser, read_parser
 
 EXPERIMENTAL_WARNING = 'Experimental VFX may not work in game.'
+SUNBREAK_FORMATS = {'.efx.6227468': '.efx.2818730', '.tex.241106027': '.tex.28',
+                     '.uvs.8': '.uvs.7', '.mesh.241111606': '.mesh.2109148288', '.uvar.3': '.uvar.3'}
 
 
 def query(args):
@@ -28,6 +30,21 @@ def query(args):
 def register_edits(commands):
     from .efx_sequence import configure
     configure(commands)
+    for name, title in [('types', 'Find native attribute and struct fields for this EFX version'),
+                        ('channels', 'Read active curve and expression channels on one EFX attribute')]:
+        parser = read_parser(commands, name, title)
+        parser.add_argument('--limit', type=int, default=20)
+        parser.add_argument('--offset', type=int, default=0)
+        if name == 'types':
+            select = parser.add_mutually_exclusive_group()
+            select.add_argument('--attribute', help='exact attribute type name')
+            select.add_argument('--struct', dest='struct_name', help='native field class name')
+            parser.add_argument('--find', default='', help='substring of attribute or field name')
+        else:
+            parser.add_argument('--path', required=True, help='entries/0/attributes/0')
+            parser.add_argument('--channel', type=int, help='show keyframes or a formula for this channel')
+            parser.add_argument('--material', action='store_true', help='select material slots')
+        parser.set_defaults(inspect=inspect_layout)
     parser = read_parser(commands, 'audit-sunbreak', 'Check Rise EFX stream bounds, references and spawn groups')
     parser.add_argument('--game-dir', type=Path, help='also verify UVS, TEX, mesh and MDF links in Rise')
     parser.set_defaults(inspect=audit_sunbreak)
@@ -88,6 +105,16 @@ def load_editable(path):
     if not isinstance(document, EfxFile):
         raise ValueError('EFX editing is currently available for RE Engine containers, not MHW')
     return document
+
+
+def inspect_layout(args):
+    from file_handlers.efx.authoring_info import channel_info, layouts
+    doc = load_editable(args.source)
+    if args.command == 'types':
+        return layouts(doc, attribute=args.attribute, struct_name=args.struct_name, find=args.find,
+                       offset=args.offset, limit=args.limit)
+    return channel_info(doc, args.path, channel=args.channel, material=args.material,
+                        offset=args.offset, limit=args.limit)
 
 
 def audit_sunbreak(args):
@@ -157,9 +184,7 @@ def convert_sunbreak(args):
     from file_handlers.efx.ascendance_assets import EffectPaths, convert_tex, convert_uvs, preserve_uvar
     from file_handlers.efx.ascendance_conversion import Converter
     from file_handlers.efx.sunbreak_validation import audit_sunbreak as audit
-    formats = {'.efx.6227468': '.efx.2818730', '.tex.241106027': '.tex.28',
-               '.uvs.8': '.uvs.7', '.mesh.241111606': '.mesh.2109148288', '.uvar.3': '.uvar.3'}
-    suffix = next((v for k, v in formats.items() if args.source.name.lower().endswith(k)), None)
+    suffix = next((v for k, v in SUNBREAK_FORMATS.items() if args.source.name.lower().endswith(k)), None)
     if suffix is None:
         raise ValueError('Unsupported Ascendance effect asset or source version')
     if args.mesh_plan and suffix != '.efx.2818730':

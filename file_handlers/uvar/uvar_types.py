@@ -51,12 +51,12 @@ class NodeConnection:
     dst_port: int = 0
     
     def pack(self) -> bytes:
-        return struct.pack("<IIII", self.src_node, self.src_port, self.dst_node, self.dst_port)
+        return struct.pack("<hhhh", self.dst_node, self.dst_port, self.src_node, self.src_port)
     
     @classmethod
     def unpack(cls, data: bytes, offset: int = 0) -> 'NodeConnection':
-        values = struct.unpack_from("<IIII", data, offset)
-        return cls(*values)
+        target, input_slot, source, output_slot = struct.unpack_from("<hhhh", data, offset)
+        return cls(source, output_slot, target, input_slot)
 
 @dataclass
 class Vec3:

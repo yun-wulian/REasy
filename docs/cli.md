@@ -12,15 +12,29 @@ Run from the repository root with its Python environment:
 
 | Group | Commands |
 | --- | --- |
-| `fsm` | Query/dump, node/Action/Condition/State edits, cloning, derivations, events; [detailed guide](fsm_cli.md) |
-| `motion` | `query`, `duplicate`, `bake`, `import-wilds`, `build` (native resource plan) |
+| `discover`, `search`, `inspect` | Browse domains, search command and field names, identify an input file |
+| `capabilities`, `schema` | Handler coverage, arguments, field metadata and example argv |
+| `fsm` | Query/dump, transitions, validation, node/Action/Condition/State edits, cloning, derivations, events. See the [detailed guide](fsm_cli.md) |
+| `motion` | `query`, `tracks`, `track-edit`, `validate`, `diff`, `duplicate`, `bake`, `import-wilds`, `import-lmt`, `build` |
+| `motbank`, `mcambank` | Motion and camera bank entries and paths |
+| `timeline` | Standalone CLIP, TML and UCurve tracks, nodes, properties, keys and references |
 | `audio` | `prepare`, `prepare-music` (jobs from an import IR), `build` (bound playback graph jobs) |
-| `clip` | `query`, `dump`, `layout`, `sequence-copy/delete`, `node-copy/delete`, `property-copy/delete`, `key-copy/delete`, `track-add`, `event-move`, `events-drop`, `effect-set`, `property-range`, `bool-window` |
-| `pfb` | `query`, `elements`, `element-add`, `element-edit` |
-| `rcol` | `query`, `request-add`, `request-edit` |
-| `rsz` | `query`, `scan`, `references`, `field-edit` for PFB/SCN/USER containers |
-| `efx` | `query`, `references`, `new`, `set`, `insert`, `copy`, `delete`, `move`, `replace`, `import`, `preset-export/import`, `parameter-value`, `material-value`, `curve-set/delete`, `expression-set/delete`, `sequence`, `uvs-edit`, `apply`, `batch`; RE Engine editing, World 711800 inspection |
+| `clip` | Embedded CLIP inspection, validation, sequence/node/property/key copy, edit and delete, speed points, tracks, events, property ranges and Boolean windows |
+| `pfb` | `query`, `elements`, `element-add`, `element-edit`, `import-wilds` |
+| `rcol` | Requests, shape groups, geometry, typed userdata, ignore tags and generated joints |
+| `rsz` | Typed fields, arrays, references, object graphs, dependencies and validation for PFB, SCN, USER and bare RSZ including WCC |
+| `uvar` | Typed variables, nested groups, expression nodes, connections and parameters |
+| `pak` | `query`, `extract`, `pack` with offline pack verification |
+| `mdf`, `uvs` | MDF2 parameters, texture and MMTR paths, UV patterns and sequences |
+| `mmtr` | SDF shader program inventory, interface comparison and experimental shader replacement |
+| `mesh` | `query`, `geometry`, `edit`, `edit-pair`, `batch` for existing MESH buffers |
+| `tex`, `dds` | `query`, `validate`, `tex export-dds`, `dds encode-tex28` |
+| `bnk`, `pck`, `wem`, `wel` | HIRC graphs, settings, media replacement, AKPK inventory and extraction, WEM metadata and WEL events |
+| `msg`, `cfil` | Localized messages, language and parameter columns, collision filters |
+| `gui`, `gcf`, `ift`, `oft`, `fol` | GUI properties and animations, font resources, icon atlases, SFNT metrics and payloads, foliage metadata |
+| `efx` | `query`, `references`, `validate`, `diff`, `new`, `set`, `insert`, `copy`, `delete`, `move`, `replace`, `import`, `preset-export/import`, `parameter-value`, `material-value`, `curve-set/delete`, `expression-set/delete`, `sequence`, `uvs-edit`, `apply`, `batch`, `convert-sunbreak`, `audit-sunbreak`. World 711800 has inspection only |
 | `batch` | Chain editing commands against one candidate file |
+| `plan` | Stage edits for multiple resources, then publish together |
 | `move` | `check`, `retime`: validate or retime an explicit MOTLIST/FSM/RCOL bundle |
 
 Motion/CLIP and effect/attack recipes target MHR MOTLIST 528, MOT 495, CLIP 43,
@@ -53,6 +67,357 @@ Native edit APIs and JSON inspection views live under `file_handlers`; MHR compo
 and audio toolchain APIs live under `services/mhr` and `services/audio`. CLI modules
 under `tools/cli/formats` adapt those APIs.
 Offline format-validation generators and manual Lua checks live under `tests/fixtures`.
+
+## Discover commands and edit a resource
+
+Start with a file, a keyword or the domain list. Each line below is independent.
+
+```powershell
+$py = '.\.venv\Scripts\python.exe'
+& $py -m tools discover --compact
+& $py -m tools discover fsm --kind read --compact
+& $py -m tools inspect state.motfsm2.43 --compact
+& $py -m tools search interpolation --format motfsm2 --kind write --json
+& $py -m tools schema fsm state-transition --fields --examples --compact
+```
+
+`discover` lists domains with one-line summaries. Add a domain or `--format` to list actions.
+`search` matches all supplied keywords across names, options, descriptions, known field paths and
+selected English and Chinese keywords. It returns ten matches by default. Use `--limit` and
+`--offset` to continue from `next_offset`. Normal search results include a suggested `next` argument array.
+
+`inspect` reads up to 256 bytes and reports candidate operations. It uses signatures where available,
+and filename routing for WEL and MOV. The filename version and binary header version may differ.
+Use the suggested query or a format-specific validation command to check layout support.
+For standalone CLIP use `timeline`. MOTLIST files offer `motion` and embedded `clip` commands.
+
+`--compact` implies JSON and removes formatting whitespace. Discovery results omit redundant hints and
+schema arguments omit help strings. Use ordinary `--json` for the complete contract.
+Each array under `examples`, `next` or `query` contains arguments following `python -m tools`.
+Pass them as individual arguments without shell interpolation. Examples use sample paths, identifiers and
+values. Match them to the actual resource before running. Every writing example includes `--dry-run`.
+
+### Follow a transition from discovery to verification
+
+```powershell
+& $py -m tools fsm transitions state.motfsm2.43 --limit 3 --compact
+& $py -m tools schema fsm state-transition --source state.motfsm2.43 --node index:0 --state 0 --fields --field-path interpolationFrame --examples --compact
+& $py -m tools fsm state-transition state.motfsm2.43 --node index:0 --state 0 --set interpolationFrame=10 -o candidate.motfsm2.43 --dry-run --compact
+```
+
+Use the `node` and `state` indices from a matching map's `owners` array. All-state owners have a separate
+`all_state_owners` array. Compact results default to five maps and five items per reference list.
+Continue maps with `--offset`, or request one `--map-id` with `--detail-offset` and `--detail-limit`.
+`counts` and `next_detail_offset` describe the reference lists. Omit `--field-path` to see all fields.
+Without a file the transition schema shows the full field set and uses the default MHRise enum registry.
+With a file it respects the transition layout. The optional `--registry` also applies to the edit.
+
+### Inspect actual fields one level at a time
+
+```powershell
+& $py -m tools schema rsz set --fields --source sample.user.2 --limit 5 --compact
+& $py -m tools schema rsz set --fields --source sample.user.2 --instance 4 --compact
+& $py -m tools schema uvar set --fields --source sample.uvar.3 --field-path variables/0/value --compact
+& $py -m tools schema efx set --fields --source sample.efx.2818730 --field-path entries/0/attributes --limit 5 --compact
+```
+
+Field descriptions are available for selected commands. RSZ returns instance types first, then fields and
+known enum values. Document adapters, EFX and RCOL geometry return a bounded view of the selected path.
+Use a child path to drill down, or `--offset` for more siblings. Inspection can include read-only values.
+Without `--source`, path patterns use `N` for a zero-based index.
+
+### Action, Condition and Event fields
+
+```powershell
+& $py -m tools schema fsm action-edit --source state.motfsm2.43 --node index:0 --position 0 --fields --examples --compact
+& $py -m tools schema fsm condition-edit --source state.motfsm2.43 --node index:0 --states 0,1 --fields --compact
+& $py -m tools schema fsm event-edit --source state.motfsm2.43 --node index:0 --incoming --fields --compact
+```
+
+Choose nodes and positions from `fsm query` or `fsm dump`. Use `--class` to filter Actions or Events.
+The field reader uses the same native object selectors as the writer. It reports the RSZ block and
+instance, field storage, integer ranges, enum members and shared owners. Action identities are protected.
+Object and userdata fields require compatible references within the same block. Edits to a shared
+Action apply to all owners. Shared conditions and events require an explicit `--allow-shared`.
+Resource-specific examples are omitted when several instances match, when the selected field is
+read-only or when editing requires consent to change other owners. Use `--registry` for an explicit
+type registry on the query, schema and scalar edit commands.
+
+### EFX types and channels
+
+```powershell
+& $py -m tools efx types sample.efx.2818730 --find RotationOrder --compact
+& $py -m tools efx types sample.efx.2818730 --attribute Transform3D --compact
+& $py -m tools efx channels sample.efx.2818730 --path entries/0/attributes/2 --compact
+& $py -m tools efx channels sample.efx.2818730 --path entries/0/attributes/2 --channel 1 --limit 5 --compact
+```
+
+`efx types` follows the file's resolved layout. Pass a field's `Classname` to `--struct` for nested structures.
+`efx set` accepts native enum labels as JSON strings for enum fields. Managed counts and bit sets must
+be changed through their structural operation. `efx channels` reports active channels, key counts or
+formula lengths. Select a channel to see its key times, interpolation, tangents or expression text.
+`--material` selects material slots. Keep the indices and shader headers required by the operation.
+Inspect the payload requirements with `schema efx curve-set --fields` or `schema efx expression-set --fields`.
+
+### Joint tracks and embedded CLIP 43
+
+```powershell
+& $py -m tools motion tracks sample.motlist.528 --motion 1 --compact
+& $py -m tools motion tracks sample.motlist.528 --motion 1 --joint Root --channel translation --limit 5 --compact
+& $py -m tools motion track-edit sample.motlist.528 --motion 1 --joint Root --channel translation --key-index 0 --value '{"value":[0,0,0]}' -o result.motlist.528 --dry-run
+& $py -m tools schema clip key-edit --fields --source sample.motlist.528 --motion 1 --sequence 0 --property-index 0 --compact
+& $py -m tools clip key-edit sample.motlist.528 --motion 1 --sequence 0 --property-index 0 --key-index 0 --value '{"rate":0.8}' -o result.motlist.528 --dry-run
+```
+
+Use the MotionID and either a joint name or an animation node index. `motion track-edit` supports
+`set`, `insert`, `delete` and `replace` on existing MOT 495 channels. Frames are unsigned integers in
+nondecreasing order. Equal frames retain their order. Values are XYZ for translation and scale,
+and XYZW for rotation. Edited tracks use native full-precision keys. Supply an array of frame/value
+records for replacement. The writer separates a shared motion payload before editing.
+
+For embedded sequences choose `--scope motion` or `--scope override`. Use `clip sequence-edit` for
+category, duration and track metadata, `node-edit` for names, `property-edit` for timing and flags,
+`key-edit` for typed values and interpolation, and `speed-edit` for speed points. Use `--terminal`
+to target a property's active last key. Curve edits require an existing curve of the same dimension.
+
+### RCOL group ownership
+
+```powershell
+& $py -m tools rcol query source.rcol.20 --index 1 --userdata --compact
+& $py -m tools rcol group-detach source.rcol.20 --index 1 --name Separate -o private.rcol.20
+& $py -m tools schema rcol userdata-edit --fields --source private.rcol.20 --request-index 1 --shape 0 --compact
+```
+
+Request table indices, authoring IDs, field0 values, object slots and RSZ instances are separate identifiers.
+Use the returned group index for `shape-copy`, `shape-move` and `shape-delete`. These operations update
+the corresponding userdata slots for every request sharing that group. `userdata-edit` operates on a request
+root, or on the selected request's shape root when `--shape` is supplied. Choose an RSZ operation with
+`--operation` and give array positions with `--item` and `--from`.
+
+`request-info` edits name, key name, status or group index. Reassignment requires the same number
+of shapes. `request-move` and `request-delete` rebind object slots while retaining other authoring IDs.
+Deletion unlinks roots and preserves instance records. `group-add` creates an empty group.
+`group-edit` takes a JSON object with `name`, `layer_index` or `mask_bits`. Only unused groups can
+be deleted and one must remain. `shape-add` starts with a sphere. Supply `--class` for new userdata
+or `--mirror` for mirrored geometry on v25+. `shape-edit` accepts a native `type` name and fields
+for that type. Use `table-edit` with `--table joints` or `--table ignore_tags` to edit indexed tables.
+
+### UVAR expressions
+
+Use `uvar get` with `--path variables/0/expression` to read the output node, nodes and connections.
+An `embedded/N/` prefix selects a child block. Set the whole expression to a graph object to create or
+replace it. Setting it to JSON `null` clears it. Structural operations address `nodes`, `relations`
+and `nodes/N/parameters` below the expression. A node has a name and optional parameters with native
+hash, type code and value. Connections use `src_node`, `src_port`, `dst_node` and `dst_port`.
+Moving nodes remaps links and `output_node_id`. Deleting a node removes its incident links. Select
+another output before deleting the current output node. Inspect type codes with `schema uvar set --fields`.
+
+### Full inventory
+
+```powershell
+$py = '.\.venv\Scripts\python.exe'
+& $py -m tools capabilities --json
+& $py -m tools capabilities --format mdf2 --json
+& $py -m tools schema rsz import --json
+& $py -m tools schema uvar --json
+```
+
+`capabilities` lists registered command domains and summarizes the supported operations for each format.
+A handler with a CLI entry may expose only a subset of its features. Version and layout restrictions still apply.
+FOL exposes metadata only. MOV playback remains external. Use `validate` on a supported document
+to check native serialization before editing. `identical` reports byte equality separately.
+`schema` accepts an optional domain and command. Its argument records come from the live command parser.
+
+Document commands use `query`, `get --path`, `diff --other`, `validate` and `set --path --value`.
+Paths use zero-based indices and JSON Pointer escapes. Values use JSON, including quotes around strings.
+For structural commands, pass the array path, `--from` for a source index and `--index` for an insertion,
+move or deletion position. Insertion defaults to append. Use `schema` to check which operations are supported.
+
+```powershell
+& $py -m tools uvar get sample.uvar.3 --path embedded/0/variables/0/value --json
+& $py -m tools uvar copy sample.uvar.3 --path variables --from 0 --name Radius2 -o copy.uvar.3 --dry-run
+& $py -m tools mdf set asset.mdf2.23 --path materials/0/parameters/0/value/0 --value 0.75 -o out.mdf2.23
+& $py -m tools timeline get curve.clip.43 --path properties/0/keys --json
+& $py -m tools fsm transitions state.motfsm2.43 --node root --json
+& $py -m tools rcol shape-edit source.rcol.20 --group 0 --shape 0 --value '{"radius":0.2}' -o out.rcol.20 --dry-run --json
+```
+
+UVAR copies get a new GUID. Insertions accept a JSON object containing `name`, a native `type` such as
+`Single`, and `value`, with optional `flags` and `guid`. Existing expressions are retained. MSG versions that
+order entries by name reject arbitrary moves. RCOL shape edits affect every request using that group.
+The result lists those request indices. `fsm transitions` lists both map owners and the maps sharing a data record.
+
+### Standalone timelines
+
+`timeline query` returns lookup tables. Use owning arrays for structural edits. Select
+`tracks/N/clips` for ClipInfo ownership from v40 onward. Untracked legacy files keep `roots`,
+tracked files before v85 use `tracks/N/nodes`, and v85+ uses `clip_infos/N/roots`. Other
+owners include `nodes/N/children`, `nodes/N/properties` and `properties/N/children`.
+Deleting a node or property removes its subgraph everywhere. Changing a property to a container
+can discard keys. Review `--dry-run` changes and `timeline diff` before adoption.
+
+Use `properties/N/keys` and `properties/N/speed_points` for chronological edits. Legacy
+`last_keys` supports slot zero through v43. From v53, `extra_keys` insertion takes a native
+slot in 0–3. The `user_data_assets` table starts at v62. See `schema timeline insert --fields`.
+
+```powershell
+& $py -m tools timeline insert data.clip.43 --path nodes/0/properties --value '{"name":"Alpha","type":"F32"}' -o out.clip.43 --dry-run --compact
+& $py -m tools timeline set data.clip.43 --path properties/0/keys/0/value --value 0.5 -o out.clip.43 --dry-run --compact
+```
+
+### GUI layouts, localization and fonts
+
+`gui` reads 270020 and provides a headless adapter for 430033 with embedded CLIP 43.
+The latter preserves object flags, ordering, property hashes and unchanged animation bytes.
+Nonempty parameter extensions, extra state references and unknown special payloads are rejected.
+Object ownership stays fixed. Rename via `objects/N/name`. Edit `properties` and
+`animation_defaults` under an object, texture entries, nine-slice cells and borders under `special`,
+`imports`, `assets`, `bindings` and `animations`. Transitions use an animation index or null.
+Inspect `animations/N/tracks` for leaf tracks before editing a key. State names with ambiguous
+layer ownership cannot be changed. Rendering and external dependencies need separate checks.
+
+```powershell
+& $py -m tools schema gui set --source ui.gui.430033 --field-path objects/0/properties/0 --fields --compact
+& $py -m tools gui set ui.gui.430033 --path animations/0/loop --value true -o out.gui.430033 --dry-run --compact
+& $py -m tools gui insert ui.gui.430033 --path animations/0/tracks/1/keys --value '{"frame":12,"value":0.5}' -o out.gui.430033 --dry-run --compact
+& $py -m tools gcf get ui.gcf.26 --path language_fonts --compact
+& $py -m tools ift atlas icons.ift.1 --uvs atlas.uvs.7 --name Icon --compact
+& $py -m tools oft glyphs font.oft.1 --text 'AV' --compact
+& $py -m tools msg insert labels.msg.539100710 --path user_params --value '{"name":"Count","type":0,"default":1}' -o out.msg.539100710 --dry-run --compact
+```
+
+GCF 15 and 26 support `font_slots/N/asset_paths/N`, `font_slots/N/adjust_scale/N`, message paths
+and localized assets. The delayed loading flag belongs to 15. Layout 26 adds per-language font tables,
+16 slots per language, `color_path`, `style_path` and three unnamed `root_values`. Unknown extensions
+are rejected. `ift copy` requires a unique `--name`. Omit `--name` from `ift atlas` to check every binding.
+`oft glyphs` reports glyph IDs, coverage, metrics and horizontal pair kerning in native units.
+A font with a missing vertical metrics table can be inspected horizontally with a warning.
+Font replacement requires a valid SFNT. `msg` operations on `languages` and `user_params` update
+the matching column in every entry. Copy with a new `--code` or `--name`.
+UVS structural operations accept `textures`, `sequences`, `sequences/N/patterns` and
+`sequences/N/patterns/N/cutout_uvs`. Texture references follow reordering. Removing a texture sets
+its references to -1. Check external IFT and EFX references separately.
+
+### Native MESH buffers
+
+```powershell
+& $py -m tools mesh geometry model.mesh.2109148288 --lod 0 --group 0 --submesh 0 --field position --limit 3 --compact
+& $py -m tools mesh edit model.mesh.2109148288 --field uv0 --start 0 --value '[[0.5,0.25]]' -o out.mesh.2109148288 --dry-run --compact
+& $py -m tools mesh edit-pair model.mesh.241111606 --stream streaming/model.mesh.241111606 --lod 1 --field position --data points.json -o out/model.mesh.241111606 --output-stream out/streaming/model.mesh.241111606 --dry-run --compact
+```
+
+Use the actual `.mesh.<version>` suffix. `geometry` reports available fields. `--start` is local
+to the selected buffer range. Supply an array inline or in a JSON file. Existing vertex and index
+counts stay fixed. Supported channels include position, normal, tangent, UVs, color, packed skin,
+indices and material. Shared buffer ranges affect every owner. Edited positions expand the overall
+bounds when needed. `edit-pair` checks both outputs before publishing. MPLY is inspection-only.
+Static VFX conversion uses `efx convert-sunbreak`.
+
+### Material tables and shader programs
+
+Use `mdf insert`, `copy`, `move` and `delete` on `materials` or the selected material's
+`parameters`, `textures`, `gpu_buffers` or `shader_lod_redirects`. GPU buffers require MDF2 v19+
+and shader LOD redirects require v31+. Parameter values have one to four numeric components.
+`mdf copy --path materials --from 0 --donor other.mdf2.23 --name Copy` accepts the same native layout.
+For different layouts, `mdf adapt` keeps a target material's shader, layout and binding names.
+It copies values by name and checks component counts. Use `--map` for explicit donor-to-target aliases.
+Unmapped donor fields fail unless `--allow-unmapped` is requested. Reports include omissions and target defaults.
+
+```powershell
+& $py -m tools mdf adapt target.mdf2.23 --donor source.mdf2.13 --from 0 --to 0 --map '{"parameters":{"Tint":"Color"}}' -o candidate.mdf2.23 --dry-run --json
+& $py -m tools mmtr query target.mmtr.220427553 --record 0 --compact
+& $py -m tools mmtr compare target.mmtr.220427553 --record 0 --slot 1 --donor other.mmtr.220427553 --from 1 --compact
+```
+
+MMTR uses physical program records and slots for the 264-byte SDF table with DXBC containers.
+`mmtr replace --experimental` requires matching shader models and reflected interfaces. Aliases of
+that slot within the selected record change together. All other records keep their original shader
+payloads. Reflection checks do not guarantee runtime rendering or cross-game shader compatibility.
+
+### BNK objects and settings
+
+```powershell
+& $py -m tools bnk query sample.bnk --compact
+& $py -m tools bnk hirc sample.bnk --id 30 --compact
+& $py -m tools bnk hirc sample.bnk --id 30 --targets-at 5 --compact
+& $py -m tools bnk hirc-edit sample.bnk --id 30 --operation actions --value '[22,23]' -o edited.bnk --dry-run --json
+```
+
+Use a unique ShortID or a settings `--chunk`. Query decoded field paths before applying a JSON map of
+field updates. `--targets-at` takes an offset returned in the reference list. The `reference` operation
+accepts an offset and target ID. `actions` and `children` accept ordered ID arrays, `copy` and `rename`
+take a new ShortID, and `delete` rejects outstanding local references. `properties` uses native bit
+records. `create` requires v140 and a complete native type and field map. The writer checks the HIRC
+payloads, settings and media index after reopening. External bank dependencies still require runtime checks.
+
+`motion validate` and `motion diff` cover parsed slot metadata. The corresponding `clip` commands include
+embedded CLIP trees. Select one or more slots with repeated `--motion`. `timeline` uses the standalone
+CLIP reader and its key value text format. `efx diff` compares the structured inspection view.
+`efx validate` calls the native RE Engine serializer. Validation reports apply to the specified fields
+and binary layout. Rendering and playback still require the target runtime.
+
+## RSZ graphs
+
+```powershell
+& $py -m tools rsz schema source.user.2 --instance 4 --json
+& $py -m tools rsz get source.user.2 --instance 4 --path Items/0 --json
+& $py -m tools rsz copy source.user.2 --instance 4 --path Items --from 0 -o copy.user.2
+& $py -m tools rsz import source.user.2 --instance 4 --path Items --donor other.user.2 --from-instance 2 -o imported.user.2
+& $py -m tools rsz dependencies source.user.2 --root unpacked --recursive --json
+& $py -m tools rsz types --find Color --limit 5 --compact
+& $py -m tools rsz graph source.user.2 --instance 4 --direction in --compact
+& $py -m tools rsz targets source.user.2 --instance 4 --path Items --donor other.user.2 --compact
+```
+
+Use `rsz set` for typed values and `rsz link` for an existing reference. `insert` can add a compatible
+reference to an array. `copy` deep-copies an owned graph, `new --class` creates a typed object and
+`import` copies from a donor using the same registry. Newly inserted objects can renumber existing
+instances. Read the returned owner and inserted IDs before addressing another object.
+`delete` removes an array element and leaves unreferenced instances in the table.
+`types` searches the selected registry, including parent types via `--base` and full definitions via `--class`.
+`graph` lists reference edges, nested member paths and object-table slots. `targets` uses assignability
+to find compatible instances in the source or possible import roots in a donor.
+`dependencies` reports object references and resource paths. With `--root` it distinguishes missing,
+unique and ambiguous loose files. Recursive traversal follows unique PFB, SCN and USER matches.
+
+## Archives and multi-file plans
+
+```powershell
+& $py -m tools pak query data.pak --list files.list --filter sample --limit 20 --json
+& $py -m tools pak extract data.pak --path natives/stm/data/sample.user.2 -o unpacked
+& $py -m tools pak pack unpacked -o candidate.pak --dry-run --json
+& $py -m tools plan job.json -o candidates --dry-run --json
+```
+
+PAK queries show hashes when no name list or exact paths are provided. Repeat `--path` for multiple
+entries. Extraction stages the selected payloads in memory. Packing uses the installed REE.Packer
+without an update check and compares each decoded archive entry with its source file.
+
+For Wwise AKPK packages, `pck query` lists records and availability. Filter by `--table` and
+`--language`. Use `pck extract sample.pck --table sounds --language 0 --id 123 -o sample.wem` for a
+unique locally stored entry. External and incomplete entries cannot be extracted.
+`audio prepare` and `audio prepare-music` support `--dry-run` with temporary job staging.
+
+A plan is a nonempty JSON array. Each job has one source, a unique output relative to the destination
+directory and a nonempty array of steps. Each step names a domain, a single-file editing command
+and its argument strings. Use relative input paths from the plan directory for source files and
+path-typed options such as `--donor`. Omit step-level source, output and dry-run arguments.
+
+```json
+[
+  {"source":"sample.uvar.3","output":"data/sample.uvar.3","steps":[
+    ["uvar","set","--path","variables/0/value","--value","1.25"]
+  ]},
+  {"source":"sample.motbank.3","output":"motion/sample.motbank.3","steps":[
+    ["motbank","copy","--path","items","--from","0"],
+    ["motbank","set","--path","items/1/bank_id","--value","7"]
+  ]}
+]
+```
+
+The second job assumes an input bank with one item. All candidates are built before publication.
+Each file replacement is atomic and the publisher restores previous files on a replacement error.
+A crash can interrupt a multi-file publication. Keep the original inputs separate.
 
 ## Agent contract
 

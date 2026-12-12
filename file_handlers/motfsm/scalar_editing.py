@@ -10,14 +10,16 @@ from .values import parse_field
 log = logging.getLogger(__name__)
 
 
-def read_document(data: bytes) -> MotfsmFile:
+def read_document(data: bytes, registry=None) -> MotfsmFile:
     document = MotfsmFile()
+    if registry:
+        document.set_rsz_type_info_path(registry)
     document.read(data)
     return document
 
 
-def open_document(path):
-    return read_document(path.read_bytes())
+def open_document(path, registry=None):
+    return read_document(path.read_bytes(), registry)
 
 def save_edits(document, edits):
     edits = list(edits)
@@ -30,8 +32,7 @@ def save_edits(document, edits):
         expected[binding.offset:binding.offset + binding.size] = binding.encode(binding.value)
     if output != bytes(expected):
         raise ValueError('Rebuild changed bytes outside the requested fields')
-    reopened = MotfsmFile()
-    reopened.read(output)
+    reopened = read_document(output, document._registry_path)
     if reopened.rebuild() != output:
         raise ValueError('Reopened candidate does not rebuild identically')
     return output
@@ -54,6 +55,10 @@ def action_targets(document, node, klass, exact=False, position=None):
     return found
 
 
+def identity_field(instance, field):
+    return instance.block.name in ('actions', 'static_actions') and field.name == 'v1_ID'
+
+
 def edit_instances(document, instances, assignments):
     if not assignments:
         raise ValueError('At least one FIELD=VALUE assignment is required')
@@ -65,23 +70,32 @@ def edit_instances(document, instances, assignments):
             name = name.strip()
             if name not in fields:
                 raise ValueError(f'{instance.class_name} has no field {name}; fields: {", ".join(fields)}')
-            binding = fields[name].binding
+            field = fields[name]
+            binding = field.binding
             if binding is None:
                 raise ValueError(f'{instance.class_name}.{name} is not a fixed-width scalar')
-            edits[binding.offset] = (binding, parse_field(fields[name], text))
+            value = parse_field(field, text)
+            if identity_field(instance, field) and value != binding.value:
+                raise ValueError('Action identity is referenced by BHVT nodes and cannot be edited as a scalar')
+            if field.reference:
+                from file_handlers.rsz.utils.rsz_field_utils import validate_reference_type
+                from file_handlers.rsz.rsz_data_types import UserDataData
+                block = field.block.file
+                validate_reference_type(document.type_registry, block.instance_infos, field.native_type, value)
+                if isinstance(field.data, UserDataData) and value and value not in block._rsz_userdata_set:
+                    raise ValueError(f'{name} requires a userdata reference')
+            edits[binding.offset] = (binding, value)
     return save_edits(document, edits.values())
 
 
-def edit_action(source: bytes, node: str, klass: str, assignments, *, exact=False, position=None) -> bytes:
+def edit_action(source: bytes, node: str, klass: str, assignments, *, exact=False, position=None, registry=None) -> bytes:
     """Set scalar fields on the matching Action(s) of ``node``."""
-    doc = read_document(source)
+    doc = read_document(source, registry)
     owner = doc.bhvt.nodes[resolve_node(doc, node)]
     return edit_instances(doc, action_targets(doc, owner, klass, exact, position), assignments)
 
 
-def edit_condition(source: bytes, node: str, states: str, assignments, *, allow_shared=False) -> bytes:
-    """Set scalar fields on the conditions of the selected states (``0-9`` or ``0,2,5``)."""
-    doc = read_document(source)
+def condition_targets(doc, node, states):
     index = resolve_node(doc, node)
     owner = doc.bhvt.nodes[index]
     selected = state_indexes(states)
@@ -103,13 +117,20 @@ def edit_condition(source: bytes, node: str, states: str, assignments, *, allow_
     for position in selected:
         raw = owner.states[position].TransitionConditions & 0xFFFFFFFF
         shared = owners[raw] - wanted
-        if shared and not allow_shared:
-            raise ValueError(f'State {position} shares its condition with {sorted(shared)}; use --allow-shared')
         condition = doc.references.object_instance('conditions', raw)
         if condition is None:
             raise ValueError(f'{owner.name}.state[{position}] has no condition')
-        targets.append(condition)
-    return edit_instances(doc, targets, assignments)
+        targets.append((condition, shared))
+    return targets
+
+
+def edit_condition(source: bytes, node: str, states: str, assignments, *, allow_shared=False, registry=None) -> bytes:
+    doc = read_document(source, registry)
+    targets = condition_targets(doc, node, states)
+    for _, shared in targets:
+        if shared and not allow_shared:
+            raise ValueError(f'Selected condition is shared with {sorted(shared)}; use --allow-shared')
+    return edit_instances(doc, [instance for instance, _ in targets], assignments)
 
 
 def retarget_state(source: bytes, node: str, state: int, target: str) -> bytes:
@@ -124,10 +145,7 @@ def retarget_state(source: bytes, node: str, state: int, target: str) -> bytes:
                            (doc.bindings.get(row, 'mTransitionAttributes'), destination.ex_id)])
 
 
-def edit_event(source: bytes, node: str, klass: str, assignments, *, states=None, incoming=False,
-               allow_shared=False) -> bytes:
-    """Set scalar fields on ``klass`` events of the selected (or all incoming) transitions."""
-    doc = read_document(source)
+def event_targets(doc, node, klass, *, states=None, incoming=False):
     index = resolve_node(doc, node)
     owner = doc.bhvt.nodes[index]
     if incoming:
@@ -151,13 +169,20 @@ def edit_event(source: bytes, node: str, klass: str, assignments, *, states=None
                         continue
                     key = event.start_offset
                     owners.setdefault(key, set()).add((n, kind, s))
-                    if kind == 'state' and (n, s) in selected and klass in (event.class_name, event.class_name.rsplit('.', 1)[-1]):
+                    if kind == 'state' and (n, s) in selected and (
+                            klass is None or klass in (event.class_name, event.class_name.rsplit('.', 1)[-1])):
                         targets[key] = event
     wanted = {(n, 'state', s) for n, s in selected}
-    for key in targets:
-        shared = owners[key] - wanted
+    if not targets:
+        raise ValueError(f'No matching events on the selected transitions: {klass or "any class"}')
+    return [(event, owners[key] - wanted) for key, event in targets.items()]
+
+
+def edit_event(source: bytes, node: str, klass: str, assignments, *, states=None, incoming=False,
+               allow_shared=False, registry=None) -> bytes:
+    doc = read_document(source, registry)
+    targets = event_targets(doc, node, klass, states=states, incoming=incoming)
+    for _, shared in targets:
         if shared and not allow_shared:
             raise ValueError(f'Event is shared with {sorted(shared)}; use --allow-shared or clone it first')
-    if not targets:
-        raise ValueError(f'No existing {klass} events on the selected transitions')
-    return edit_instances(doc, targets.values(), assignments)
+    return edit_instances(doc, [instance for instance, _ in targets], assignments)

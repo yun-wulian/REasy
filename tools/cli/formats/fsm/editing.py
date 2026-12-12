@@ -7,12 +7,12 @@ from services.mhr.fsm.point_action import set_effect, set_hit_request
 
 def action_edit(args):
     return edit_action(args.source.read_bytes(), args.node, args.klass, args.set,
-                       exact=args.exact, position=args.position)
+                       exact=args.exact, position=args.position, registry=args.registry)
 
 
 def condition_edit(args):
     return edit_condition(args.source.read_bytes(), args.node, args.states, args.set,
-                          allow_shared=args.allow_shared)
+                          allow_shared=args.allow_shared, registry=args.registry)
 
 
 def state_target(args):
@@ -21,7 +21,7 @@ def state_target(args):
 
 def event_edit(args):
     return edit_event(args.source.read_bytes(), args.node, args.klass, args.set, states=args.states,
-                      incoming=args.incoming, allow_shared=args.allow_shared)
+                      incoming=args.incoming, allow_shared=args.allow_shared, registry=args.registry)
 
 
 def rcol_field0(path, request_id, field0):

@@ -13,6 +13,8 @@ def scalar(field):
         return [scalar(item) for item in field.values]
     if isinstance(field, dict):
         return {name: scalar(value) for name, value in field.items()}
+    if type(field).__name__ in ('Mat4Data', 'OBBData'):
+        return list(field.values)
     for attribute in ('value', 'guid_str'):
         if hasattr(field, attribute):
             value = getattr(field, attribute)
@@ -114,12 +116,16 @@ def graph_value(rsz, root):
 
 
 def load_rsz(path, registry) -> RszFile:
-    """Read a PFB/SCN/USER file, rejecting a registry that does not match its types."""
+    """Read a container or bare RSZ block, rejecting mismatched types."""
     rsz = RszFile()
     rsz.filepath = str(path)
     rsz.type_registry = registry
     rsz.game_version = infer_registry_game(registry.json_path) or rsz.game_version
-    rsz.read(path.read_bytes(), validate_type_registry=True)
+    raw = path.read_bytes()
+    if raw.startswith(b'RSZ\0'):
+        rsz.read_headless(raw, validate_type_registry=True)
+    else:
+        rsz.read(raw, validate_type_registry=True)
     return rsz
 
 

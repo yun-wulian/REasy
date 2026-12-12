@@ -142,6 +142,14 @@ def structural_fields(record):
     return result
 
 
+def enum_values(version, definition):
+    name = definition.get('Classname')
+    if not name:
+        return {}
+    items = schema_for_version(version)['Enums'].get(name, {}).get('Items', ())
+    return {item['Name']: item.get('Value', 0) for item in items}
+
+
 def typed_value(kind, value, definition):
     if kind == "String":
         if not isinstance(value, str) or "\0" in value:
@@ -413,6 +421,12 @@ class EfxEditor:
                         next_id += 1
 
     def _set(self, loc, value):
+        if loc.field and isinstance(value, str) and loc.field.kind != 'String':
+            labels = enum_values(loc.document.version, loc.field.definition)
+            if labels:
+                if value not in labels:
+                    raise ValueError(f'Unknown enum member {value!r} for {loc.field.name}')
+                value = labels[value]
         if isinstance(loc.parent, EfxFile) and loc.key in ('dimension', 'header_flags'):
             value = typed_value('U32', value, {})
             if loc.key == 'dimension' and value not in (0, 1):

@@ -123,13 +123,13 @@ class UVarFile(BaseModel):
         handler.seek_relative(self.header.embeds_info_offset)
         for index in range(self.header.embed_count):
             embed_offset = handler.read('<Q')
-            if embed_offset == 0 or embed_offset >= len(handler.data):
+            if embed_offset == 0 or handler.offset + embed_offset >= len(handler.data):
                 raise ValueError(
                     f"Invalid embedded UVAR offset: {embed_offset}"
                 )
 
             with handler.seek_temp(embed_offset):
-                embed_handler = FileHandler(handler.data, embed_offset)
+                embed_handler = FileHandler(handler.data, handler.offset + embed_offset)
                 embed_file = UVarFile()
                 embed_file.is_embedded = True
                 if not embed_file.do_read(embed_handler):

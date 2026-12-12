@@ -1,5 +1,4 @@
 from typing import List
-import struct
 
 from .base_model import BaseModel, FileHandler
 from .uvar_node import UvarNode
@@ -13,25 +12,20 @@ class UvarExpression(BaseModel):
         self.relations_offset: int = 0
         self.nodes_count: int = 0
         self.output_node_id: int = 0
-        self.unknown_count: int = 0
+        self.relation_count: int = 0
         
         self.nodes: List[UvarNode] = []
         self.relations: List[NodeConnection] = []
         
-        self._orig_relations_size: int | None = None
-        self._had_zero_terminator: bool = False
-
     def _has_valid_offsets(self, base: int, data_len: int) -> bool:
-        if self.nodes_count < 0:
+        if self.nodes_count < 0 or self.relation_count < 0:
             return False
         if self.nodes_count > 0:
             nodes_end = base + self.nodes_offset + self.nodes_count * 32
             if self.nodes_offset <= 0 or nodes_end > data_len:
                 return False
-        return not (
-            self.relations_offset
-            and base + self.relations_offset >= data_len
-        )
+        return self.relation_count == 0 or (
+            self.relations_offset > 0 and base + self.relations_offset + 8 * self.relation_count <= data_len)
 
     def _read_nodes(self, handler: FileHandler):
         self.nodes = []
@@ -46,41 +40,15 @@ class UvarExpression(BaseModel):
                 self.nodes.append(node)
 
     def _read_relations(self, handler: FileHandler):
-        self.relations = []
-        self._orig_relations_size = None
-        self._had_zero_terminator = False
-        if self.nodes_count == 0:
-            self._orig_relations_size = 0
-            return
-        if self.relations_offset <= 0:
-            return
-
-        rp = self.relations_offset
-        data = handler.data
-        base = getattr(handler, 'offset', 0)
-        end = len(data)
-        while base + rp + 8 <= end:
-            next_u64 = struct.unpack_from('<Q', data, base + rp)[0]
-            if next_u64 == 0:
-                break
-            first_u16 = struct.unpack_from('<H', data, base + rp)[0]
-            if self.nodes_count > 0 and first_u16 >= self.nodes_count:
-                break
-            rel = NodeConnection()
-            rel.src_node = struct.unpack_from('<H', data, base + rp)[0]
-            rel.src_port = struct.unpack_from('<H', data, base + rp + 2)[0]
-            rel.dst_node = struct.unpack_from('<H', data, base + rp + 4)[0]
-            rel.dst_port = struct.unpack_from('<H', data, base + rp + 6)[0]
-            self.relations.append(rel)
-            rp += 8
-        self._orig_relations_size = rp - self.relations_offset
+        base = handler.offset + self.relations_offset
+        self.relations = [NodeConnection.unpack(handler.data, base + i * 8) for i in range(self.relation_count)]
 
     def do_read(self, handler: FileHandler) -> bool:
         self.nodes_offset = handler.read('<Q')
         self.relations_offset = handler.read('<Q')
         self.nodes_count = handler.read('<h')
+        self.relation_count = handler.read('<h')
         self.output_node_id = handler.read('<h')
-        self.unknown_count = handler.read('<h')
 
         base = getattr(handler, 'offset', 0)
         data_len = len(handler.data)
@@ -94,9 +62,8 @@ class UvarExpression(BaseModel):
         
     def do_write(self, handler: FileHandler) -> bool:
         handler.write('<QQ', 0, 0)
-        handler.write('<h', len(self.nodes))
-        handler.write('<h', self.output_node_id)
-        handler.write('<h', self.unknown_count)
+        self.nodes_count, self.relation_count = len(self.nodes), len(self.relations)
+        handler.write('<hhh', self.nodes_count, self.relation_count, self.output_node_id)
         handler.align_write(16)
         
         nodes_offset = handler.tell
@@ -119,17 +86,14 @@ class UvarExpression(BaseModel):
                 data_pos = handler.tell
                 handler.write_at(node.start_offset + 8, '<Q', data_pos)
                 for p in node.parameters:
-                    p.write(handler)
+                    if not p.write(handler):
+                        raise ValueError(f"Failed to write a parameter of node {node.node_id}")
             handler.align_write(16)
         
         rel_off = handler.tell
         handler.write_at(self.start_offset + 8, '<Q', rel_off)
-        if self.relations:
-            for rel in self.relations:
-                handler.write('<H', rel.src_node)
-                handler.write('<H', rel.src_port)
-                handler.write('<H', rel.dst_node)
-                handler.write('<H', rel.dst_port)
+        for rel in self.relations:
+            handler.write_bytes(rel.pack())
         handler.align_write(16)
         return True
         

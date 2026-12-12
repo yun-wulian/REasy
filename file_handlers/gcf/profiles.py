@@ -72,7 +72,10 @@ DMC5_GCF_V15_PROFILE = GcfProfile(
 )
 
 
-GCF_PROFILES: dict[int, GcfProfile] = {15: DMC5_GCF_V15_PROFILE}
+GCF_PROFILES: dict[int, GcfProfile] = {
+    15: DMC5_GCF_V15_PROFILE,
+    26: GcfProfile(26, GCF_MAGIC, DMC5_GCF_V15_PROFILE.language_names, (), ()),
+}
 
 
 def gcf_profile(version: int) -> GcfProfile:

@@ -1,10 +1,12 @@
 """Clone native request userdata without creating a GUI viewer."""
+from pathlib import Path
 from file_handlers.rcol.rcol_handler import RcolHandler
 from file_handlers.rcol.editing import clone_request_set, resolve_requests
 from tools.cli.runtime import MHR_REGISTRY
 
 
 def configure(parser):
+    parser.add_argument('--registry', type=Path, default=MHR_REGISTRY)
     parser.add_argument('--name', required=True)
     parser.add_argument('--field0', type=int, help='new hit reference (default: max field0 + 1)')
     template = parser.add_mutually_exclusive_group(required=True)
@@ -15,7 +17,7 @@ def configure(parser):
 def run(args):
     handler = RcolHandler()
     handler.filepath = str(args.source)
-    handler.init_type_registry(str(MHR_REGISTRY))
+    handler.init_type_registry(str(args.registry))
     handler.read(args.source.read_bytes())
     before = resolve_requests(handler.rcol)
     matches = [i for i, request in enumerate(handler.rcol.request_sets)
@@ -31,7 +33,7 @@ def run(args):
     output = handler.rebuild()
     reopened = RcolHandler()
     reopened.filepath = handler.filepath
-    reopened.init_type_registry(str(MHR_REGISTRY))
+    reopened.init_type_registry(str(args.registry))
     reopened.read(output)
     if resolve_requests(reopened.rcol) != expected or reopened.rebuild() != output:
         raise ValueError('Cloned request graph did not roundtrip')

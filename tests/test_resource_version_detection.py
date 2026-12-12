@@ -222,6 +222,8 @@ class WildsRcolVersionTests(unittest.TestCase):
         document = MeshFile()
         document.read(raw, file_version=None, game='MHWilds')
         self.assertEqual(document.header.vertices_offset, -1)
+        self.assertEqual(document.header.vertex_data_offset, document.mesh_buffer.vertex_buffer_offset)
+        self.assertGreater(document.meshes[0].lods[0].mesh_groups[0].submeshes[0].vert_count, 0)
         self.assertEqual(document.header.format_version, MeshMainVersion.MHWILDS)
         self.assertEqual(document.version_match.method, 'probe')
         with self.assertRaisesRegex(ValueError, 'ambiguous'):

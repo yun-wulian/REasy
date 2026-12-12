@@ -122,6 +122,7 @@ class Header:
     mesh_group_offset: int = 0
     dd2_hash_offset: int = 0
     vertices_offset: int = 0
+    vertex_data_offset: int = 0
     sdf_path_offset: int = 0
     parts_name_hash_offset: int = 0
     buffer_headers_offset: int = 0
@@ -218,6 +219,19 @@ class Header:
             self.wilds_unkn3 = h.read_int32()
             self.wilds_unkn4 = h.read_int32()
             self.vertices_offset = h.read_int64()
+            if self.magic == MESH_MAGIC and self.format_version in (MeshMainVersion.ONIMUSHA, MeshMainVersion.MHWILDS):
+                # Some files with this shared header carry a second vertex field.
+                # Keep the first field (including its sentinel) and validate the
+                # extension against the independent pointer in the mesh buffer.
+                def matches(start):
+                    if start + 56 > len(h.data):
+                        return False
+                    vertex, lod = struct.unpack_from('<QQ', h.data, start)
+                    mesh = struct.unpack_from('<Q', h.data, start + 48)[0]
+                    return (start + 136 <= mesh <= len(h.data) - 64 and start + 136 <= lod < len(h.data)
+                            and 0 < vertex < len(h.data) and struct.unpack_from('<Q', h.data, mesh + 8)[0] == vertex)
+                if not matches(h.tell - 8) and matches(h.tell):
+                    self.vertex_data_offset = h.read_int64()
             self._read_meshlet_or_lod_offsets(h)
             self._read_common_mesh_offsets(h)
             self.name_offsets_offset = h.read_int64()
@@ -239,6 +253,8 @@ class MeshStreamingInfo:
         entry_count = h.read_int32()
         h.read_int32()
         entry_offset = h.read_int64()
+        if entry_count < 0 or entry_count and not 0 < entry_offset <= len(h.data) - 8 * entry_count:
+            raise ValueError('Invalid streaming entry table')
         with h.seek_temp(entry_offset):
             self.entries = [
                 StreamingMeshEntry(h.read_uint32(), h.read_uint32())
@@ -662,6 +678,7 @@ class MeshBuffer:
 
 class Submesh:
     def __init__(self, buffer: MeshBuffer, version: MeshMainVersion):
+        self.record_offset = None
         self.buffer = buffer
         self.version = version
         self.material_index = 0
@@ -678,6 +695,7 @@ class Submesh:
         self.vert_count = 0
 
     def read(self, h: BinaryHandler):
+        self.record_offset = h.tell
         if self.version < MeshMainVersion.RE4:
             self.material_index = h.read_uint16()
             self.reserve = h.read_uint16()
@@ -818,6 +836,7 @@ class MeshData:
         self.buffer.has_32bit_indices = bool(self.integer_faces)
         if self.version <= MeshMainVersion.DMC5:
             self.ukn1 = h.read_int64()
+        self.bounds_offset = h.tell
         self.bounding_sphere = h.read_vec4()
         if self.version >= MeshMainVersion.RE4:
             self.bounding_box = tuple(

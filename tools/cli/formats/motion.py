@@ -26,6 +26,27 @@ def configure_duplicate(parser):
     parser.add_argument('--name', help='optional name for the copied animation')
 
 
+def inspect(args):
+    from services.resource_edits import differences
+
+    def read(path):
+        view = describe_motion_list(path.read_bytes(), str(path), motion_ids=args.motion,
+                                    detail='dump' if args.domain == 'clip' else 'query')
+        rows = view['motions']
+        missing = set(args.motion or ()) - {r['motion_id'] for r in rows}
+        if missing:
+            raise ValueError(f'Missing MotionIDs: {sorted(missing)}')
+        for row in rows:
+            if row.get('supported') is False:
+                raise ValueError(f'Motion {row["motion_id"]}: {row["error"]}')
+        return {str(r['index']): r for r in rows}
+
+    slots = read(args.source)
+    if args.command == 'diff':
+        return dict(changes=list(differences(slots, read(args.other))))
+    return dict(valid=True, slots=len(slots), scope='clip trees' if args.domain == 'clip' else 'motion metadata')
+
+
 def duplicate(args):
     document = RISE.parse(args.source.read_bytes(), label=str(args.source))
     matches = [i for i, slot in enumerate(document.slots) if slot.motion_id == args.motion]

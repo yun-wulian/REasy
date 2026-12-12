@@ -63,7 +63,9 @@ class BhvtPointers:
                 if kind not in RAW_TYPE_TO_NODE_VALUE:
                     raise ValueError(f'Unsupported UVAR parameter type {kind} at 0x{parameters:X}')
                 if kind in (18, 20):
-                    self.pointer(parameters + 8)
+                    guid = self.pointer(parameters + 8)
+                    self.array(guid, 1, 16)
+                    parameters = guid
                 # Native parameter records end on the next BHVT-relative boundary.
                 parameters = self.base + ((parameters - self.base + 16 + 15) & ~15)
 

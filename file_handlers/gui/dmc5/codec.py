@@ -253,12 +253,15 @@ class Dmc5GuiCodec:
         records = animation_list + 8
         r.require(records, count * 8, "animation pointers")
         animations = [self._animation(r.u64(records + index * 8, "animation pointer")) for index in range(count)]
+        self._check_animation_states(name, distinct, animations)
+        return GuiSymbol(r.guid(offset, "symbol GUID"), name, type_name, objects, animations)
+
+    def _check_animation_states(self, name, distinct, animations):
         actual_distinct = len({item.name for item in animations})
         if distinct != actual_distinct:
             raise GuiFormatError(
                 f"{self.source}: symbol {name!r} declares {distinct} animation states, found {actual_distinct}"
             )
-        return GuiSymbol(r.guid(offset, "symbol GUID"), name, type_name, objects, animations)
 
     def _object(self, offset: int) -> GuiObject:
         if offset in self._objects:

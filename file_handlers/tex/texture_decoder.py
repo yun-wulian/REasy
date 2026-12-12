@@ -254,7 +254,7 @@ def _resolve_legacy_dds_dxgi(dds_data: bytes) -> int:
     raise ValueError("Unsupported DDS pixel format")
 
 
-def decode_dds_mip(dds_data: bytes, mip_index: int = 0, image_index: int = 0) -> DecodedTexture:
+def dds_layout(dds_data: bytes):
     if len(dds_data) < 128:
         raise ValueError("DDS data too small")
     if struct.unpack_from('<I', dds_data, 0)[0] != DDS_MAGIC:
@@ -263,8 +263,8 @@ def decode_dds_mip(dds_data: bytes, mip_index: int = 0, image_index: int = 0) ->
     width = struct.unpack_from('<I', dds_data, 16)[0]
     height = struct.unpack_from('<I', dds_data, 12)[0]
     mip_count = max(1, struct.unpack_from('<I', dds_data, 28)[0])
-    if mip_index < 0 or mip_index >= mip_count:
-        raise ValueError(f"Mip index out of range: {mip_index}")
+    if not width or not height or mip_count > max(width, height).bit_length():
+        raise ValueError("Invalid DDS dimensions or mip count")
 
     fourcc = struct.unpack_from('<I', dds_data, 84)[0]
     if fourcc == _DDS_FOURCC_DX10:
@@ -278,6 +278,13 @@ def decode_dds_mip(dds_data: bytes, mip_index: int = 0, image_index: int = 0) ->
         array_size = 1
         data_offset = 128
 
+    return width, height, mip_count, dxgi_format, array_size, data_offset
+
+
+def decode_dds_mip(dds_data: bytes, mip_index: int = 0, image_index: int = 0) -> DecodedTexture:
+    width, height, mip_count, dxgi_format, array_size, data_offset = dds_layout(dds_data)
+    if mip_index < 0 or mip_index >= mip_count:
+        raise ValueError(f"Mip index out of range: {mip_index}")
     if image_index < 0 or image_index >= array_size:
         raise ValueError(f"Image index out of range: {image_index}")
 

@@ -47,7 +47,7 @@ class TransitionTables:
             if document.transition_data_count < 0 or document.transition_data_tbl_offset < 0:
                 raise ValueError('Invalid transition-data count or offset')
             end = document.transition_data_tbl_offset + document.transition_data_count * stride
-            if end != len(document.source):
+            if end != len(document.source) and not (document.transition_data_count == 0 and end == 0):
                 raise ValueError('Transition-data extent does not match the native record layout')
             return stride
         resolved = resolve_layout('MOTFSM transition data', document.version,

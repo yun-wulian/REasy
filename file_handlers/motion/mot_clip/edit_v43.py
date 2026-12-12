@@ -164,7 +164,7 @@ class ClipGraph:
         self._select(prop.keys, key_index, 'Key')
         del prop.keys[key_index]
 
-    def build(self, *, origin_offset: int, pointer_base: int) -> bytes:
+    def build(self, *, origin_offset: int, pointer_base: int, gui_embedded=False) -> bytes:
         nodes = [self.clip.root]
         child_ranges = {}
         for node in nodes:
@@ -291,6 +291,11 @@ class ClipGraph:
             append(data)
         append(wide_pool, 8)
         append(owords, 8)
+        if gui_embedded:
+            if self.clip.extra_ranges or owords:
+                raise ValueError('Embedded GUI CLIP cannot store extra ranges or vector pools')
+            struct.pack_into('<11Q', output, 24, *sections, 0)
+            return bytes(output)
         append(b'', 16)
         node_indices = {id(node): i for i, node in enumerate(nodes)}
         self.clip.extra_ranges.sort(key=lambda r: node_indices[id(r.owner)])

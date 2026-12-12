@@ -32,6 +32,11 @@ class EditResult:
 
 
 class Parser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.add_argument('--compact', action='store_true', default=argparse.SUPPRESS,
+                          help='compact JSON, with shorter discovery and schema output')
+
     def error(self, message):
         raise ValueError(message)
 
@@ -138,17 +143,24 @@ def main(build_parser, argv=None):
 
 def _run(build_parser, argv):
     argv = list(sys.argv[1:] if argv is None else argv)
-    json_mode = '--json' in argv
+    compact = '--compact' in argv
+    json_mode = '--json' in argv or compact
+
+    def emit(value):
+        print(json.dumps(value, ensure_ascii=False, indent=None if json_mode else 2,
+                         separators=(',', ':') if compact else None))
     try:
         parser = build_parser()
         args = parser.parse_args(argv)
+        if compact:
+            args.json = True
         if args.kind == 'read':
             with redirect_stdout(sys.stderr):
                 result = args.inspect(args)
             valid = result.get('valid', True) if getattr(args, 'check_valid', False) else True
             result.update(status='ok' if valid else 'error', command=args.command)
             if json_mode or not getattr(args, 'render', None):
-                print(json.dumps(result, ensure_ascii=False, indent=None if json_mode else 2))
+                emit(result)
             else:
                 args.render(result)
             return 0 if valid else 2
@@ -159,7 +171,7 @@ def _run(build_parser, argv):
                 result = args.run(args)
             valid = result.get('valid', True) if getattr(args, 'check_valid', False) else True
             result.update(status='ok' if valid else 'error', command=args.command)
-            print(json.dumps(result, ensure_ascii=False, indent=None if json_mode else 2))
+            emit(result)
             return 0 if valid else 2
         source, destination = args.source.resolve(), args.output.resolve()
         inputs = [source]
@@ -178,14 +190,15 @@ def _run(build_parser, argv):
         if not args.dry_run:
             publish(destination, result.data, inputs=inputs)
         if json_mode:
-            print(json.dumps(report, ensure_ascii=False))
+            emit(report)
         else:
             print(f'{"Verified (dry run)" if args.dry_run else "Wrote"}: {destination} '
                   f'({len(original)} -> {len(result.data)} bytes)')
         return 0
-    except (ValueError, OSError, AssertionError, IndexError, KeyError, OverflowError, struct.error) as exc:
+    except (ValueError, OSError, AssertionError, IndexError, KeyError, OverflowError, EOFError,
+            NotImplementedError, struct.error) as exc:
         if json_mode:
-            print(json.dumps({'status': 'error', 'error': str(exc)}, ensure_ascii=False))
+            emit({'status': 'error', 'error': str(exc)})
         else:
             print(f'error: {exc}', file=sys.stderr)
         return 2

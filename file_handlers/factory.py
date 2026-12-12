@@ -53,17 +53,22 @@ def _handler_classes():
 
 
 def get_handler_for_data(data: bytes, filename: str = ""):
+    return handler_class_for_data(data, filename)()
+
+
+def handler_class_for_data(data: bytes, filename: str = ""):
+    """Use the same routing for inspection and for opening a document."""
     fn = filename.lower()
     if re.search(r"\.wel\.\d+(?:\.[^.]+)*$", fn):
         from file_handlers.wel.wel_handler import WelHandler
-        return WelHandler()
+        return WelHandler
     if re.search(r"\.mov\.\d+(?:\.[^.]+)*$", fn):
         from file_handlers.mov.mov_handler import MovHandler
-        return MovHandler()
+        return MovHandler
     if re.search(r"\.(?:wcc|wcp|wcst|wgs|wss|wcsw|wcss|wcsa|wcsf)(?:\.\d+)?(?:\.[^.]+)*$", fn):
         from file_handlers.wcc.wcc_handler import WccHandler
-        return WccHandler()
+        return WccHandler
     for handler_class in _handler_classes():
         if handler_class.can_handle(data):
-            return handler_class()
+            return handler_class
     raise ValueError("Unsupported file type")

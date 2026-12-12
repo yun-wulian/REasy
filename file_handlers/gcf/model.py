@@ -71,6 +71,10 @@ class GcfData:
     localize_section_reserved: int = 0
     localize_assets: list[LocalizeAsset] = field(default_factory=list)
     version_match: VersionMatch | None = field(default=None, compare=False, repr=False)
+    language_fonts: list[str | None] = field(default_factory=list)
+    root_values: tuple[float, ...] = ()
+    color_path: str | None = None
+    style_path: str | None = None
 
     @property
     def delay_language_font_load(self) -> bool:
@@ -96,6 +100,12 @@ class GcfData:
         return mapping
 
     def iter_resource_references(self) -> Iterator[GcfResourceReference]:
+        for language, path in enumerate(self.language_fonts):
+            if path:
+                yield GcfResourceReference("font_table", path, language)
+        for kind, path in (("color", self.color_path), ("style", self.style_path)):
+            if path:
+                yield GcfResourceReference(kind, path)
         if self.icon_font_asset_path:
             yield GcfResourceReference("icon_font", self.icon_font_asset_path)
         for mapping in self.font_slots:
