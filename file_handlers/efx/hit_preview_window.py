@@ -1,6 +1,7 @@
 """Read-only hit effect preview for Monster Hunter Rise / Sunbreak."""
 
 import argparse
+import math
 from dataclasses import replace
 from pathlib import Path, PurePosixPath
 import sys
@@ -10,7 +11,7 @@ from PySide6.QtGui import QFont, QFontDatabase, QImage, QPainter
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout,
     QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSlider,
-    QSplitter, QVBoxLayout, QWidget,
+    QSplitter, QVBoxLayout, QWidget, QInputDialog,
 )
 
 from utils.resource_file_utils import ResourceResolutionContext, normalize_resource_path, resource_path_with_version
@@ -66,7 +67,7 @@ def render_image(emitters, frame, *, renderer=None, **options):
     return QImage(data.data, data.shape[1], data.shape[0], data.strides[0], QImage.Format.Format_RGB888).copy()
 
 
-def load_emitter(entry, resolve, textures):
+def load_emitter(entry, resolve, textures, *, anchors=None):
     if emitter_type(entry) == "TypeMesh":
         from .hit_mesh import load_parts
         mesh = next(a.body for a in entry.attributes if a.name == "TypeMesh")
@@ -79,7 +80,7 @@ def load_emitter(entry, resolve, textures):
     frames, rate = load_uv_frames(uv, resolve, textures=textures)
     if not frames:
         raise ValueError("无 UVS 纹理，程序化图形暂未预览")
-    return HitEmitter(entry, frames, rate)
+    return HitEmitter(entry, frames, rate, anchors=anchors)
 
 
 class HitCanvas(QWidget):
@@ -169,6 +170,7 @@ class HitPreviewWindow(QWidget):
         self.source = source
         self.reload_document = reload_document
         self.emitter_cache = {}
+        self.anchors = {}
         self.texture_cache = {}
         self.canvas = HitCanvas()
         self.clock = QElapsedTimer()
@@ -187,6 +189,9 @@ class HitPreviewWindow(QWidget):
         self._button(bar, "正看", lambda: self._set_camera(90, 0))
         self._button(bar, "斜看", lambda: self._set_camera(28, 12))
         self._button(bar, "重置视角", self._reset_camera)
+        self.anchor = QPushButton("条带锚点")
+        self.anchor.clicked.connect(self._anchor)
+        bar.addWidget(self.anchor)
         layout.addLayout(bar)
 
         center = QSplitter()
@@ -283,6 +288,9 @@ class HitPreviewWindow(QWidget):
         layout.addWidget(button)
 
     def _set_choices(self, retain=None):
+        self.bones = sorted({a.body["boneName"] for entry in self.document.entries for a in entry.attributes
+                             if a.name == "TypeStrainRibbon" and "boneName" in a.body.fields and a.body["boneName"]})
+        self.anchor.setVisible(bool(self.bones))
         self.layer_set.blockSignals(True)
         self.layer_set.clear()
         groups = {group.name: tuple(group["indices"]) for group in self.document.groups if group.name}
@@ -302,10 +310,32 @@ class HitPreviewWindow(QWidget):
             self.file_label.setToolTip(str(self.source))
         self._select()
 
+    def _anchor(self):
+        bone, ok = QInputDialog.getItem(self, "条带锚点", "骨骼", self.bones, editable=False)
+        if not ok:
+            return
+        initial = " ".join(map(str, self.anchors.get(bone, ())))
+        text, ok = QInputDialog.getText(self, bone, "局部坐标 X Y Z（留空清除）", text=initial)
+        if not ok:
+            return
+        if text.strip():
+            try:
+                point = tuple(float(v) for v in text.replace(",", " ").split())
+                if len(point) != 3 or not all(map(math.isfinite, point)):
+                    raise ValueError
+            except ValueError:
+                QMessageBox.warning(self, "条带锚点", "请用空格或逗号分隔三个有限数值。")
+                return
+            self.anchors[bone] = point
+        else:
+            self.anchors.pop(bone, None)
+        self.emitter_cache.clear()
+        self._select()
+
     def _emitter(self, index, entry):
         if index not in self.emitter_cache:
             try:
-                self.emitter_cache[index] = load_emitter(entry, self.resolve, self.texture_cache), ""
+                self.emitter_cache[index] = load_emitter(entry, self.resolve, self.texture_cache, anchors=self.anchors), ""
             except (ValueError, OSError, IndexError, KeyError) as error:
                 self.emitter_cache[index] = None, str(error)
         return self.emitter_cache[index]

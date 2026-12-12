@@ -10751,16 +10751,16 @@
           "FieldType": "F32"
         },
         {
-          "Name": "AlphaRate",
-          "FieldType": "F32"
-        },
-        {
           "Name": "Rotation",
           "FieldType": "Range"
         },
         {
           "Name": "SizeScalar",
           "FieldType": "Range"
+        },
+        {
+          "Name": "AlphaRate",
+          "FieldType": "F32"
         },
         {
           "Name": "SizeX",
@@ -10871,11 +10871,11 @@
       "Hash": 365756782,
       "Fields": [
         {
-          "Name": "BlendFlags",
+          "Name": "instanceCount",
           "FieldType": "U32"
         },
         {
-          "Name": "unkn1",
+          "Name": "BlendFlags",
           "FieldType": "U32"
         },
         {
@@ -10903,10 +10903,6 @@
           "FieldType": "F32"
         },
         {
-          "Name": "AlphaRate",
-          "FieldType": "F32"
-        },
-        {
           "Name": "RotationX",
           "FieldType": "Range"
         },
@@ -10929,6 +10925,10 @@
         {
           "Name": "Height",
           "FieldType": "Range"
+        },
+        {
+          "Name": "AlphaRate",
+          "FieldType": "F32"
         }
       ],
       "BoneRelation": false
@@ -10948,15 +10948,15 @@
           "FieldType": "U32"
         },
         {
-          "Name": "unkn2",
+          "Name": "ParticleNum",
           "FieldType": "U32"
         },
         {
-          "Name": "unkn3",
+          "Name": "SegmentNum",
           "FieldType": "U32"
         },
         {
-          "Name": "unkn4",
+          "Name": "ControlPointNum",
           "FieldType": "U32"
         },
         {

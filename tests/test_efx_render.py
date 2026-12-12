@@ -131,3 +131,40 @@ class EffectRenderTests(unittest.TestCase):
             rgb = np.frombuffer(image.bits(), np.uint8).reshape((*cpu.shape[:2], 4))[:, :, :3]
             self.assertLess(np.abs(rgb.astype(float) - cpu).mean(), .1)
             self.assertGreater(np.abs(rgb.astype(float) - render_hit([], 3, **opts)).max(), 5)
+
+    @unittest.skipUnless(os.getenv("REASY_RISE_GPU_DIR"), "Requires Rise archives and desktop OpenGL")
+    def test_additional_native_emitters_and_anchor(self):
+        from pathlib import Path
+        from file_handlers.efx.hit_gpu import HitRenderer
+        from file_handlers.efx.hit_preview import Camera
+        from file_handlers.efx.hit_preview_window import RisePreviewFiles, load_emitter
+        from file_handlers.efx.efx_file import EfxFile
+        app = QApplication.instance() or QApplication([])
+        root = Path(os.environ["REASY_RISE_GPU_DIR"])
+        resolve = RisePreviewFiles(root, root)
+        gpu = HitRenderer()
+        self.addCleanup(gpu.close)
+        for name, index in (("cm/efd_0004_cm_00_0205", 2), ("cm/efd_0004_cm_00_0515", 3),
+                            ("cm/efd_0004_cm_00_9100", 1), ("cm/efd_0004_cm_09_0035", 6),
+                            ("cm/efd_0004_cm_10_0100", 1), ("ec/efd_ec055/efd_0004_ec055_00_0000", 11),
+                            ("em/efd_em007/efd_0004_em007_07_0000", 5)):
+            with self.subTest(name=name):
+                raw = resolve(f"natives/stm/vfx/editor/efd_{name}.efx.2818730")[1]
+                doc = EfxFile.from_bytes(raw, version=2818730)
+                entry = doc.entries[index]
+                if name.endswith("9100"):
+                    with self.assertRaisesRegex(ValueError, "Missing ribbon anchor"):
+                        load_emitter(entry, resolve, {})
+                layer = load_emitter(entry, resolve, {}, anchors={"R_Weapon_00": (1., 0., 0.)})
+                if layer.kind == "TypeGpuBillboard":
+                    self.assertAlmostEqual(layer.get(layer.kind, "SizeScalar", None)[0], .03)
+                    self.assertEqual(layer.alpha_rate, 5.)
+                polygon = layer.kind == "TypeGpuPolygon"
+                frame = layer.delay + (1. if polygon else layer.life * .4)
+                opts = dict(camera=Camera(span=10 if polygon else 6), size=(421, 255))
+                cpu = render_hit([layer], frame, **opts)
+                self.assertTrue(np.any(cpu != render_hit([], frame, **opts)))
+                im = gpu.render([layer], frame, **opts).convertToFormat(QImage.Format_RGBA8888)
+                rgb = np.frombuffer(im.bits(), np.uint8).reshape((*cpu.shape[:2], 4))[:, :, :3]
+                self.assertLess(np.abs(rgb.astype(float) - cpu).mean(), .1)
+                self.assertEqual(doc.write(), raw)

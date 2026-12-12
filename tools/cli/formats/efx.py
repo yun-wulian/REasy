@@ -73,6 +73,8 @@ def register_edits(commands):
     parser.add_argument('--renderer', choices=('cpu', 'gpu'), default='cpu')
     parser.add_argument('--exposure', type=float, default=0.)
     parser.add_argument('--no-bloom', action='store_true')
+    parser.add_argument('--anchor', action='append', nargs=4, metavar=('BONE', 'X', 'Y', 'Z'),
+                        help='local endpoint for a bone-bound strain ribbon, repeatable')
     parser.set_defaults(run=render)
 
 
@@ -97,6 +99,12 @@ def render(args):
             raise ValueError('Select one existing effect group by name')
         indices = groups[0]['indices']
     files = RisePreviewFiles(args.game_dir, args.source.resolve())
+    anchors = {}
+    for bone, *coords in args.anchor or ():
+        xyz = tuple(map(float, coords))
+        if bone in anchors or not all(map(math.isfinite, xyz)):
+            raise ValueError(f'Expected one finite position for {bone!r}')
+        anchors[bone] = xyz
     rendered, omitted, textures = [], [], {}
     for index in indices:
         if not 0 <= index < len(doc.entries):
@@ -105,7 +113,7 @@ def render(args):
         try:
             if emitter_type(entry) not in SUPPORTED_TYPES:
                 raise ValueError('Unsupported emitter type')
-            rendered.append(load_emitter(entry, files, textures))
+            rendered.append(load_emitter(entry, files, textures, anchors=anchors))
         except (ValueError, OSError, IndexError, KeyError) as exc:
             if args.entry:
                 raise ValueError(f'Entry {index}: {exc}') from exc
