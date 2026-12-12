@@ -147,6 +147,24 @@ def add_callback_object(document: BhvtDocument, tree: Tree, node) -> tuple[str, 
     return _add_called(document, tree, graph, info["name"], params[graph["guid_parameter"]].bytes)
 
 
+def root_logic(variable):
+    expression = variable.expression
+    if expression is None or not 0 <= expression.root < len(expression.nodes):
+        return None
+    node = expression.nodes[expression.root]
+    if node.name != "LogicNode":
+        return None
+    return next((param for param in node.parameters if expression_parameter_names().get(param.name_hash)
+                 == "Operation" and param.value in (0, 1)), None)
+
+
+def set_root_logic(document, variable, operation: int):
+    param = root_logic(variable)
+    if param is None or operation not in (0, 1):
+        raise BhvtFormatError("Select a variable whose expression starts with AND or OR")
+    set_fields(document, param, translate("BhvtDocument", "Set expression operator"), value=operation)
+
+
 def add_condition(document: BhvtDocument, tree: Tree, variable, type_name: str, created=None) -> None:
     graph, guid, text = Structure(tree).graph["callback"], uuid.uuid4(), translate("BhvtDocument", "Add condition")
     type_id = tree.blocks[graph["blocks"][0]].type_registry.find_type_by_name(type_name)[1]

@@ -33,6 +33,8 @@ SCALAR = {
 
 
 def register_commands(commands, *, prefix=()):
+    from . import variables
+    variables.configure(commands)
     from .query import inspect as inspect_query, render
     for name, help_text in [('query', 'Find nodes'), ('dump', 'Inspect complete nodes and their references')]:
         sub = commands.add_parser(name, help=help_text)

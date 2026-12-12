@@ -451,6 +451,10 @@ class Inspector(QScrollArea):
                   Field(self.tr("Value"), "readonly", partial(getattr, variable, "value"))]
         own = id(source) in summaries.own
         if own:
+            if (logic := graph_edits.root_logic(variable)) is not None:
+                fields.append(Field(self.tr("Root operator"), "enum", partial(getattr, logic, "value"),
+                                    partial(graph_edits.set_root_logic, self.state.document, variable),
+                                    {0: self.tr("AND"), 1: self.tr("OR")}))
             fields.append(Field("", "button", partial(str, self.tr("Open in the variable editor")),
                                 partial(self._edit_variables, source)))
         parts, hfsm = [("fields", fields)], self.state.structure.hfsm
