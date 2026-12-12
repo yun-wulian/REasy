@@ -43,7 +43,9 @@ The visual editor opens by default for MOTLIST .528 and .992 and for MOTFSM2 .43
 
 In a Rise .528 list, use **Rise** in the visual editor to bake local segments, import a Wilds .992 or .1296 motion, or bake Wilds or XX LMT segments. Select an embedded motion to replace it. Cross-game operations require the Rise player rig and a compatible idle template. Each operation creates one undo step. Rise camera intervals that match the keys follow edits in the visual timeline. Custom intervals stay independent.
 
-The EFX **Curves** dialog supports dragging keys and tangents, double-clicking to insert keys, and pressing F to fit the view. **Preview** opens a side panel that follows selection, edits and undo. The particle approximation samples emitter and particle position and scale curves. It does not reproduce game shaders.
+The EFX **Curves** dialog supports dragging keys and tangents, double-clicking to insert keys, and pressing F to fit the view. **Preview** follows selection, edits and undo. The particle approximation samples position, scale and color curves. **Hit preview** composites textured billboards and length ribbons with CPU or desktop OpenGL 3.3. Both use the same approximate geometry, lighting and blending. The layer list reports unsupported emitters.
+
+In the Rise FSM variable inspector, **Add condition to branch** joins a condition to a selected Boolean result with AND or OR. Operator fields show the corresponding node indices. The [resource CLI](docs/cli.md) can inspect these branches, render preview frames and transfer selected MDF, RSZ and MSG values.
 
 Select Blender in Settings to import or export actions. Motion-only workflows support Blender 4.5 and newer. Including meshes requires Blender 5.0 or newer for custom normals.
 

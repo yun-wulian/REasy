@@ -15,11 +15,12 @@ Run from the repository root with its Python environment:
 | `fsm` | `variables`, `callback-add`, `logic-set`, query/dump, node/Action/Condition/State edits, cloning, derivations, events. See the [detailed guide](fsm_cli.md) |
 | `motion` | `query`, `duplicate`, `bake`, `import-wilds`, `import-lmt`, `build` (native resource plan) |
 | `msg` | `compare`, `copy-text` for localized strings |
+| `mdf` | `query`, `compare`, `transfer` for named material parameters and texture bindings |
 | `audio` | `prepare`, `prepare-music` (jobs from an import IR), `build` (bound playback graph jobs) |
 | `clip` | `query`, `dump`, `layout`, `sequence-copy/delete`, `node-copy/delete`, `property-copy/delete`, `key-copy/delete`, `track-add`, `event-move`, `events-drop`, `effect-set`, `property-range`, `bool-window` |
 | `pfb` | `query`, `elements`, `element-add`, `element-edit` |
 | `rcol` | `query`, `request-add`, `request-edit` |
-| `rsz` | `query`, `scan`, `references`, `field-edit` for PFB/SCN/USER containers |
+| `rsz` | `query`, `scan`, `references`, `field-edit`, `compare`, `transfer` for PFB/SCN/USER containers |
 | `efx` | `query`, `sample`, `references`, `new`, `set`, `insert`, `copy`, `delete`, `move`, `replace`, `import`, `preset-export/import`, `parameter-value`, `material-value`, `curve-set/delete`, `expression-set/delete`, `sequence`, `uvs-edit`, `apply`, `batch`. RE Engine editing, World 711800 inspection |
 | `batch` | Chain editing commands against one candidate file |
 | `move` | `check`, `retime`: validate or retime an explicit MOTLIST/FSM/RCOL bundle |
@@ -41,6 +42,22 @@ python -m tools msg copy-text base.msg.539100710 --donor translated.msg.53910071
 EFX sampling uses the same particle approximation as Preview and reports unsupported channels. For a Rise hit preview, `efx render` accepts a named group or repeated `--entry` indices. It resolves UVS and TEX files from the project or game directory. Group reports list omitted layers. Explicit entry requests fail if a layer is unavailable. CPU rendering is the CLI default. GPU rendering requires desktop OpenGL 3.3.
 
 MSG transfers match UUIDs by default. Use `--match name` for unique names. Repeat `--entry` or `--language` to narrow the transfer. Only shared entries and languages are copied. The target retains its sound IDs, attributes and entry order.
+
+## MDF and RSZ value transfers
+
+The first file is the target. `compare` reports proposed changes and `transfer` writes a separate candidate. Without `--base`, donor values replace selected target values. With a common ancestor, local-only changes are kept. If both sides changed the same field differently, the report includes all three values and transfer stops before publishing. A vector parameter counts as one field.
+
+```powershell
+python -m tools mdf query target.mdf2.23 --json
+python -m tools mdf compare target.mdf2.23 --donor edit.mdf2.23 --base original.mdf2.23 --material Hair --parameter Hair_Color --json
+python -m tools mdf transfer target.mdf2.23 --donor edit.mdf2.23 --base original.mdf2.23 --material Hair --parameter Hair_Color --texture BaseAlphaMap -o candidate.mdf2.23
+python -m tools rsz compare target.user.2 --donor edit.user.2 --base original.user.2 --instance 1 --field _SymbolColor1 --json
+python -m tools rsz transfer target.user.2 --donor edit.user.2 --instance 1 --donor-instance 3 --field _SymbolColor1 -o candidate.user.2
+```
+
+MDF matches the target material by exact name. Use `--donor-material` to map a different donor name. Without selectors, every target parameter and texture slot is requested and the templates must match. Explicit selectors allow different templates, with matching parameter widths required. Texture transfers copy the path only.
+
+RSZ requires at least one `--field`. Use `--base-instance` and `--donor-instance` if indices differ. Use `--registry`, `--donor-registry` and `--base-registry` for the corresponding RSZ dumps. The class and scalar types must match. Arrays and references require structural editing.
 
 Motion/CLIP and effect/attack recipes target MHR MOTLIST 528, MOT 495, CLIP 43,
 PFB 17, and RCOL 20. Wilds import reads MOTLIST 992/1296 and writes a Rise target.
