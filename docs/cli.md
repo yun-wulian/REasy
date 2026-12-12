@@ -57,7 +57,16 @@ python -m tools rsz transfer target.user.2 --donor edit.user.2 --instance 1 --do
 
 MDF matches the target material by exact name. Use `--donor-material` to map a different donor name. Without selectors, every target parameter and texture slot is requested and the templates must match. Explicit selectors allow different templates, with matching parameter widths required. Texture transfers copy the path only.
 
-RSZ requires at least one `--field`. Use `--base-instance` and `--donor-instance` if indices differ. Use `--registry`, `--donor-registry` and `--base-registry` for the corresponding RSZ dumps. The class and scalar types must match. Arrays and references require structural editing.
+RSZ requires at least one `--field`. Use `--base-instance` and `--donor-instance` if indices differ. Use `--registry`, `--donor-registry` and `--base-registry` for the corresponding RSZ dumps. The owner class and selected field types must match. For one selection, `--donor-field` and `--base-field` can select different names or zero-based array positions.
+
+```powershell
+python -m tools rsz transfer target.user.2 --donor edit.user.2 --instance 1 --donor-instance 2 --field _SkillList -o array.user.2
+python -m tools rsz compare target.user.2 --donor edit.user.2 --instance 1901 --field "_Param[0]" --donor-field "_Param[1]" --merge-objects --json
+```
+
+Use `rsz query` to find the indices in your own files. Whole arrays replace the selection, including length. A copied object reference imports its reachable graph, preserving shared references inside the copy. Existing instances remain available to other users. Read `target_instance` in the output before chaining commands because insertion can move the target. Object imports require compatible registries and external userdata. Embedded userdata needs its own editor.
+
+Use `--merge-objects` to keep existing target references and reconcile matching fields by name, including across layouts. The merge follows existing links, checks sharing and pairs object arrays by position. Select individual elements when lengths differ. Review `skipped` for layout-specific fields and `conflicts` for edits made on both sides. Changes to a shared target object affect all its references.
 
 Motion/CLIP and effect/attack recipes target MHR MOTLIST 528, MOT 495, CLIP 43,
 PFB 17, and RCOL 20. Wilds import reads MOTLIST 992/1296 and writes a Rise target.

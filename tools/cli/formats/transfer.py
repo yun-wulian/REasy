@@ -20,7 +20,11 @@ def configure(commands, domain):
             sub.add_argument('--registry', type=Path, default=MHR_REGISTRY)
             sub.add_argument('--donor-registry', type=Path)
             sub.add_argument('--base-registry', type=Path)
-            sub.add_argument('--field', action='append', required=True, help='exact scalar field, repeatable')
+            sub.add_argument('--field', action='append', required=True, help='field or Field[index], repeatable')
+            sub.add_argument('--donor-field', help='source field or indexed element for one target')
+            sub.add_argument('--base-field', help='ancestor field or indexed element for one target')
+            sub.add_argument('--merge-objects', action='store_true',
+                             help='keep target objects and merge matching fields by name')
         else:
             sub.add_argument('--material', required=True)
             sub.add_argument('--donor-material')
@@ -61,7 +65,7 @@ def mdf_transfer(args):
 
 def rsz_transfer(args):
     from file_handlers.rsz.inspection import load_rsz
-    from file_handlers.rsz.scalar_editing import apply_transfer, plan_transfer
+    from file_handlers.rsz.transfer import FieldTransfer
     from utils.type_registry import TypeRegistry
     if not args.base and (args.base_instance is not None or args.base_registry):
         raise ValueError('Use --base with --base-instance or --base-registry')
@@ -76,8 +80,8 @@ def rsz_transfer(args):
     target = load(args.source, args.registry, args.instance)
     donor = load(args.donor, args.donor_registry, args.donor_instance)
     base = load(args.base, args.base_registry, args.base_instance) if args.base else None
-    plan = plan_transfer(target, donor, args.field, base=base)
+    plan = FieldTransfer(target, donor, args.field, base=base, donor_field=args.donor_field,
+                         base_field=args.base_field, merge_objects=args.merge_objects)
     if args.command == 'compare':
         return plan.report()
-    data = apply_transfer(target[0], plan) if plan.changes else args.source.read_bytes()
-    return EditResult(data, plan.report())
+    return EditResult(*plan.apply(args.source.read_bytes()))

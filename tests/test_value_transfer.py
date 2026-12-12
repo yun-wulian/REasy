@@ -78,6 +78,71 @@ class ValueTransfers(unittest.TestCase):
         self.assertEqual(self.base.read_bytes(), material(.25))
 
     @unittest.skipUnless(os.getenv('REASY_MHR_ARMOR_USER'), 'Requires armorbasedata.user.2')
+    def test_rsz_array_and_object_transfer(self):
+        from file_handlers.rsz.inspection import graph_value, load_rsz
+        from file_handlers.rsz.transfer import FieldTransfer
+        from tools.cli.runtime import MHR_REGISTRY
+        from utils.type_registry import TypeRegistry
+        path = Path(os.environ['REASY_MHR_ARMOR_USER'])
+        registry = TypeRegistry(str(MHR_REGISTRY))
+        donor = load_rsz(path, registry)
+        root = donor.object_table[0]
+        links = donor.parsed_elements[root]['_Param'].values
+        first, second = links[0].value, links[1].value
+        for mode in ('clone', 'merge'):
+            output = self.folder / (mode + '.user.2')
+            args = ['--merge-objects'] if mode == 'merge' else []
+            result = self.cli('rsz', 'transfer', path, '--donor', path, '--instance', root, '--field',
+                              '_Param[0]', '--donor-field', '_Param[1]', *args, '-o', output)['details']
+            target = load_rsz(output, registry)
+            self.assertEqual(result['copied_instances'], int(mode == 'clone'))
+            self.assertEqual(target.object_table, [result['target_instance']])
+            ref = target.parsed_elements[target.object_table[0]]['_Param'].values[0].value
+            self.assertNotEqual(ref, second)
+            self.assertEqual(graph_value(target, ref), graph_value(donor, second))
+            self.assertEqual(graph_value(target, second), graph_value(donor, second))
+        target = load_rsz(path, registry)
+        links[:] = [links[0], links[0], links[1]]
+        plan = FieldTransfer((target, root), (donor, root), ['_Param'])
+        data, details = plan.apply()
+        self.assertEqual(details['copied_instances'], 2)
+        output = self.folder / 'shared.user.2'
+        output.write_bytes(data)
+        reopened = load_rsz(output, registry)
+        ids = [v.value for v in reopened.parsed_elements[reopened.object_table[0]]['_Param'].values]
+        self.assertEqual(ids[0], ids[1])
+        self.assertNotEqual(ids[0], ids[2])
+        self.assertEqual(graph_value(reopened, ids[0]), graph_value(donor, first))
+        with self.assertRaisesRegex(ValueError, 'out of range'):
+            FieldTransfer((target, first), (donor, second), ['_SkillList[50]'])
+
+    @unittest.skipUnless(os.getenv('REASY_MHR_ARMOR_USER'), 'Requires armorbasedata.user.2')
+    def test_cross_layout_merge_keeps_fields_not_in_the_donor(self):
+        from file_handlers.rsz.inspection import load_rsz
+        from file_handlers.rsz.transfer import FieldTransfer
+        from tools.cli.runtime import MHR_REGISTRY
+        from utils.type_registry import TypeRegistry
+        path = Path(os.environ['REASY_MHR_ARMOR_USER'])
+        registry = TypeRegistry(str(MHR_REGISTRY))
+        target, donor = load_rsz(path, registry), load_rsz(path, registry)
+        root = donor.object_table[0]
+        source = donor.parsed_elements[1]
+        # Model a prior layout in which an unrelated field was renamed.
+        source['_OldName'] = source.pop('_SymbolColor1')
+        source['_OldName'].value = True
+        source['_SkillList'].values[0].value = 25
+        plan = FieldTransfer((target, root), (donor, root), ['_Param[0]'], merge_objects=True)
+        self.assertEqual({row['field'] for row in plan.report()['skipped']},
+                         {'_Param[0]._SymbolColor1', '_Param[0]._OldName'})
+        data, details = plan.apply()
+        candidate = self.folder / 'merged.user.2'
+        candidate.write_bytes(data)
+        values = load_rsz(candidate, registry).parsed_elements[1]
+        self.assertFalse(values['_SymbolColor1'].value)
+        self.assertEqual(values['_SkillList'].values[0].value, 25)
+        self.assertEqual(details['copied_instances'], 0)
+
+    @unittest.skipUnless(os.getenv('REASY_MHR_ARMOR_USER'), 'Requires armorbasedata.user.2')
     def test_rsz_selected_scalar_reopens(self):
         source = Path(os.environ['REASY_MHR_ARMOR_USER'])
         donor, candidate = self.folder / 'other.user.2', self.folder / 'candidate.user.2'
