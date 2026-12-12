@@ -3,9 +3,9 @@
 Run from the repository root with its Python environment:
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools --help
-.\.venv\Scripts\python.exe -m tools clip --help
-.\.venv\Scripts\python.exe -m tools clip event-move --help
+.\.venv315\Scripts\python.exe -m tools --help
+.\.venv315\Scripts\python.exe -m tools clip --help
+.\.venv315\Scripts\python.exe -m tools clip event-move --help
 ```
 
 ## Command groups
@@ -14,7 +14,7 @@ Run from the repository root with its Python environment:
 | --- | --- |
 | `discover`, `search`, `inspect` | Browse domains, search command and field names, identify an input file |
 | `capabilities`, `schema` | Handler coverage, arguments, field metadata and example argv |
-| `fsm` | Query/dump, transitions, validation, node/Action/Condition/State edits, cloning, derivations, events. See the [detailed guide](fsm_cli.md) |
+| `fsm` | Query/dump, transitions, validation, `variables`, `callback-add`, `callback-remove`, `logic-set`, `logic-not`, node/Action/Condition/State edits, cloning, derivations, events. See the [detailed guide](fsm_cli.md) |
 | `motion` | `query`, `tracks`, `track-edit`, `validate`, `diff`, `duplicate`, `bake`, `import-wilds`, `import-lmt`, `build` |
 | `motbank`, `mcambank` | Motion and camera bank entries and paths |
 | `timeline` | Standalone CLIP, TML and UCurve tracks, nodes, properties, keys and references |
@@ -22,20 +22,69 @@ Run from the repository root with its Python environment:
 | `clip` | Embedded CLIP inspection, validation, sequence/node/property/key copy, edit and delete, speed points, tracks, events, property ranges and Boolean windows |
 | `pfb` | `query`, `elements`, `element-add`, `element-edit`, `import-wilds` |
 | `rcol` | Requests, shape groups, geometry, typed userdata, ignore tags and generated joints |
-| `rsz` | Typed fields, arrays, references, object graphs, dependencies and validation for PFB, SCN, USER and bare RSZ including WCC |
+| `rsz` | Typed fields, arrays, references, object graphs, dependencies, validation, `compare` and `transfer` for PFB, SCN, USER and bare RSZ including WCC |
 | `uvar` | Typed variables, nested groups, expression nodes, connections and parameters |
 | `pak` | `query`, `extract`, `pack` with offline pack verification |
-| `mdf`, `uvs` | MDF2 parameters, texture and MMTR paths, UV patterns and sequences |
+| `mdf`, `uvs` | MDF2 parameters, texture and MMTR paths, material `compare` and `transfer`, UV patterns and sequences |
 | `mmtr` | SDF shader program inventory, interface comparison and experimental shader replacement |
 | `mesh` | `query`, `geometry`, `edit`, `edit-pair`, `batch` for existing MESH buffers |
 | `tex`, `dds` | `query`, `validate`, `tex export-dds`, `dds encode-tex28` |
 | `bnk`, `pck`, `wem`, `wel` | HIRC graphs, settings, media replacement, AKPK inventory and extraction, WEM metadata and WEL events |
-| `msg`, `cfil` | Localized messages, language and parameter columns, collision filters |
+| `msg`, `cfil` | Localized messages, `compare`, `copy-text`, language and parameter columns, collision filters |
 | `gui`, `gcf`, `ift`, `oft`, `fol` | GUI properties and animations, font resources, icon atlases, SFNT metrics and payloads, foliage metadata |
-| `efx` | `query`, `references`, `validate`, `diff`, `new`, `set`, `insert`, `copy`, `delete`, `move`, `replace`, `import`, `preset-export/import`, `parameter-value`, `material-value`, `curve-set/delete`, `expression-set/delete`, `sequence`, `uvs-edit`, `apply`, `batch`, `convert-sunbreak`, `audit-sunbreak`. World 711800 has inspection only |
+| `efx` | `query`, `sample`, `references`, `validate`, `diff`, `new`, `set`, `insert`, `copy`, `delete`, `move`, `replace`, `import`, `preset-export/import`, `parameter-value`, `material-value`, `curve-set/delete`, `expression-set/delete`, `sequence`, `uvs-edit`, `apply`, `batch`, `convert-sunbreak`, `audit-sunbreak`. World 711800 has inspection only |
 | `batch` | Chain editing commands against one candidate file |
 | `plan` | Stage edits for multiple resources, then publish together |
 | `move` | `check`, `retime`: validate or retime an explicit MOTLIST/FSM/RCOL bundle |
+
+## Visual editing from the CLI
+
+Use the Rise registry for these FSM commands. Bank 0 contains local variables. Banks 1 and above refer to base variables. `callback-add` joins a new condition to the expression. `logic-set` changes an existing AND or OR operator. `logic-not` wraps a branch in NOT or removes the selected NOT. These commands default to the root. Pass `--node INDEX` to edit a nested node. Choose a `branch: true` node from `variables` for callback insertion. All uses of that Boolean output are routed through the new operator.
+
+`callback-remove` requires a callback node index. It removes a single child of a binary AND or OR, reconnects the remaining child and frees an unshared condition. Removing a sole callback clears the expression. Remove an enclosing NOT first. Use the returned node indices for the next command, since deletion can renumber nodes.
+
+```powershell
+python -m tools fsm variables input.motfsm2.43 --bank 0 --json
+python -m tools fsm callback-add input.motfsm2.43 --variable Tree_A3AC5DB6_71966264 --condition snow.player.fsm.PlayerFsm2ConditionStick --join or -o added.motfsm2.43
+python -m tools fsm logic-set added.motfsm2.43 --variable Tree_A3AC5DB6_71966264 --operator and -o joined.motfsm2.43
+python -m tools fsm logic-not input.motfsm2.43 --variable Tree_A3AC5DB6_71966264 --node 1 -o inverted.motfsm2.43
+python -m tools fsm callback-remove added.motfsm2.43 --variable Tree_A3AC5DB6_71966264 --node 3 -o removed.motfsm2.43
+python -m tools efx sample input.efx.2818730 --entry 0 --frame 12.5 --seed 4 --json
+python -m tools efx render input.efx.2818730 --group "0:Slash_L" --frame 4 --game-dir "D:\Games\MonsterHunterRise" --renderer gpu -o preview.png --json
+python -m tools msg compare base.msg.539100710 --donor translated.msg.539100710 --language SimplifiedChinese --json
+python -m tools msg copy-text base.msg.539100710 --donor translated.msg.539100710 --language 13 -o result.msg.539100710
+```
+
+EFX sampling uses the same particle approximation as Preview and reports unsupported channels. For a Rise hit preview, `efx render` accepts a named group or repeated `--entry` indices. It resolves UVS, TEX, MESH and MDF2 files from the project or game directory. Group reports list omitted layers. Explicit entry requests fail if a layer is unavailable. CPU rendering is the CLI default. GPU rendering requires desktop OpenGL 3.3.
+
+For a strain ribbon attached to a bone, supply its position in emitter-local coordinates, for example `--anchor R_Weapon_00 1 0 0`. Repeat for additional bones. The preview uses a fixed anchor and does not track a live skeleton. Material previews use the primary texture or MDF base map, supported overrides and vertex animation atlases. Shader programs, random motion, scene depth and external behavior scripts can differ in game.
+
+MSG transfers match UUIDs by default. Use `--match name` for unique names. Repeat `--entry` or `--language` to narrow the transfer. Only shared entries and languages are copied. The target retains its sound IDs, attributes and entry order.
+
+## MDF and RSZ value transfers
+
+The first file is the target. `compare` reports proposed changes and `transfer` writes a separate candidate. Without `--base`, donor values replace selected target values. With a common ancestor, local-only changes are kept. If both sides changed the same field differently, the report includes all three values and transfer stops before publishing. A vector parameter counts as one field.
+
+```powershell
+python -m tools mdf query target.mdf2.23 --json
+python -m tools mdf compare target.mdf2.23 --donor edit.mdf2.23 --base original.mdf2.23 --material Hair --parameter Hair_Color --json
+python -m tools mdf transfer target.mdf2.23 --donor edit.mdf2.23 --base original.mdf2.23 --material Hair --parameter Hair_Color --texture BaseAlphaMap -o candidate.mdf2.23
+python -m tools rsz compare target.user.2 --donor edit.user.2 --base original.user.2 --instance 1 --field _SymbolColor1 --json
+python -m tools rsz transfer target.user.2 --donor edit.user.2 --instance 1 --donor-instance 3 --field _SymbolColor1 -o candidate.user.2
+```
+
+MDF matches the target material by exact name. Use `--donor-material` to map a different donor name. Without selectors, every target parameter and texture slot is requested and the templates must match. Explicit selectors allow different templates, with matching parameter widths required. Texture transfers copy the path only.
+
+RSZ requires at least one `--field`. Use `--base-instance` and `--donor-instance` if indices differ. Use `--registry`, `--donor-registry` and `--base-registry` for the corresponding RSZ dumps. The owner class and selected field types must match. For one selection, `--donor-field` and `--base-field` can select different names or zero-based array positions.
+
+```powershell
+python -m tools rsz transfer target.user.2 --donor edit.user.2 --instance 1 --donor-instance 2 --field _SkillList -o array.user.2
+python -m tools rsz compare target.user.2 --donor edit.user.2 --instance 1901 --field "_Param[0]" --donor-field "_Param[1]" --merge-objects --json
+```
+
+Use `rsz query` to find the indices in your own files. Whole arrays replace the selection, including length. A copied object reference imports its reachable graph, preserving shared references inside the copy. Existing instances remain available to other references. Read `target_instance` in the output before chaining commands because insertion can move the target. Object imports require compatible registries. External userdata links retain their resource paths. Embedded userdata needs its own editor.
+
+Use `--merge-objects` to keep existing target references and reconcile matching fields by name, including across layouts. The merge follows existing links, checks sharing and pairs object arrays by position. Select individual elements when lengths differ. Review `skipped` for layout-specific fields and `conflicts` for edits made on both sides. Changes to a shared target object affect all its references.
 
 Motion/CLIP and effect/attack recipes target MHR MOTLIST 528, MOT 495, CLIP 43,
 PFB 17, and RCOL 20. Wilds import reads MOTLIST 992/1296 and writes a Rise target.
@@ -44,7 +93,8 @@ They use the existing format handlers and reject registry mismatches.
 
 Wilds OBT resources use `resources/data/dumps/rszmhwilds_obt.json`; the retail
 `rszmhwilds.json` remains separate. In Settings, **RSZ JSON Path → Presets → MHWilds OBT**
-selects the bundled beta registry. EPV providers and ShellEffectParam USER files have an
+pins the bundled beta registry for MHWilds. Check **Automatic RSZ JSON** to restore
+automatic selection. EPV providers and ShellEffectParam USER files have an
 **Effects (read only)** tab with filtering, joint controls, resource paths, and raw fields.
 Right-click an element to copy paths or open a referenced resource through the current
 project's resource context.
@@ -435,8 +485,8 @@ No command deploys a candidate to a game automatically. Read-back verification a
 ### Native motion and audio builds
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools motion build batch_plan.json --report out\motion-report.json --dry-run --json
-.\.venv\Scripts\python.exe -m tools audio build jobs.json -o out\audio --dry-run --json
+.\.venv315\Scripts\python.exe -m tools motion build batch_plan.json --report out\motion-report.json --dry-run --json
+.\.venv315\Scripts\python.exe -m tools audio build jobs.json -o out\audio --dry-run --json
 ```
 
 `motion build` takes the [schema 1 native motion plan](mhr_motion_writer.md).
@@ -467,9 +517,9 @@ an error; it is never replaced with the numerically closest version. Readers
 retain the declared tag separately from the chosen layout, including on save.
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools efx copy effect.efx.2818730 --from entries/1 --path entries --name FlameCopy -o candidate.efx.2818730 --dry-run --json
-.\.venv\Scripts\python.exe -m tools efx set effect.efx.2818730 --path entries/1/attributes/2/fields/LocalPosition --value '[0, 1, 2]' -o candidate.efx.2818730 --json
-.\.venv\Scripts\python.exe -m tools efx apply effect.efx.2818730 --plan edits.json -o candidate.efx.2818730 --json
+.\.venv315\Scripts\python.exe -m tools efx copy effect.efx.2818730 --from entries/1 --path entries --name FlameCopy -o candidate.efx.2818730 --dry-run --json
+.\.venv315\Scripts\python.exe -m tools efx set effect.efx.2818730 --path entries/1/attributes/2/fields/LocalPosition --value '[0, 1, 2]' -o candidate.efx.2818730 --json
+.\.venv315\Scripts\python.exe -m tools efx apply effect.efx.2818730 --plan edits.json -o candidate.efx.2818730 --json
 ```
 
 `apply` accepts an array of operation objects and publishes only after every edit
@@ -708,8 +758,8 @@ that has `UVSequence`. It retains the donor document and its shader/behavior set
 and changes the selected emitter's UVS reference and playback range/speed.
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools efx sequence donor.efx.2818730 --entry entries/1 --frames frame_00.png frame_01.png frame_02.png --resource vfx/custom/fire --fps 30 --padding 4 --compression bc7 -o output/fire_bundle --dry-run --json
-.\.venv\Scripts\python.exe -m tools efx sequence donor.efx.2818730 --entry entries/1 --atlas atlas.png --rectangles '[[0,0,128,128],[128,0,128,128]]' --resource vfx/custom/fire -o output/fire_bundle --json
+.\.venv315\Scripts\python.exe -m tools efx sequence donor.efx.2818730 --entry entries/1 --frames frame_00.png frame_01.png frame_02.png --resource vfx/custom/fire --fps 30 --padding 4 --compression bc7 -o output/fire_bundle --dry-run --json
+.\.venv315\Scripts\python.exe -m tools efx sequence donor.efx.2818730 --entry entries/1 --atlas atlas.png --rectangles '[[0,0,128,128],[128,0,128,128]]' --resource vfx/custom/fire -o output/fire_bundle --json
 ```
 
 PNG arguments and rectangle lists preserve their supplied order. GUI **Sequence**
@@ -731,7 +781,7 @@ containers are copied unchanged and their internal dependencies are not crawled.
 **Linked UVS** edits an existing UVS with EFX references loaded. CLI equivalent:
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools efx uvs-edit donor.efx.2818730 --uvs original.uvs.7 --resource vfx/original.uvs --effect-resource vfx/custom/effect --plan uvs_edits.json -o output/linked_bundle --json
+.\.venv315\Scripts\python.exe -m tools efx uvs-edit donor.efx.2818730 --uvs original.uvs.7 --resource vfx/original.uvs --effect-resource vfx/custom/effect --plan uvs_edits.json -o output/linked_bundle --json
 ```
 
 Plans use `sequence-`, `frame-`, or `texture-` plus `insert/set/copy/delete/move`.
@@ -768,7 +818,7 @@ while retaining the existing `fields`, `field_types`, and `native_types` maps.
 ### Bake animation ranges
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools motion bake path\to\plw_LongSword_100.motlist.528 --target 620 --replace --segment 101 10 40 2 --segment 102 20 80 0.5 -o out\baked.motlist.528 --json
+.\.venv315\Scripts\python.exe -m tools motion bake path\to\plw_LongSword_100.motlist.528 --target 620 --replace --segment 101 10 40 2 --segment 102 20 80 0.5 -o out\baked.motlist.528 --json
 ```
 
 Each repeatable `--segment MOTION START END SPEED` selects an inclusive frame range
@@ -838,7 +888,7 @@ aligning waist rotations and blending three frames on each side of the cut.
 Run it from the REasy project directory; the inputs are the local corpus under `tests/TESTFILE`:
 
 ```powershell
-$py = '.\.venv\Scripts\python.exe'
+$py = '.\.venv315\Scripts\python.exe'
 $target = 'tests/TESTFILE/natives/STM/player/mot/plw_GunLance_100.motlist.528'
 & $py -m tools motion bake $target `
   --donor 'tests/TESTFILE/Weapon/gunlance/wp07_00/wp07_00.motlist.992' `
@@ -874,7 +924,7 @@ Frame ranges are inclusive; `end` selects the source animation's final frame.
 From the REasy project directory, this appends a short test composite of regular and hunter-art clips:
 
 ```powershell
-$py = '.\.venv\Scripts\python.exe'
+$py = '.\.venv315\Scripts\python.exe'
 $target = 'tests/TESTFILE/natives/STM/player/mot/plw_SlashAxe_100.motlist.528'
 & $py -m tools motion query 'tests/TESTFILE/xx/slashaxe.lmt' --motion 122 --json
 & $py -m tools motion bake $target `
@@ -916,7 +966,7 @@ source segments' body rotations unaltered.
 ### Other resource operations
 
 ```powershell
-$py = '.\.venv\Scripts\python.exe'
+$py = '.\.venv315\Scripts\python.exe'
 $mot = 'path\to\plw_LongSword_100.motlist.528'
 $pfb = 'path\to\effects.pfb.17'
 $rcol = 'path\to\LongSword.rcol.20'

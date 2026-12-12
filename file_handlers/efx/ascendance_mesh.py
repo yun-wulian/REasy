@@ -45,7 +45,7 @@ def beta_static_mesh(raw, *, streaming=None, lod_index=0):
     if buffer.vertex_buffer_offset != q(0x30):
         raise ValueError('Inconsistent VFX vertex buffer pointer')
     h.seek(q(0x38))
-    data = MeshData(buffer, MeshMainVersion.MHWILDS)
+    data = MeshData(buffer)
     data.read(h, read_all_lods=True)
     if (data.material_count, data.uv_count, data.integer_faces) != (1, 1, 0):
         raise ValueError('Only one-material, UV0, 16-bit static VFX meshes are supported')
@@ -112,7 +112,7 @@ def validate_static(buffer, data):
     for group in data.lods[0].mesh_groups:
         for sub in group.submeshes:
             if any((sub.material_index, sub.buffer_index, sub.is_quad, sub.reserve, sub.streaming_offset,
-                    sub.streaming_offset2, sub.ukn1, sub.ukn2)):
+                    sub.streaming_offset2, sub.ukn1, sub.wilds_tail)):
                 raise ValueError('Unsupported static MESH draw flags or stream selection')
             if sub.indices_count <= 0 or sub.indices_count % 3:
                 raise ValueError('Expected a nonempty triangle index list')
@@ -132,7 +132,7 @@ def validate_rise_buffers(raw, document=None):
     """
     if document is None:
         document = MeshFile()
-        document.read(raw, file_version=2109148288, read_extras=True, game='MHRise')
+        document.read(raw, file_version=2109148288, game='MHRise')
     if document.header.format_version != MeshMainVersion.RE_RT:
         raise ValueError('Buffer validation requires the Rise RE_RT MESH layout')
     buffer = document.mesh_buffer
@@ -153,7 +153,7 @@ def validate_rise_buffers(raw, document=None):
 def build_rise_static_mesh(raw, native, *, streaming=None, lod_index=0):
     buffer, data, name = beta_static_mesh(raw, streaming=streaming, lod_index=lod_index)
     sample = MeshFile()
-    if not sample.read(native, file_version=2109148288, read_extras=True, game='MHRise'):
+    if not sample.read(native, file_version=2109148288, game='MHRise'):
         raise ValueError('Invalid donor MESH')
     validate_rise_buffers(native, sample)
     if not (sample.header.version == 21061800 and sample.header.flags == 128):
@@ -217,7 +217,7 @@ def build_rise_static_mesh(raw, native, *, streaming=None, lod_index=0):
         struct.pack_into('<HHI', out, elements+i*8, int(h.type), h.size, h.offset)
     result = bytes(out)
     check = MeshFile()
-    if not check.read(result, file_version=2109148288, read_extras=True, game='MHRise'):
+    if not check.read(result, file_version=2109148288, game='MHRise'):
         raise ValueError('Cannot reopen generated MESH')
     validate_rise_buffers(result,check)
     validate_static(check.mesh_buffer, check.meshes[0])

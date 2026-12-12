@@ -2,20 +2,13 @@
 import re
 from collections import deque
 
-from .inspection import fields_record, scalar, type_name
+from .inspection import element_type, fields_record, scalar, type_name
 from .rsz_data_types import ArrayData, StructData, ObjectData, UserDataData
 
 
 RESOURCE_PATH = re.compile(r'\.(efx|pfb|user)(?:\.\d+)?(?:\.(?:stm|x64))?$', re.IGNORECASE)
 CONTROLS = ('JointName', 'RelationType', 'ParentDegree', 'UnparentFrame', 'Offset',
             'Rotation', 'Scale', 'LifeFrame', 'DelayFrame', 'LoopFrame', 'PlaySpeed')
-
-
-def _element_type(native):
-    prefix = 'System.Collections.Generic.List`1<'
-    if native.startswith(prefix) and native.endswith('>'):
-        return native[len(prefix):-1]
-    return native[:-2] if native.endswith('[]') else native
 
 
 def element_arrays(rsz):
@@ -26,7 +19,7 @@ def element_arrays(rsz):
             continue
         definition = rsz.type_registry.get_type_info(rsz.instance_infos[index].type_id)
         for field_def in definition.get('fields', []):
-            native = _element_type(field_def.get('original_type', ''))
+            native = element_type(field_def.get('original_type', ''))
             field = fields.get(field_def['name'])
             if ('.EPV' in native and native.endswith('.Element') and isinstance(field, ArrayData)
                     and field.element_class is ObjectData):

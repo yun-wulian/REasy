@@ -1,6 +1,7 @@
 from utils.rsz_game import infer_registry_game
 
-from PySide6.QtWidgets import QMessageBox
+lazy from PySide6.QtCore import QCoreApplication
+lazy from PySide6.QtWidgets import QMessageBox
 
 
 
@@ -13,6 +14,8 @@ class RszEnumPromptController:
 
     @classmethod
     def maybe_prompt_for_loaded_rsz(cls, app):
+        if app.settings.get("rsz_json_auto"):
+            return
         json_path = app.settings.get("rcol_json_path", "")
         current = app.settings.get("game_version", "RE4")
         current_signature = f"{json_path}|{current}"
@@ -24,16 +27,22 @@ class RszEnumPromptController:
         if expected and expected != current:
             ans = QMessageBox.question(
                 app,
-                "Enum Mismatch Detected",
-                (
-                    f"The selected type registry appears to be for {expected}, "
-                    f"but enums are set to {current}.\n\n"
-                    f"Switch enums to {expected}?"
-                ),
+                QCoreApplication.translate("RszEnumPromptController", "Enum Mismatch Detected"),
+                QCoreApplication.translate(
+                    "RszEnumPromptController",
+                    "The selected type registry appears to be for {expected}, "
+                    "but enums are set to {current}.\n\n"
+                    "Switch enums to {expected}?",
+                ).format(expected=expected, current=current),
                 QMessageBox.Yes | QMessageBox.No,
             )
             if ans == QMessageBox.Yes:
-                app.settings["game_version"] = expected
+                from utils.rsz_selection import preferences, select_registry
+                choices = preferences(app.settings)
+                if current in choices:
+                    choices[expected] = choices.pop(current)
+                    app.settings['rsz_json_overrides'] = choices
+                select_registry(app.settings, expected, app.settings.get('_project_registry', ''))
                 app.update_from_app_settings()
                 current = expected
 

@@ -1,11 +1,11 @@
 import struct
 
 from file_handlers.base_handler import BaseFileHandler
-from utils.resource_file_utils import resource_version_from_path
-from utils.registry_manager import RegistryManager
+lazy from utils.resource_file_utils import resource_version_from_path
+lazy from utils.registry_manager import RegistryManager
 
-from .rcol_file import RcolFile
-from .rcol_structures import RCOL_MAGIC
+lazy from .rcol_file import RcolFile
+lazy from .rcol_structures import RCOL_MAGIC
 
 
 class RcolHandler(BaseFileHandler):
@@ -26,9 +26,11 @@ class RcolHandler(BaseFileHandler):
 
     def init_type_registry(self, json_path=""):
         if not json_path and hasattr(self, "app") and self.app:
-            json_path = self.app.settings.get("rcol_json_path")
+            json_path = self.registry_settings.get("rcol_json_path")
         if json_path:
             self.type_registry = RegistryManager.instance().get_registry(json_path)
+            if self.type_registry is None:
+                raise ValueError(f"Cannot load RSZ registry: {json_path}")
 
     def _infer_file_version(self) -> int:
         version = resource_version_from_path(self.filepath, "rcol")

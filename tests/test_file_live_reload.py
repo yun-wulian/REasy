@@ -146,10 +146,59 @@ class _Viewer(QWidget):
         self.reloads += 1
 
 
+class EditorSwitchTests(TestCase):
+    def test_transfer_unsaved_edits_and_reject_read_only_target(self):
+        from types import SimpleNamespace
+        from settings import normalize_settings
+        from file_handlers.motion.document import write_file
+        from file_handlers.motion.edits import set_fields
+        from file_handlers.motion.model import MotionList
+        from file_handlers.motion.motion_handler import MotionHandler
+        from file_handlers.motion.motlist_handler import MotListHandler
+        from ui.file_tab import FileTab
+        from ui.hunter_editors import snapshot
+        app = SimpleNamespace(settings=normalize_settings({'backup_on_save': False}))
+        with tempfile.TemporaryDirectory() as folder, patch.object(MotionHandler, 'create_viewer', lambda h: _Viewer(h)), \
+                patch.object(MotListHandler, 'create_viewer', lambda h: _Viewer(h)), patch('ui.file_tab.QMessageBox.critical') as error:
+            for version in (528, 992):
+                path = Path(folder) / f'test.motlist.{version}'
+                raw = write_file(MotionList(version, 'original'))
+                path.write_bytes(raw)
+                notebook = QTabWidget()
+                tab = FileTab(notebook, str(path), raw, app=app)
+                notebook.addTab(tab.notebook_widget, 'test')
+                try:
+                    original = tab.handler
+                    doc = original.document
+                    set_fields(doc, doc.root, 'Rename', name='renamed')
+                    pending = doc.write()
+                    self.assertNotEqual(pending, raw)
+                    if version == 528:
+                        self.assertTrue(tab.switch_editor(MotListHandler))
+                        self.assertEqual(snapshot(tab.handler), pending)
+                        self.assertTrue(tab.switch_editor(MotionHandler))
+                        tab.viewer.modified_changed.emit(False)
+                        error.assert_not_called()
+                    else:
+                        self.assertFalse(tab.switch_editor(MotListHandler))
+                        self.assertIs(tab.handler, original)
+                        error.assert_called_once()
+                    self.assertTrue(tab.modified or tab.handler.modified)
+                    self.assertEqual(snapshot(tab.handler), pending)
+                    self.assertEqual(path.read_bytes(), raw)
+                    self.assertTrue(tab.handle_file_save(str(path)))
+                    self.assertFalse(tab.modified)
+                    self.assertEqual(path.read_bytes(), pending)
+                finally:
+                    tab.cleanup()
+                    notebook.deleteLater()
+
+
 class FileTabReloadTests(TestCase):
     @classmethod
     def setUpClass(cls):
-        path = Path(__file__).parent / 'TESTFILE/natives/STM/player/mot/plw_GunLance_100.motlist.528'
+        directory = Path(os.environ.get('REASY_MHR_PLAYER_MOT', Path(__file__).parent / 'TESTFILE/natives/STM/player/mot'))
+        path = directory / 'plw_GunLance_100.motlist.528'
         if not path.is_file():
             from unittest import SkipTest
             raise SkipTest('MHR motion corpus unavailable')
@@ -243,7 +292,8 @@ class FileTabReloadTests(TestCase):
 
     def test_repeated_fsm_atomic_reload_survives_native_viewer_destruction(self):
         root = Path(__file__).resolve().parents[1]
-        fixtures = list((root / 'tests/TESTFILE').rglob('GunLance.motfsm2.43'))
+        source = os.environ.get('REASY_MHR_FSM_TEST_FILE')
+        fixtures = [Path(source)] if source else list((root / 'tests/TESTFILE').rglob('GunLance.motfsm2.43'))
         if not fixtures:
             self.skipTest('GunLance FSM corpus unavailable')
         script = textwrap.dedent('''

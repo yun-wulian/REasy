@@ -3,14 +3,18 @@ from dataclasses import dataclass
 from hashlib import sha256
 import struct
 
-from .skinning_contract import DMC5_MMTR_PROFILE, SDF_MAGIC, DXBC_MAGIC, MmtrContractError
-
-STRIDE = DMC5_MMTR_PROFILE.program_size
-POINTERS = DMC5_MMTR_PROFILE.vertex_shader_offset - 8
-SIZES = DMC5_MMTR_PROFILE.vertex_shader_size_offset - 4
+SDF_MAGIC = b'SDF\0'
+DXBC_MAGIC = b'DXBC'
+STRIDE = 0x108
+POINTERS = 0x08
+SIZES = 0xB8
 STAGES = {0: 'pixel', 1: 'vertex', 2: 'geometry', 3: 'hull', 4: 'domain', 5: 'compute'}
 INTERFACE = {b'ISGN', b'ISG1', b'OSGN', b'OSG1', b'OSG5', b'PCSG', b'PSG1',
              b'RDEF', b'PSV0', b'RTS0', b'SFI0'}
+
+
+class MmtrContractError(ValueError):
+    pass
 
 
 @dataclass(frozen=True)

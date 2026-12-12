@@ -7,30 +7,30 @@ import math
 import os
 import shutil
 import struct
-import subprocess
+lazy import subprocess
 import tempfile
 import threading
 import uuid
-import xml.etree.ElementTree as ET
+lazy import xml.etree.ElementTree as ET
 from collections.abc import Iterable
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
 
-from file_handlers.sound.sound_profile import SoundGameProfile, WemAuthoringCodec
-from file_handlers.sound.riff_metadata import (
+lazy from file_handlers.sound.sound_profile import SoundGameProfile, WemAuthoringCodec
+lazy from file_handlers.sound.riff_metadata import (
     RiffMetadata,
     inherit_riff_metadata,
     read_riff_metadata,
     rescale_riff_metadata,
     write_riff_metadata,
 )
-from services.audio.wwise_toolchain import (
+lazy from services.audio.wwise_toolchain import (
     WwiseInstallation,
     require_wwise_profile,
     validate_wwise_installation,
 )
-from utils.app_paths import cache_directory
+lazy from utils.app_paths import cache_directory
 
 
 _EXTENSIBLE_SUBFORMAT_SUFFIX = bytes.fromhex("00001000800000aa00389b71")
@@ -360,9 +360,7 @@ def _run_wwise_cli(arguments: list[str], operation: str, *, timeout: int = 120):
             errors="replace",
             timeout=timeout,
             check=False,
-            creationflags=(
-                getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
-            ),
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
     except subprocess.TimeoutExpired as exc:
         raise ValueError("Wwise conversion timed out.") from exc
@@ -572,12 +570,20 @@ def _valid_project_dir(project_dir: Path) -> bool:
 
 def _create_project(project_dir: Path, installation: WwiseInstallation) -> None:
     project_path = project_dir / "REasyWem.wproj"
-    _run_wwise_cli(
-        _wwise_command(
-            installation.cli_path, project_path, "create-new-project"
-        ),
-        "project creation",
-    )
+    try:
+        _run_wwise_cli(
+            _wwise_command(
+                installation.cli_path, project_path, "create-new-project"
+            ),
+            "project creation",
+        )
+    except ValueError as exc:
+        raise ValueError(
+            f"Wwise could not write its project in {project_dir.parent}. "
+            "Move REasy's folder to a folder outside Program Files, Documents, Desktop "
+            "and OneDrive, or allow WwiseConsole.exe in Windows Security's "
+            f"Controlled folder access or your antivirus.\n\n{exc}"
+        ) from exc
     if not _valid_project_dir(project_dir):
         raise ValueError("Wwise project creation did not produce a complete project.")
 

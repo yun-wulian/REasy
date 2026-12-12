@@ -8,9 +8,8 @@ from file_handlers.motion.mot_clip.model import ClipInterpolation
 from file_handlers.motion.mot_clip.writer import CompactMotClipV27Writer
 
 from ..errors import GuiFormatError, GuiWriteError
-from ..model import GUI_MAGIC, GuiDocument, GuiNineSlice, GuiProperty, GuiTextureSet
-from ..profiles import GuiFormatProfile
-from .adapter import DMC5_GUI_ADAPTER
+from ..layout_model import GUI_MAGIC, GuiDocument, GuiNineSlice, GuiProperty, GuiTextureSet
+from file_handlers.motion.profiles import DMC5_PROFILE
 from .property_codec import (
     DMC5_GUI_NATIVE_POOL_ORDER,
     dmc5_native_gui_value_pool,
@@ -85,18 +84,13 @@ class _Builder:
 class Dmc5GuiSerializer:
     """Build DMC5's deterministic native layout from semantic relationships."""
 
-    def __init__(self, profile: GuiFormatProfile) -> None:
-        try:
-            DMC5_GUI_ADAPTER.require_profile(profile, "GUI serializer")
-        except GuiFormatError as exc:
-            raise GuiWriteError(str(exc)) from exc
-        self.profile = profile
-        self.clip_writer = CompactMotClipV27Writer(profile.motion)
+    def __init__(self) -> None:
+        self.clip_writer = CompactMotClipV27Writer(DMC5_PROFILE)
 
     def build(self, document: GuiDocument) -> bytes:
-        if document.version != self.profile.version:
+        if document.version != 270020:
             raise GuiWriteError(
-                f"document version {document.version} does not match {self.profile.version}"
+                f"document version {document.version} does not match 270020"
             )
         try:
             document.validate_relationships()

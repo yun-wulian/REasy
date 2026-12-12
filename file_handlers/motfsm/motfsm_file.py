@@ -162,6 +162,7 @@ class MotfsmFile:
         self.rsz_blocks = None
         self.bindings = FieldBindings(b"")
         self._registry_path = ""
+        self._registry_fixed = False
         self._type_registry = None
         self._registry_detected = False
         self.layout = None
@@ -172,15 +173,16 @@ class MotfsmFile:
     def can_handle(data):
         return len(data) >= 64 and struct.unpack_from("<I", data, 4)[0] == MOTFSM_MAGIC
 
-    def set_rsz_type_info_path(self, path):
+    def set_rsz_type_info_path(self, path, *, fixed=False):
         self._registry_path = str(path)
+        self._registry_fixed = fixed
         self._type_registry = None
         self._registry_detected = False
 
     @property
     def type_registry(self):
         if not self._registry_detected:
-            self._type_registry = detect_registry(self.source, self.rsz_blocks, self._registry_path)
+            self._type_registry = detect_registry(self.source, self.rsz_blocks, self._registry_path, fixed=self._registry_fixed)
             self._registry_detected = True
         return self._type_registry
 
@@ -379,7 +381,7 @@ class MotfsmFile:
         validate_graph(self)
         output = self.rebuild()
         reopened = MotfsmFile()
-        reopened.set_rsz_type_info_path(self._registry_path)
+        reopened.set_rsz_type_info_path(self._registry_path, fixed=self._registry_fixed)
         reopened.read(output)
         validate_graph(reopened)
         verify_graph_write(self, reopened)

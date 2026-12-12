@@ -3,7 +3,7 @@ from copy import copy, deepcopy
 
 from services.resource_edits import index, parts, verify_values
 from utils.enum_manager import registry_enums
-from .effect_inspection import _element_type
+from .inspection import element_type
 from .graph_copy import copy_graph
 from .inspection import scalar, type_name
 from .rsz_data_types import ArrayData, StructData, ObjectData, UserDataData
@@ -119,7 +119,7 @@ def change(doc, op, owner, path, *, value=None, at=None, source=None, donor=None
             raise ValueError('Use link for an object reference')
         if op == 'link':
             field = deepcopy(field)
-            field.orig_type = _element_type(field.orig_type)
+            field.orig_type = element_type(field.orig_type)
         parent[key] = _typed(doc, field, value, path, op == 'link')
     elif op in ('copy', 'import', 'new'):
         is_array = isinstance(field, ArrayData) and field.element_class is ObjectData
@@ -148,7 +148,7 @@ def change(doc, op, owner, path, *, value=None, at=None, source=None, donor=None
             if (source is None or not 0 < source < len(donor.instance_infos)
                     or source in donor._rsz_userdata_set):
                 raise ValueError('Expected a non-null object graph root')
-            validate_reference_type(donor.type_registry, donor.instance_infos, _element_type(field.orig_type), source)
+            validate_reference_type(donor.type_registry, donor.instance_infos, element_type(field.orig_type), source)
             copied = copy_graph(donor, doc, [source], insertion=owner)
             result.update(instance=copied.shifted[owner], inserted=copied.roots[0], copied=len(copied.instances))
             if is_array:
@@ -164,7 +164,7 @@ def change(doc, op, owner, path, *, value=None, at=None, source=None, donor=None
             template = field
             if isinstance(field, ArrayData) and field.element_class in (ObjectData, UserDataData):
                 template = copy(field)
-                template.orig_type = _element_type(field.orig_type)
+                template.orig_type = element_type(field.orig_type)
             item = new_collection_element(template, value, **_options(doc, path), allow_references=True)
             items.insert(pos, item)
         elif op == 'move':

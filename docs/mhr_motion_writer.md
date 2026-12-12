@@ -7,8 +7,8 @@ it does not deploy them or perform World-to-Rise retargeting.
 
 ```powershell
 $env:REASY_MHR_NATIVE_CORPUS='absolute/path/to/extracted/em100/00/mot'
-& ./.venv/Scripts/python.exe -m unittest discover -s tests -p test_mhr_native_writer.py -v
-& ./.venv/Scripts/python.exe -m tools motion build batch_plan.json --report report.json --dry-run --json
+& ./.venv315/Scripts/python.exe -m unittest discover -s tests -p test_mhr_native_writer.py -v
+& ./.venv315/Scripts/python.exe -m tools motion build batch_plan.json --report report.json --dry-run --json
 ```
 
 ## Python API
@@ -58,7 +58,7 @@ generated two-joint motion, a tree branch, sound/hit-event templates and a MOTBA
 entry. Its IDs and event values are test fixtures, not game-ready bindings.
 
 ```powershell
-& ./.venv/Scripts/python.exe tests/fixtures/mhr_motion_writer.py --source 'PATH/to/source' --manifest 'PATH/to/source_manifest.json' --output 'PATH/to/new-fixture-output'
+& ./.venv315/Scripts/python.exe tests/fixtures/mhr_motion_writer.py --source 'PATH/to/source' --manifest 'PATH/to/source_manifest.json' --output 'PATH/to/new-fixture-output'
 ```
 
 The source root contains `natives/stm/enemy/em100/00/mot` and the sibling

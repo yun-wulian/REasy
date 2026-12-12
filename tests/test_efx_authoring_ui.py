@@ -72,6 +72,73 @@ class AuthoringUiTests(unittest.TestCase):
         dialog.formula.setPlainText('2 * (3 + 4)'); dialog._accept()
         editor.apply({'op':'transaction','operations':dialog.operations}); dialog.close()
 
+    def test_curve_view_edits_use_the_native_transaction(self):
+        from file_handlers.efx.channels import curve_snapshot
+        from file_handlers.efx.editing import locate
+        editor = EfxEditor(EfxFile.from_bytes(golden(), version=2818730))
+        path = editor.apply({'op': 'insert', 'path': 'entries/0/attributes', 'value': {
+            'type': 'Transform3DClip', 'fields': {'clipBits': [0], 'unkn1': 0, 'clipData': {
+                'loopType': 2, 'clipDuration': 10, 'clips': [], 'frames': [], 'interpolationData': []}}}})
+        before = editor.document.write()
+        dialog = ChannelDialog(editor, path, 'curve')
+        dialog.value_type.setCurrentIndex(dialog.value_type.findData(3))
+        dialog.table.setRowCount(0)
+        dialog.add_key({'time': 0, 'value': -10, 'interpolation': 5,
+                        'tangents': {'out_x': 10, 'out_y': 10, 'in_x': -10, 'in_y': -10}})
+        dialog.add_key({'time': 10, 'value': 0, 'interpolation': 2})
+        source = dialog.curves
+        source.pick({(0, 0)})
+        source.moved.emit()
+        for code in (2, 5):
+            index = dialog.plot.mode.findData(code)
+            dialog.plot.mode.setCurrentIndex(index)
+            dialog.plot.mode.activated.emit(index)
+            self.assertEqual(dialog._keys()[0]['interpolation'], code)
+        source.add_key(0, 5.)
+        self.assertEqual(dialog._keys()[1]['value'], -5)
+        source.delete_keys({0: [1]})
+        track = source.tracks[0]
+        source.move_keys(0, [1], track.frames, track.values, 2., -3., 0, None)
+        source.move_handle(0, 0, 0, 1., -8., None)
+        self.assertEqual(editor.document.write(), before)
+        dialog._accept()
+        editor.apply({'op': 'transaction', 'operations': dialog.operations})
+        reopened = EfxFile.from_bytes(editor.document.write(), version=2818730)
+        keys = curve_snapshot(locate(reopened, path).value)[0]['keys']
+        self.assertEqual(keys[0]['tangents']['out_y'], 6.)
+        self.assertEqual((keys[1]['time'], keys[1]['value']), (12., -3))
+        editor.undo()
+        self.assertEqual(editor.document.write(), before)
+        dialog.close()
+
+    def test_live_preview_tracks_edits_and_particle_age(self):
+        from unittest.mock import patch
+        handler = EfxHandler()
+        handler.filepath = 'effect.efx.2818730'
+        handler.read(donor().write())
+        viewer = EfxViewer(handler)
+        path = viewer._run({'op': 'insert', 'path': 'entries/0/attributes', 'value': {
+            'type': 'PtTransform3DClip', 'fields': {'clipBits': [0], 'unkn1': 0, 'clipData': {
+                'loopType': 2, 'clipDuration': 10, 'clips': [], 'frames': [], 'interpolationData': []}}}})
+        with patch('file_handlers.efx.preview.load_entry_frames', return_value=([], 60.)):
+            viewer.buttons['Preview'].click()
+            self.assertFalse(viewer.preview_panel.isHidden())
+            viewer.preview_panel.timeline.setValue(5)
+            viewer._run({'op': 'curve-set', 'path': path, 'channel': 0, 'value': {'value_type': 5,
+                         'keys': [{'time': 0, 'value': 0., 'interpolation': 2},
+                                  {'time': 10, 'value': 20., 'interpolation': 2}]}})
+            viewer._refresh_preview()
+            canvas = viewer.preview_panel.canvas
+            self.assertEqual(canvas.frame, 5)
+            self.assertEqual(canvas.model.sample(5)[0].position[0], 10.)
+            self.assertEqual(canvas.model.sample(5)[-1].position[0], 0.)
+            viewer._undo()
+            viewer._refresh_preview()
+            self.assertEqual(canvas.model.sample(5)[0].position[0], 0.)
+            viewer.buttons['Preview'].click()
+            self.assertTrue(viewer.preview_panel.isHidden())
+        viewer.close()
+
     def test_preview_seed_time_seek_and_frame_order(self):
         entry = donor().entries[0]
         model = ParticlePreview(entry, seed=13)

@@ -2,16 +2,19 @@ from __future__ import annotations
 import io
 import struct
 import threading
-from dataclasses import dataclass
-import zstandard as zstd
-from typing import TYPE_CHECKING, Optional, BinaryIO, List, Sequence
-from utils.format_version import LayoutCandidate, resolve_layout
+import zlib
+from dataclasses import dataclass, replace
+from utils.format_version import LayoutCandidate, VersionMatch, resolve_layout
+from functools import cache
+lazy import zstandard as zstd
+lazy import numpy as np
+from typing import Callable, Optional, BinaryIO, List, Sequence
 
-if TYPE_CHECKING:
-    from .resolution import PakReaderInfo
+lazy from .resolution import PakReaderInfo
 
 
 MAGIC = 0x414B504B
+PAK_HEADER_SIZE = 16
 PAK_FLAG_HEADER_PADDING = 0x04
 PAK_FLAG_ENTRY_TABLE_KEY = 0x08
 PAK_FLAG_HEADER_MARKER = 0x10
@@ -79,6 +82,31 @@ class PakHeader:
     feature_flags: int
     file_count: int
     fingerprint: int
+    layout: int | None = None
+
+    @property
+    def entry_size(self) -> int:
+        return 48 if (self.layout or self.major) == 4 else 24
+
+
+_VERSIONS = {(4, 0), (4, 1), (4, 2), (2, 0)}
+
+
+def read_pak_header(f: BinaryIO, label: str, *, supported_only: bool = True, probe=False) -> PakHeader:
+    """An embedded child PAK's index may not name every entry."""
+    data = f.read(PAK_HEADER_SIZE)
+    if len(data) != PAK_HEADER_SIZE:
+        raise IOError("Invalid PAK header size")
+    header = PakHeader(*struct.unpack("<IBBHII", data))
+    if header.magic != MAGIC:
+        raise IOError("File is not a valid PAK file")
+    if not probe and (header.major, header.minor) not in _VERSIONS:
+        raise IOError(f"Unsupported PAK version {header.major}.{header.minor}")
+    if supported_only and header.feature_flags & ~PAK_SUPPORTED_FLAGS:
+        raise IOError(f"Unsupported PAK flags {header.feature_flags} for file {label}")
+    if supported_only and _has_embedded_child_footer(f):
+        raise IOError(f"Embedded child PAK readers are not yet supported: {label}")
+    return header
 
 
 @dataclass
@@ -100,15 +128,26 @@ class PakEntry:
 
     @property
     def stored_size(self) -> int:
-        """Number of bytes occupied by this entry in the PAK."""
         return int(self.compressed_size or self.decompressed_size)
+
+
+@cache
+def _row_types():
+    """An index row, and the entry table rows of PAK versions 4 and 2."""
+    row = np.dtype([("hash", "<u8"), ("offset", "<i8"), ("compressed_size", "<i8"), ("decompressed_size", "<i8"),
+                    ("attributes", "<i8"), ("checksum", "<i8")])
+    v4 = np.dtype([("lower", "<u4"), ("upper", "<u4"), ("offset", "<i8"), ("compressed_size", "<i8"),
+                   ("decompressed_size", "<i8"), ("attributes", "<i8"), ("checksum", "<i8")])
+    v2 = np.dtype([("offset", "<i8"), ("compressed_size", "<i8"), ("upper", "<u4"), ("lower", "<u4")])
+    return row, v4, v2
 
 
 class PakFile:
     def __init__(self) -> None:
         self.header: Optional[PakHeader] = None
-        self.entries: List[PakEntry] = []
-        self.availability_entries: List[PakEntry] = []
+        # Kept entries in their physical order, as index rows, and each one's path (None while unnamed).
+        self.rows = None
+        self.names: List[Optional[str]] = []
         self.has_attr_bit20: bool = False
         self.filepath: str = ""
         self._fs: Optional[BinaryIO] = None
@@ -116,83 +155,65 @@ class PakFile:
         self.resolution_info: Optional["PakReaderInfo"] = None
         self.remap_pairs: List[tuple[int, int]] = []
         self.remap_stored_to_public: dict[int, int] = {}
-        self.version_match = None
 
+    def entry(self, index: int) -> PakEntry:
+        """The kept entry ``index``, made now; its path is the file's name for it."""
+        row = self.rows[index]
+        hashed, attributes = int(row["hash"]), int(row["attributes"])
+        return PakEntry(hash_lower=hashed & 0xFFFFFFFF, hash_upper=hashed >> 32, offset=int(row["offset"]),
+                        compressed_size=int(row["compressed_size"]), decompressed_size=int(row["decompressed_size"]),
+                        checksum=int(row["checksum"]), attributes=attributes, compression=attributes & 0xF,
+                        encryption=(attributes & 0x00FF0000) >> 16, path=self.names[index])
+
+    @property
+    def entries(self) -> List[PakEntry]:
+        return [self.entry(index) for index in range(len(self.names))]
+
+    def available_rows(self):
+        """Kept entries whose attributes gate them (0x70)."""
+        return np.flatnonzero(self.rows["attributes"] & 0x70) if self.names else ()
 
     def read_contents(self, f: BinaryIO, expected_paths: Optional[dict[int, str]] = None) -> None:
-        start = f.tell()
-        raw = f.read(16)
-        if len(raw) != 16:
-            raise IOError('Invalid PAK header size')
-        magic, major, minor, *_ = struct.unpack('<IBBHII', raw)
-        if magic != MAGIC:
-            raise IOError('File is not a valid PAK file')
-        declared = (major, minor)
-        layouts = [LayoutCandidate(4, 4), LayoutCandidate(2, 2)]
-        known = {(4, 0): layouts[0], (4, 1): layouts[0], (4, 2): layouts[0], (2, 0): layouts[1]}
-        metadata_ends = {}
+        header = read_pak_header(f, self.filepath, probe=True)
+        declared = (header.major, header.minor)
+        if declared in _VERSIONS:
+            self.version_match = VersionMatch(declared, header.major, 'known')
+        else:
+            start = f.tell()
+            size = f.seek(0, io.SEEK_END)
 
-        def read(layout):
-            f.seek(start)
-            candidate = PakFile()
-            candidate.filepath = self.filepath
-            candidate._fs = self._fs
-            candidate.resolution_info = self.resolution_info
-            candidate._read_contents(f, layout=layout,
-                                     expected_paths=expected_paths if declared in known else None)
-            if declared not in known:
-                candidate._validate_layout(f)
-            metadata_ends[id(candidate)] = f.tell()
-            return candidate
+            def probe(layout):
+                f.seek(start)
+                candidate = PakFile()
+                candidate._read_table(f, replace(header, layout=layout), None)
+                end = f.tell()
+                for chunk in candidate.chunk_table:
+                    if chunk.offset < end or chunk.size < 0 or chunk.offset + chunk.size > size:
+                        raise ValueError('PAK chunk outside data region')
+                for entry in candidate.entries:
+                    if entry.compressed_size < 0 or entry.decompressed_size < 0:
+                        raise ValueError('Negative PAK entry size')
+                    if not _is_chunked_entry(entry, candidate.chunk_table):
+                        if entry.offset < end or entry.offset + entry.stored_size > size:
+                            raise ValueError('PAK entry outside data region')
+                return candidate
 
-        resolved = resolve_layout('PAK', declared, known, layouts, read,
-            equivalent=lambda pak: (tuple(tuple(vars(entry).values()) for entry in pak.entries), pak.chunk_table),
-            errors=(OSError, ValueError, EOFError, struct.error, OverflowError))
-        f.seek(metadata_ends[id(resolved.value)])
-        self.__dict__.update(resolved.value.__dict__)
-        self.version_match = resolved.match
-        if expected_paths is not None:
-            entries = []
-            for entry in self.entries:
-                entry.path = self._resolve_expected_path(expected_paths, entry.combined_hash)
-                if entry.path is not None:
-                    entries.append(entry)
-            self.entries = entries
-            self.availability_entries = [entry for entry in entries if entry.attributes & 0x70]
+            try:
+                resolved = resolve_layout('PAK', declared, {}, [LayoutCandidate(v, v) for v in (4, 2)],
+                                          probe, errors=(OSError, ValueError, EOFError, struct.error, OverflowError),
+                                          equivalent=lambda p: (p.rows.tobytes(), p.chunk_table))
+            finally:
+                f.seek(start)
+            self.version_match = resolved.match
+            header.layout = resolved.match.layout
+        self._read_table(f, header, expected_paths)
 
-    def _validate_layout(self, f):
-        metadata_end = f.tell()
-        f.seek(0, io.SEEK_END)
-        size = f.tell()
-        f.seek(metadata_end)
-        for chunk in self.chunk_table:
-            if chunk.offset < metadata_end or chunk.size < 0 or chunk.offset + chunk.size > size:
-                raise IOError('PAK chunk range exceeds its data region')
-        for entry in self.entries:
-            if entry.compressed_size < 0 or entry.decompressed_size < 0:
-                raise IOError('PAK entry has a negative size')
-            if _is_chunked_entry(entry, self.chunk_table):
-                continue
-            if entry.offset < metadata_end or entry.offset + entry.stored_size > size:
-                raise IOError('PAK entry range exceeds its data region')
-
-    def _read_contents(self, f, *, layout, expected_paths=None):
-        data = f.read(4 + 1 + 1 + 2 + 4 + 4)
-        if len(data) != 16:
-            raise IOError("Invalid PAK header size")
-        magic, maj, minr, features, file_count, fingerprint = struct.unpack("<IBBHII", data)
-        if magic != MAGIC:
-            raise IOError("File is not a valid PAK file")
-
-        unknown_flags = features & ~PAK_SUPPORTED_FLAGS
-        if unknown_flags:
-            raise IOError(f"Unsupported PAK flags {features} for file {self.filepath}")
-        if _has_embedded_child_footer(f):
-            raise IOError(f"Embedded child PAK readers are not yet supported: {self.filepath}")
-
-        self.header = PakHeader(magic, maj, minr, features, file_count, fingerprint)
-        self.entries.clear()
-        self.availability_entries.clear()
+    def _read_table(self, f, header, expected_paths):
+        self.header = header
+        maj, features, file_count = header.layout or header.major, header.feature_flags, header.file_count
+        row_type, v4, v2 = _row_types()
+        self.rows = np.zeros(0, row_type)
+        self.names = []
         self.has_attr_bit20 = False
         self.chunk_table = ()
         self.remap_pairs.clear()
@@ -200,13 +221,13 @@ class PakFile:
         if file_count == 0:
             return
 
-        entry_size = 48 if layout == 4 else 24
-        table_start = f.tell()
-        f.seek(0, io.SEEK_END)
-        remaining = f.tell() - table_start
-        f.seek(table_start)
-        if file_count * entry_size > remaining:
-            raise IOError('Unexpected EOF reading PAK entry table')
+        entry_size = self.header.entry_size
+        if header.layout is not None:
+            start = f.tell()
+            remaining = f.seek(0, io.SEEK_END) - start
+            f.seek(start)
+            if file_count * entry_size > remaining:
+                raise ValueError("Truncated PAK entry table")
         entry_table = bytearray(f.read(file_count * entry_size))
         if len(entry_table) != file_count * entry_size:
             raise IOError("Unexpected EOF reading PAK entry table")
@@ -237,54 +258,44 @@ class PakFile:
 
         self.chunk_table = _read_chunk_table(f) if (features & PAK_FLAG_CHUNK_TABLE) != 0 else ()
 
-        buf = memoryview(entry_table)
-        off = 0
-        if layout == 4:
-            for _ in range(file_count):
-
-                hash_lower, hash_upper, offset, csize, dsize, attrib, checksum = struct.unpack_from(
-                    "<IIqqqqq", buf, off
-                )
-                off += 48
-                compression = attrib & 0xF
-                encryption = (attrib & 0x00FF0000) >> 16
-                e = PakEntry(
-                    hash_lower=hash_lower,
-                    hash_upper=hash_upper,
-                    offset=offset,
-                    compressed_size=csize,
-                    decompressed_size=dsize,
-                    checksum=checksum,
-                    attributes=attrib,
-                    compression=compression,
-                    encryption=encryption,
-                )
-                self.has_attr_bit20 = self.has_attr_bit20 or (attrib & 0x20) != 0
-                if expected_paths is not None:
-                    p = self._resolve_expected_path(expected_paths, e.combined_hash)
-                    if p is None:
-                        continue
-                    e.path = p
-                self.entries.append(e)
-                if (attrib & 0x70) != 0:
-                    self.availability_entries.append(e)
+        table = np.frombuffer(entry_table, dtype=v4 if maj == 4 else v2)
+        hashes = (table["upper"].astype("<u8") << np.uint64(32)) | table["lower"]
+        if maj == 4:
+            self.has_attr_bit20 = bool(np.any(table["attributes"] & 0x20))
+        kept = np.arange(file_count)
+        names: List[Optional[str]] = [None] * file_count
+        if expected_paths is not None:
+            named_hashes = expected_paths
+            if self.remap_pairs:
+                # Match the public hash aliases exactly as _resolve_expected_path.
+                named_hashes = dict(expected_paths)
+                for stored, public in self.remap_stored_to_public.items():
+                    if public in expected_paths:
+                        named_hashes.setdefault(stored, expected_paths[public])
+            wanted = np.fromiter(named_hashes, dtype='<u8')
+            # Vanilla tables are sorted: binary-search the requested hashes instead of ``np.isin`` over a million rows.
+            if hashes.size < 2 or bool(np.all(hashes[:-1] <= hashes[1:])):
+                starts = np.searchsorted(hashes, wanted, side='left')
+                counts = np.searchsorted(hashes, wanted, side='right') - starts
+                # Every row of each range, in order.
+                kept = np.sort(np.repeat(starts, counts) + np.arange(int(counts.sum()))
+                               - np.repeat(np.cumsum(counts) - counts, counts)).astype(np.int64)
+            else:
+                kept = np.flatnonzero(np.isin(hashes, wanted))
+            names = [named_hashes.get(value) for value in hashes[kept].tolist()]
+            named = [index for index, name in enumerate(names) if name is not None]
+            if len(named) != len(names):
+                kept, names = kept[named], [names[index] for index in named]
+        rows = np.zeros(len(kept), row_type)
+        rows["hash"] = hashes[kept]
+        for field in ("offset", "compressed_size"):
+            rows[field] = table[field][kept]
+        if maj == 4:
+            for field in ("decompressed_size", "attributes", "checksum"):
+                rows[field] = table[field][kept]
         else:
-            for _ in range(file_count):
-                offset, csize, hash_upper, hash_lower = struct.unpack_from("<qqII", buf, off)
-                off += 24
-                e = PakEntry(
-                    hash_lower=hash_lower,
-                    hash_upper=hash_upper,
-                    offset=offset,
-                    compressed_size=csize,
-                    decompressed_size=csize,
-                )
-                if expected_paths is not None:
-                    p = self._resolve_expected_path(expected_paths, e.combined_hash)
-                    if p is None:
-                        continue
-                    e.path = p
-                self.entries.append(e)
+            rows["decompressed_size"] = rows["compressed_size"]
+        self.rows, self.names = rows, names
 
 
 
@@ -420,9 +431,84 @@ def _decrypt_pak_entry_data(entry_table: bytearray, key: bytearray) -> None:
     _decrypt_key(key)
     if not key:
         return
-    size = len(entry_table)
-    for i in range(size):
-        entry_table[i] ^= (i + key[i % 32] * key[i % 29]) & 0xFF
+    # Byte i is XORed with (i + key[i % 32] * key[i % 29]) & 0xFF, which repeats every lcm(256, 32 * 29) bytes.
+    period = 7424
+    at = np.arange(period, dtype=np.int64)
+    held = np.frombuffer(bytes(key), np.uint8).astype(np.int64)
+    mask = ((at + held[at % 32] * held[at % 29]) & 0xFF).astype(np.uint8)
+    table = np.frombuffer(entry_table, np.uint8)
+    whole = len(table) // period * period
+    table[:whole].reshape(-1, period)[:] ^= mask
+    table[whole:] ^= mask[:len(table) - whole]
+
+
+def _inflate(data, size: int) -> bytes:
+    return zlib.decompress(data, zlib.MAX_WBITS, max(size, 1))
+
+
+def _inflate_raw(data, size: int) -> bytes:
+    return zlib.decompress(data, -zlib.MAX_WBITS, max(size, 1))
+
+
+def _unzstd(data, size: int) -> bytes:
+    return _get_thread_zstd_decompressor().decompress(data, max_output_size=size)
+
+
+_CODECS = {1: (_inflate, _inflate_raw, _unzstd), 2: (_unzstd, _inflate, _inflate_raw)}
+
+
+def _decompress(data, compression: int, size: int) -> bytes:
+    *tried, last = _CODECS[compression]
+    for codec in tried:
+        try:
+            return codec(data, size)
+        except (zlib.error, zstd.ZstdError):
+            pass
+    return last(data, size)
+
+
+def stream_reads(stream: BinaryIO) -> Callable[[int, int], bytes]:
+    def read(offset: int, size: int) -> bytes:
+        stream.seek(offset)
+        return stream.read(size)
+    return read
+
+
+def read_entry(entry: PakEntry, read: Callable[[int, int], bytes], *,
+               chunk_table: Sequence[PakChunkEntry] = ()) -> bytes:
+    """Reads and decompression are single calls that release the GIL, so threaded reads barely block each other."""
+    if _is_chunked_entry(entry, chunk_table):
+        chunks = []
+        remaining = int(entry.compressed_size)
+        chunk_id = int(entry.offset)
+        while remaining > 0:
+            chunks.append(chunk_table[chunk_id])
+            remaining -= chunks[-1].size
+            chunk_id += 1
+        start = min(chunk.offset for chunk in chunks)
+        end = max(chunk.offset + chunk.size for chunk in chunks)
+        stored = memoryview(read(start, end - start))
+        if len(stored) != end - start:
+            raise IOError("Unexpected EOF reading chunk payload")
+        payloads = (stored[chunk.offset - start:chunk.offset - start + chunk.size] for chunk in chunks)
+        data = b"".join(payload if len(payload) == CHUNK_UNCOMPRESSED_SIZE
+                        else _unzstd(payload, CHUNK_UNCOMPRESSED_SIZE * 2) for payload in payloads)
+        if len(data) < int(entry.decompressed_size):
+            raise IOError(
+                "Chunked entry uses an unsupported tail codec: "
+                f"hash {entry.combined_hash:016X}"
+            )
+        return data[:int(entry.decompressed_size)]
+
+    if entry.compression == 0:
+        return read(entry.offset, entry.stored_size)
+    data = read(entry.offset, int(entry.compressed_size))
+    if entry.encryption != 0:
+        size = [len(data)]
+        data = memoryview(_decrypt_resource(bytearray(data), size))[:size[0]]
+    if entry.compression not in _CODECS:
+        return bytes(data)
+    return _decompress(data, entry.compression, int(entry.decompressed_size))
 
 
 def _read_entry_raw(
@@ -431,125 +517,21 @@ def _read_entry_raw(
     out_stream: BinaryIO,
     *,
     chunk_table: Sequence[PakChunkEntry] = (),
-    zstd_decompressor=None,
 ) -> None:
-    if _is_chunked_entry(entry, chunk_table):
-        remaining = int(entry.compressed_size)
-        chunk_id = int(entry.offset)
-        try:
-            # Keep chunk-path decompressor instance local (chunk extraction is parallelized).
-            zstd_dctx = zstd.ZstdDecompressor()
-        except Exception:
-            zstd_dctx = None
-
-        while remaining > 0:
-            chunk = chunk_table[chunk_id]
-            read_stream.seek(chunk.offset)
-            payload = read_stream.read(chunk.size)
-            if len(payload) != chunk.size:
-                raise IOError("Unexpected EOF reading chunk payload")
-            if chunk.size == CHUNK_UNCOMPRESSED_SIZE:
-                out_stream.write(payload)
-            else:
-                if zstd_dctx is None:
-                    raise RuntimeError("zstandard module is required for chunked resource decompression")
-                out_stream.write(
-                    zstd_dctx.decompress(
-                        payload, max_output_size=CHUNK_UNCOMPRESSED_SIZE * 2
-                    )
-                )
-            remaining -= chunk.size
-            chunk_id += 1
-
-        if out_stream.tell() < int(entry.decompressed_size):
-            raise IOError(
-                "Chunked entry uses an unsupported tail codec: "
-                f"hash {entry.combined_hash:016X}"
-            )
-        out_stream.truncate(int(entry.decompressed_size))
-        out_stream.seek(0, io.SEEK_END)
+    if entry.compression != 0 or _is_chunked_entry(entry, chunk_table):
+        out_stream.write(read_entry(entry, stream_reads(read_stream), chunk_table=chunk_table))
         return
 
     read_stream.seek(entry.offset)
-    if entry.compression == 0:
-        size = entry.stored_size
-        
-        buffer_size = min(size, 64 * 1024 * 1024)
-        buffer = bytearray(buffer_size)
-        view = memoryview(buffer)
-        
-        remaining = size
-        while remaining > 0:
-            chunk_size = min(remaining, buffer_size)
-            n = read_stream.readinto(view[:chunk_size])
-            if n is None or n == 0:
-                break
-            out_stream.write(view[:n])
-            remaining -= n
-        return
-
-    size = int(entry.compressed_size)
-    data = bytearray(read_stream.read(size))
-    if entry.encryption != 0:
-        sr: List[int] = [size]
-        data = _decrypt_resource(data, sr)
-        size = sr[0]
-    
-    comp_view = memoryview(data)[:size]
-    try:
-        if entry.compression == 1:
-            import zlib
-
-            pos = out_stream.tell()
-            d = zlib.decompressobj()
-            try:
-                mv = comp_view
-                step = 256 * 1024
-                p = 0
-                while p < len(mv):
-                    out = d.decompress(mv[p : p + step])
-                    if out:
-                        out_stream.write(out)
-                    p += step
-                tail = d.flush()
-                if tail:
-                    out_stream.write(tail)
-            except zlib.error:
-                out_stream.seek(pos)
-                out_stream.truncate(pos)
-                d = zlib.decompressobj(-zlib.MAX_WBITS)
-                try:
-                    mv = comp_view
-                    step = 256 * 1024
-                    p = 0
-                    while p < len(mv):
-                        out = d.decompress(mv[p : p + step])
-                        if out:
-                            out_stream.write(out)
-                        p += step
-                    tail = d.flush()
-                    if tail:
-                        out_stream.write(tail)
-                except zlib.error:
-                    out_stream.seek(pos)
-                    out_stream.truncate(pos)
-                    dctx = zstd_decompressor or _get_thread_zstd_decompressor()
-                    dctx.copy_stream(io.BytesIO(bytes(comp_view)), out_stream)
-        elif entry.compression == 2:
-            pos = out_stream.tell()
-            dctx = zstd_decompressor or _get_thread_zstd_decompressor()
-            try:
-                dctx.copy_stream(io.BytesIO(bytes(comp_view)), out_stream)
-            except Exception:
-                out_stream.seek(pos)
-                out_stream.truncate(pos)
-                import zlib
-
-                try:
-                    out_stream.write(zlib.decompress(bytes(comp_view)))
-                except zlib.error:
-                    out_stream.write(zlib.decompress(bytes(comp_view), -zlib.MAX_WBITS))
-        else:
-            out_stream.write(comp_view.tobytes())
-    finally:
-        comp_view.release()
+    size = entry.stored_size
+    buffer_size = min(size, 64 * 1024 * 1024)
+    buffer = bytearray(buffer_size)
+    view = memoryview(buffer)
+    remaining = size
+    while remaining > 0:
+        chunk_size = min(remaining, buffer_size)
+        n = read_stream.readinto(view[:chunk_size])
+        if n is None or n == 0:
+            break
+        out_stream.write(view[:n])
+        remaining -= n

@@ -1,105 +1,110 @@
-import os
-from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QPixmap, QPainter, QLinearGradient, QColor, QDesktopServices
-from PySide6.QtWidgets import (QDialog, QWidget, QLabel, QVBoxLayout, QHBoxLayout, QFrame, QPushButton, 
-                               QScrollArea, QSpacerItem, QSizePolicy, QGraphicsDropShadowEffect)
-from ui.styles import get_color_scheme
-from utils.app_paths import application_root
+import math
+from PySide6.QtCore import QElapsedTimer, QPointF, Qt, QTimer, QUrl
+from PySide6.QtGui import QCursor, QDesktopServices, QPainter, QPainterPath, QPixmap
+from PySide6.QtWidgets import (QDialog, QWidget, QLabel, QVBoxLayout, QHBoxLayout, QFrame, QPushButton,
+                               QScrollArea, QSizePolicy)
+lazy from ui.editor_widgets import styled_label
+lazy from ui.icons import line_icon
+lazy from ui.styles import current_colors, set_style_role
+lazy from ui.support import SUPPORT_URL
+lazy from utils.app_paths import application_root
 
-class _IllustrationPanel(QFrame):
+_TAG_BADGES = {
+    "new": "success",
+    "improved": "info",
+    "updated": "accent",
+    "fixed": "warning",
+    "planned": "neutral",
+}
+_HEAD = (521.5, 360.0, 259.0)
+
+
+class IllustrationPanel(QFrame):
     def __init__(self, image_path: str, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("IllustrationPanel")
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        colors = current_colors()
+        self.setStyleSheet(
+            f"QFrame#IllustrationPanel {{ background-color: {colors['view_bg']}; border: none; "
+            f"border-right: 1px solid {colors['gutter']}; }}"
+        )
         self.setMinimumWidth(200)
         self.setMaximumWidth(260)
         self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+        self._source = QPixmap(image_path)
+        self._parts = None
+        self._look = self._hop = -10.0
+        self._clock = QElapsedTimer()
+        self._clock.start()
+        self._timer = QTimer(self, interval=16, timeout=self.update)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._timer.start()
 
-        self._orig_pixmap = QPixmap(image_path) if image_path and os.path.exists(image_path) else QPixmap()
-        self.image_label = QLabel()
-        self.image_label.setAlignment(Qt.AlignCenter)
-        self.image_label.setStyleSheet("background: transparent;")
-        self.image_label.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-
-        layout.addStretch(1)
-        layout.addWidget(self.image_label, 0, Qt.AlignHCenter | Qt.AlignVCenter)
-        layout.addStretch(1)
-
-        shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(40)
-        shadow.setOffset(0, 0)
-        shadow.setColor(Qt.black)
-        self.image_label.setGraphicsEffect(shadow)
-
-        colors = get_color_scheme()
-
-        self._bg_start = QColor(colors['bg'])
-        highlight = colors.get('highlight', '#00aaff')
-        self._bg_end = QColor(highlight) if isinstance(highlight, str) else QColor(0, 170, 255)
-
-        self.setStyleSheet("QFrame#IllustrationPanel { border: none; }")
-
-        self._update_scaled_pixmap()
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self._timer.stop()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._update_scaled_pixmap()
+        self._parts = None
+
+    def mousePressEvent(self, event):
+        self._hop = self._clock.elapsed() / 1000
+
+    def _split(self):
+        scale = min(0.8 * self.width() / self._source.width(), 0.8 * self.height() / self._source.height(), 1.0)
+        ratio = self.devicePixelRatioF()
+        body = self._source.scaled(self._source.size() * scale * ratio, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        body.setDevicePixelRatio(ratio)
+        cx, cy, radius = (value * scale for value in _HEAD)
+        disc = QPainterPath()
+        disc.addEllipse(QPointF(cx, cy), radius, radius)
+        head = QPixmap(body.size())
+        head.setDevicePixelRatio(ratio)
+        head.fill(Qt.transparent)
+        painter = QPainter(head)
+        painter.setClipPath(disc)
+        painter.drawPixmap(0, 0, body)
+        painter.end()
+        painter = QPainter(body)
+        painter.setCompositionMode(QPainter.CompositionMode_Clear)
+        painter.fillPath(disc, Qt.black)
+        painter.end()
+        size = body.deviceIndependentSize()
+        origin = QPointF((self.width() - size.width()) / 2, (self.height() - size.height()) / 2)
+        return head, body, origin, QPointF(cx, cy + radius), QPointF(cx, cy), size.height()
 
     def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        rect = self.rect()
-        gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
-        gradient.setColorAt(0.0, self._bg_start)
-        gradient.setColorAt(1.0, self._bg_end)
-        painter.fillRect(rect, gradient)
         super().paintEvent(event)
-
-    def _update_scaled_pixmap(self):
-        if self._orig_pixmap.isNull():
-            self.image_label.clear()
+        if self._source.isNull():
             return
-            
-        margins = self.layout().contentsMargins()
-        avail_width = max(80, self.width() - (margins.left() + margins.right()) - 20)
-        avail_height = max(80, self.height() - (margins.top() + margins.bottom()) - 20)
-        
-        orig_width = self._orig_pixmap.width()
-        orig_height = self._orig_pixmap.height()
-        
-        if orig_width == 0 or orig_height == 0:
-            return
-            
-        min_display_width = 150
-        min_display_height = 200
-        
-        target_width = max(min_display_width, int(avail_width * 0.8))
-        target_height = max(min_display_height, int(avail_height * 0.8))
-        
-        scale_x = target_width / orig_width
-        scale_y = target_height / orig_height
-        scale_factor = min(scale_x, scale_y, 1.0) 
-        
-        min_scale = min(min_display_width / orig_width, min_display_height / orig_height)
-        scale_factor = max(scale_factor, min_scale)
-        
-        final_width = int(orig_width * scale_factor)
-        final_height = int(orig_height * scale_factor)
-        
-        scaled = self._orig_pixmap.scaled(
-            final_width, 
-            final_height, 
-            Qt.KeepAspectRatio, 
-            Qt.SmoothTransformation
-        )
-        
-        scaled.setDevicePixelRatio(self.devicePixelRatio())
-        
-        self.image_label.setPixmap(scaled)
-        self.image_label.setFixedSize(scaled.size())
+        if self._parts is None:
+            self._parts = self._split()
+        head, body, origin, neck, center, height = self._parts
+        now = self._clock.elapsed() / 1000
+        gaze = max(-1.0, min(1.0, (self.mapFromGlobal(QCursor.pos()).x() - origin.x() - neck.x()) / self.width()))
+        self._look = gaze if self._look < -1 else self._look + (gaze - self._look) * 0.08
+        hop = min(1.0, now - self._hop) * 2
+        lift = 24 * math.sin(math.pi * hop) if hop < 1 else 0.0
+        breath = 0.008 * math.sin(now * 2.2)
+        painter = QPainter(self)
+        painter.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+        painter.translate(origin.x(), origin.y() - lift)
+        painter.save()
+        painter.translate(0, height)
+        painter.scale(1, 1 + breath)
+        painter.translate(0, -height)
+        painter.drawPixmap(0, 0, body)
+        painter.restore()
+        painter.translate(neck.x(), neck.y() - (height - neck.y()) * breath)
+        painter.rotate(7 * self._look + 1.5 * math.sin(now * 1.3))
+        painter.translate(center - neck)
+        painter.rotate(360 * hop * hop if hop < 1 else 0)
+        painter.translate(-center)
+        painter.drawPixmap(0, 0, head)
 
 
 class ChangelogDialog(QDialog):
@@ -109,116 +114,127 @@ class ChangelogDialog(QDialog):
         self.setModal(True)
         self.resize(820, 520)
         self.setMinimumSize(720, 480)
-
-        colors = get_color_scheme()
-        self._apply_stylesheet(colors)
-
-        base_dir = application_root()
-        print(base_dir)
-        image_path_candidates = [
-            base_dir / "resources" / "images" / "reasy_guy.png",
-            base_dir / "resources" / "images" / "reasy_editor_logo.png",
-            base_dir / "resources" / "icons" / "reasy_editor_logo.ico",
-        ]
-        image_path = next((str(p) for p in image_path_candidates if p.exists()), "")
+        self._apply_stylesheet(current_colors())
 
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        left = _IllustrationPanel(image_path)
+        left = IllustrationPanel(str(application_root() / "resources" / "images" / "reasy_guy.png"))
         root.addWidget(left)
 
         right_container = QWidget()
         right_layout = QVBoxLayout(right_container)
-        right_layout.setContentsMargins(24, 16, 24, 16)
-        right_layout.setSpacing(10)
+        right_layout.setContentsMargins(16, 14, 16, 12)
+        right_layout.setSpacing(8)
 
-        title = QLabel(self.tr(
-            "<span style='font-size:18pt; font-weight:700;'>What’s new in REasy v{version}</span>"
-        ).format(version=version))
-        subtitle = QLabel(self.tr("Thanks for updating! Here are the highlights:"))
-        subtitle.setStyleSheet("opacity: 0.85;")
+        title = styled_label(self.tr("What’s new in REasy v{version}").format(version=version), heading="title")
+        subtitle = styled_label(self.tr("Thanks for updating! Here are the highlights:"), tone="muted")
         right_layout.addWidget(title)
         right_layout.addWidget(subtitle)
 
         scroll = QScrollArea()
+        scroll.setObjectName("changeList")
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         right_layout.addWidget(scroll, 1)
 
         scroll_body = QWidget()
+        set_style_role(scroll_body, surface="view")
         scroll.setWidget(scroll_body)
         scroll_layout = QVBoxLayout(scroll_body)
         scroll_layout.setContentsMargins(0, 0, 0, 0)
-        scroll_layout.setSpacing(8)
+        scroll_layout.setSpacing(0)
 
         changes = [
             # New
             ("New", self.tr(
-                "Added full sound modding support for RE2 RT, RE3 RT, and RE7 RT."
+                "<b>Behavior trees and state machines:</b> .bhvt, .fsmv2, .motfsm2, .tmlfsm2, .fsm and .motfsm files "
+                "can now be edited in a graph editor."
             )),
-            ("New", self.tr("MSG files now include a Sound Scan button. Sound preview is now available wherever applicable.")),
-            ("New", self.tr("New sound sources can now be added to BNK and PCK files.")),
-            ("New", self.tr("Sound banks can now be searched by source ID.")),
+            ("New", self.tr("Added Tools > New Texture… to create textures from PNG, TGA or DDS images.")),
             ("New", self.tr(
-                "Added quality, codec, and compression settings for sound replacements "
-                "and additions."
+                "TEX lanes (roughness, normal, cavity…) are now named in the viewer and can be exported and imported "
+                "as separate images."
             )),
             ("New", self.tr(
-                "Users are now warned when saving a sound file while other affected "
-                "files are open."
+                "Motions can now be exported onto an existing armature in a .blend, or together with the previewed "
+                "meshes."
             )),
-            ("New", self.tr("Added support for WCP, WCST, WGS, and WSS files.")),
-            ("New", self.tr("Added Spanish and Russian translations.")),
 
             # Improved
-            ("Improved", self.tr("Improved performance during sound editing.")),
             ("Improved", self.tr(
-                "New sounds now automatically adjust their duration and fade curves."
+                "<b>GUI editor:</b> rebuilt for DMC5 with a hierarchy, state timeline, canvas editing and undo."
             )),
+            ("Improved", self.tr(
+                "GUI previews now render on the GPU like the game, including meshes, masks, materials, text effects "
+                "and blur."
+            )),
+            ("Improved", self.tr(
+                "Added a GUI Try mode for testing menus and lists, plus preview options for screen size, language and "
+                "input device."
+            )),
+            ("Improved", self.tr("TEX import now supports TGA, and textures can be exported as PNG or TGA.")),
+            ("Improved", self.tr("Blender motion export now only includes the selected motions.")),
+            ("Improved", self.tr(
+                "Blender mesh export now orients bones like RE Mesh Editor, so exported motions work on armatures "
+                "from either tool."
+            )),
+            ("Improved", self.tr(
+                "Most RE Mesh Editor and older Noesis exports that REasy refused now open with a warning, and are "
+                "fixed on save."
+            )),
+            ("Improved", self.tr(
+                "Timeline curves and motion preview tracks now evaluate keys the way each game does."
+            )),
+            ("Improved", self.tr("The Project Browser now shows file type icons and greys out unsupported files.")),
 
             # Updated
             ("Updated", self.tr(
-                "<b>General UI overhaul:</b> refined the workbench to feel more fluid "
-                "and VS Code-like."
-            )),
-            ("Updated", self.tr("Added a search bar to the Project Files tab.")),
-            ("Updated", self.tr("Added a bookmarks system.")),
-            ("Updated", self.tr("Project folders can now be changed.")),
-            ("Updated", self.tr(
-                "MOV files can now be opened through the operating system."
+                "Updated RSZ dumps for Dragon's Dogma 2 and MH Wilds, and fixed FSM types in the RE Resistance and "
+                "non-RT RE2 and RE3 dumps."
             )),
 
             # Fixed
-            ("Fixed", self.tr("Fixed sound replacement issues.")),
             ("Fixed", self.tr(
-                "8-bit WAV files are now rejected instead of becoming silent tracks."
+                "Fixed UVAR range variables showing as vectors and expression links being misread. UVAR files also "
+                "now save in the game's layout."
             )),
-            ("Fixed", self.tr("Fixed RE9 RSZ dump issues.")),
-            ("Fixed", self.tr("Fixed AI Assistant failures while editing RSZ files.")),
-            ("Fixed", self.tr(
-                "Fixed resource links failing to resolve files stored in PAKs."
-            )),
+            ("Fixed", self.tr("Fixed array copy/paste in scenes and prefabs with a 3D or Motion tab.")),
+            ("Fixed", self.tr("Fixed motion and JCNS editor shortcuts firing window-wide or not at all.")),
+            ("Fixed", self.tr("Fixed some master material pin edits being refused or built wrong.")),
+            ("Fixed", self.tr("Fixed sound bank Connect Child offering no music children for music containers.")),
+            ("Fixed", self.tr("Fixed some dropdowns, like the 3D view's Shading and Wireframe, opening too short.")),
+            ("Fixed", self.tr("Fixed clipped buttons in the mod export dialog.")),
         ]
+        badges = []
         for tag, text in changes:
-            item = self._create_change_item(tag, text)
+            item, badge = self._create_change_item(tag, text)
+            badges.append(badge)
             scroll_layout.addWidget(item)
+        badge_width = max(badge.sizeHint().width() for badge in badges)
+        for badge in badges:
+            badge.setFixedWidth(badge_width)
 
-        scroll_layout.addItem(QSpacerItem(0, 0, QSizePolicy.Minimum, QSizePolicy.Expanding))
+        scroll_layout.addStretch(1)
 
         buttons_row = QHBoxLayout()
+        buttons_row.setSpacing(6)
 
-        github_btn = QPushButton(self.tr("⭐ Star on GitHub"))
-        github_btn.setObjectName("GitHubButton")
+        github_btn = QPushButton(line_icon("star"), self.tr("Star on GitHub"))
         github_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("https://github.com/seifhassine/REasy")))
         github_btn.setCursor(Qt.PointingHandCursor)
         buttons_row.addWidget(github_btn)
-        
+        support_btn = QPushButton(line_icon("heart", current_colors()["danger"]), self.tr("Support REasy"))
+        support_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(SUPPORT_URL)))
+        buttons_row.addWidget(support_btn)
+
         buttons_row.addStretch(1)
-        view_btn = QPushButton(self.tr("View release notes…"))
+        view_btn = QPushButton(line_icon("external"), self.tr("View release notes…"))
         view_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("https://github.com/seifhassine/REasy/releases")))
         close_btn = QPushButton(self.tr("Let’s go!"))
+        set_style_role(close_btn, variant="primary")
+        close_btn.setDefault(True)
         close_btn.clicked.connect(self.accept)
         buttons_row.addWidget(view_btn)
         buttons_row.addWidget(close_btn)
@@ -226,14 +242,12 @@ class ChangelogDialog(QDialog):
 
         root.addWidget(right_container, 1)
 
-    def _create_change_item(self, tag: str, text: str) -> QWidget:
+    def _create_change_item(self, tag: str, text: str) -> tuple[QWidget, QLabel]:
         container = QFrame()
         container.setObjectName("ChangeItem")
-        container.setFrameShape(QFrame.StyledPanel)
-        container.setProperty("tag", tag)
         layout = QHBoxLayout(container)
-        layout.setContentsMargins(12, 10, 12, 10)
-        layout.setSpacing(12)
+        layout.setContentsMargins(10, 7, 10, 7)
+        layout.setSpacing(10)
 
         tag_labels = {
             "New": self.tr("New"),
@@ -242,82 +256,22 @@ class ChangelogDialog(QDialog):
             "Fixed": self.tr("Fixed"),
             "Planned": self.tr("Planned"),
         }
-        pill = QLabel(tag_labels.get(tag, tag))
-        pill.setObjectName("TagPill")
-        pill.setAlignment(Qt.AlignCenter)
-        pill.setMinimumWidth(88)
-        pill.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        pill.setProperty("tagName", tag.lower())
+        badge = styled_label(tag_labels.get(tag, tag), badge=_TAG_BADGES.get(tag.lower(), "neutral"))
+        badge.setAlignment(Qt.AlignCenter)
+        badge.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
 
         desc = QLabel(text)
         desc.setWordWrap(True)
         desc.setOpenExternalLinks(True)
 
-        layout.addWidget(pill, 0, Qt.AlignTop)
+        layout.addWidget(badge, 0, Qt.AlignTop)
         layout.addWidget(desc, 1)
-        return container
+        return container, badge
 
     def _apply_stylesheet(self, colors: dict):
-        bg = colors['bg']
-        fg = colors['fg']
-        border = colors['border']
-        highlight = colors['highlight'] if isinstance(colors['highlight'], str) else '#00aaff'
         self.setStyleSheet(f"""
-            QDialog {{ background-color: {bg}; color: {fg}; }}
-            QLabel {{ color: {fg}; }}
-            QScrollArea {{ background: transparent; }}
-            /* Seamless panel, no divider */
-            #IllustrationPanel {{ border-right: none; }}
-            QPushButton {{
-                background-color: {colors['input_bg']};
-                color: {fg};
-                border: 1px solid {border};
-                padding: 8px 14px;
-                border-radius: 6px;
-            }}
-            QPushButton:hover {{ border-color: {highlight}; }}
-            QPushButton:pressed {{ background-color: rgba(0,0,0,0.06); }}
+            QScrollArea#changeList {{ border: 1px solid {colors['border_subtle']}; }}
             QFrame#ChangeItem {{
-                border: 1px solid {border};
-                border-radius: 8px;
-            }}
-            QLabel#TagPill {{
-                padding: 4px 10px;
-                border-radius: 12px;
-                background-color: {highlight};
-                color: white;
-                font-weight: 600;
-            }}
-            QLabel#TagPill[tagName="new"] {{
-                background-color: #27ae60;
-            }}
-            QLabel#TagPill[tagName="improved"] {{
-                background-color: #f39c12;
-            }}
-            QLabel#TagPill[tagName="updated"] {{
-                background-color: #1034A6;
-            }}
-            QLabel#TagPill[tagName="fixed"] {{
-                background-color: #e74c3c;
-            }}
-            QLabel#TagPill[tagName="planned"] {{
-                background-color: #3498db;
-            }}
-            QPushButton#GitHubButton {{
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                    stop:0 {highlight}, stop:1 rgba(0, 170, 255, 0.8));
-                color: white;
-                border: none;
-                padding: 8px 14px;
-                border-radius: 6px;
-                font-weight: 600;
-            }}
-            QPushButton#GitHubButton:hover {{
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                    stop:0 rgba(51, 187, 255, 1.0), stop:1 {highlight});
-            }}
-            QPushButton#GitHubButton:pressed {{
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                    stop:0 rgba(0, 170, 255, 0.9), stop:1 rgba(0, 170, 255, 0.7));
+                background: transparent; border: none; border-bottom: 1px solid {colors['border_subtle']};
             }}
         """)

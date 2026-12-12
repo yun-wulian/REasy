@@ -106,6 +106,8 @@ def identify(path):
         name = 'pak'
     elif sig == b'SDF\0':
         name = 'mmtr'
+    elif data[4:8] == b'mfs2':
+        name = 'motfsm'
     elif sig == b'RSZ\0':
         name = 'wcc' if re.search(r'\.(?:wcc|wcp|wcst|wgs|wss|wcsw|wcss|wcsa|wcsf)(?:\.|$)', path.name, re.I) else 'rsz'
     elif sig == b'RIFF' and data[8:12] == b'WAVE':

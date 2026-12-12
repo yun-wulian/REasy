@@ -87,6 +87,22 @@
 		{
 			"name": "Success",
 			"value": 0
+		},
+		{
+			"name": "NotSupported",
+			"value": -1
+		},
+		{
+			"name": "NotStarted",
+			"value": -2
+		},
+		{
+			"name": "InvalidDeviceHandle",
+			"value": -3
+		},
+		{
+			"name": "UnregisterDeviceFailed",
+			"value": -4
 		}
 	],
 	"via.dynamics.ShapeCastOption": [
@@ -287,36 +303,39 @@
 			"value": 1
 		}
 	],
-	"via.puppet.dev.SyncInfo.Event": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "SendTransform",
-			"value": 1
-		},
-		{
-			"name": "RecvTransform",
-			"value": 2
-		},
-		{
-			"name": "SendState",
-			"value": 4
-		},
-		{
-			"name": "RecvState",
-			"value": 8
-		},
-		{
-			"name": "Warp",
-			"value": 16
-		},
-		{
-			"name": "SwitchParent",
-			"value": 32
-		}
-	],
+	"via.puppet.dev.SyncInfo.Event": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "SendTransform",
+				"value": 1
+			},
+			{
+				"name": "RecvTransform",
+				"value": 2
+			},
+			{
+				"name": "SendState",
+				"value": 4
+			},
+			{
+				"name": "RecvState",
+				"value": 8
+			},
+			{
+				"name": "Warp",
+				"value": 16
+			},
+			{
+				"name": "SwitchParent",
+				"value": 32
+			}
+		]
+	},
 	"via.ScreenShotOverlayImageOrigin": [
 		{
 			"name": "LeftTop",
@@ -647,6 +666,10 @@
 	],
 	"offline.camera.CameraTargetType": [
 		{
+			"name": "INVALID",
+			"value": -1
+		},
+		{
 			"name": "OBJECT",
 			"value": 0
 		},
@@ -860,6 +883,10 @@
 		}
 	],
 	"via.Country": [
+		{
+			"name": "Unknown",
+			"value": -1
+		},
 		{
 			"name": "Afghanistan",
 			"value": 4
@@ -3543,6 +3570,10 @@
 	],
 	"offline.enemy.tracks.Em9999ColliderTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Press",
 			"value": 0
 		},
@@ -5405,6 +5436,10 @@
 	],
 	"offline.enemy.em0000.Em0000DropParts.DropPartsKind": [
 		{
+			"name": "Disable",
+			"value": -1
+		},
+		{
 			"name": "LowerBody",
 			"value": 0
 		},
@@ -5520,6 +5555,10 @@
 		}
 	],
 	"offline.EquipmentDefine.WeaponType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "BareHand",
 			"value": 0
@@ -7051,6 +7090,10 @@
 	],
 	"offline.gimmick.action.GimmickChessPuzzle.PieceType": [
 		{
+			"name": "NONE",
+			"value": -1
+		},
+		{
 			"name": "BISHOP",
 			"value": 0
 		},
@@ -7391,156 +7434,159 @@
 			"value": 3
 		}
 	],
-	"via.hid.GamePadButton": [
-		{
-			"name": "LUp",
-			"value": 1
-		},
-		{
-			"name": "LDown",
-			"value": 2
-		},
-		{
-			"name": "LLeft",
-			"value": 4
-		},
-		{
-			"name": "LRight",
-			"value": 8
-		},
-		{
-			"name": "RUp",
-			"value": 16
-		},
-		{
-			"name": "RDown",
-			"value": 32
-		},
-		{
-			"name": "RLeft",
-			"value": 64
-		},
-		{
-			"name": "RRight",
-			"value": 128
-		},
-		{
-			"name": "LTrigTop",
-			"value": 256
-		},
-		{
-			"name": "LTrigBottom",
-			"value": 512
-		},
-		{
-			"name": "RTrigTop",
-			"value": 1024
-		},
-		{
-			"name": "RTrigBottom",
-			"value": 2048
-		},
-		{
-			"name": "LStickPush",
-			"value": 4096
-		},
-		{
-			"name": "RStickPush",
-			"value": 8192
-		},
-		{
-			"name": "CLeft",
-			"value": 16384
-		},
-		{
-			"name": "CRight",
-			"value": 32768
-		},
-		{
-			"name": "CCenter",
-			"value": 65536
-		},
-		{
-			"name": "Decide",
-			"value": 131072
-		},
-		{
-			"name": "Cancel",
-			"value": 262144
-		},
-		{
-			"name": "PlatformHome",
-			"value": 524288
-		},
-		{
-			"name": "EmuLup",
-			"value": 1048576
-		},
-		{
-			"name": "EmuLright",
-			"value": 2097152
-		},
-		{
-			"name": "EmuLdown",
-			"value": 4194304
-		},
-		{
-			"name": "EmuLleft",
-			"value": 8388608
-		},
-		{
-			"name": "EmuRup",
-			"value": 16777216
-		},
-		{
-			"name": "EmuRright",
-			"value": 33554432
-		},
-		{
-			"name": "EmuRdown",
-			"value": 67108864
-		},
-		{
-			"name": "EmuRleft",
-			"value": 134217728
-		},
-		{
-			"name": "EmuAll",
-			"value": 267386880
-		},
-		{
-			"name": "LSL",
-			"value": 268435456
-		},
-		{
-			"name": "LSR",
-			"value": 536870912
-		},
-		{
-			"name": "RSL",
-			"value": 1073741824
-		},
-		{
-			"name": "RSR",
-			"value": 2147483648
-		},
-		{
-			"name": "LSide",
-			"value": 268435456
-		},
-		{
-			"name": "RSide",
-			"value": 536870912
-		},
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "All",
-			"value": 4294967295
-		}
-	],
+	"via.hid.GamePadButton": {
+		"flags": true,
+		"values": [
+			{
+				"name": "LUp",
+				"value": 1
+			},
+			{
+				"name": "LDown",
+				"value": 2
+			},
+			{
+				"name": "LLeft",
+				"value": 4
+			},
+			{
+				"name": "LRight",
+				"value": 8
+			},
+			{
+				"name": "RUp",
+				"value": 16
+			},
+			{
+				"name": "RDown",
+				"value": 32
+			},
+			{
+				"name": "RLeft",
+				"value": 64
+			},
+			{
+				"name": "RRight",
+				"value": 128
+			},
+			{
+				"name": "LTrigTop",
+				"value": 256
+			},
+			{
+				"name": "LTrigBottom",
+				"value": 512
+			},
+			{
+				"name": "RTrigTop",
+				"value": 1024
+			},
+			{
+				"name": "RTrigBottom",
+				"value": 2048
+			},
+			{
+				"name": "LStickPush",
+				"value": 4096
+			},
+			{
+				"name": "RStickPush",
+				"value": 8192
+			},
+			{
+				"name": "CLeft",
+				"value": 16384
+			},
+			{
+				"name": "CRight",
+				"value": 32768
+			},
+			{
+				"name": "CCenter",
+				"value": 65536
+			},
+			{
+				"name": "Decide",
+				"value": 131072
+			},
+			{
+				"name": "Cancel",
+				"value": 262144
+			},
+			{
+				"name": "PlatformHome",
+				"value": 524288
+			},
+			{
+				"name": "EmuLup",
+				"value": 1048576
+			},
+			{
+				"name": "EmuLright",
+				"value": 2097152
+			},
+			{
+				"name": "EmuLdown",
+				"value": 4194304
+			},
+			{
+				"name": "EmuLleft",
+				"value": 8388608
+			},
+			{
+				"name": "EmuRup",
+				"value": 16777216
+			},
+			{
+				"name": "EmuRright",
+				"value": 33554432
+			},
+			{
+				"name": "EmuRdown",
+				"value": 67108864
+			},
+			{
+				"name": "EmuRleft",
+				"value": 134217728
+			},
+			{
+				"name": "EmuAll",
+				"value": 267386880
+			},
+			{
+				"name": "LSL",
+				"value": 268435456
+			},
+			{
+				"name": "LSR",
+				"value": 536870912
+			},
+			{
+				"name": "RSL",
+				"value": 1073741824
+			},
+			{
+				"name": "RSR",
+				"value": 2147483648
+			},
+			{
+				"name": "LSide",
+				"value": 268435456
+			},
+			{
+				"name": "RSide",
+				"value": 536870912
+			},
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "All",
+				"value": 4294967295
+			}
+		]
+	},
 	"via.motion.IkFourLeg.RayCastCallbackID": [
 		{
 			"name": "BackLeft",
@@ -7600,6 +7646,10 @@
 		}
 	],
 	"offline.escape.enemy.em1000.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Damage",
 			"value": 0
@@ -7745,6 +7795,10 @@
 		{
 			"name": "Version2",
 			"value": 1
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"via.motion.IkMultipleDamageAction.DebugDamageTransition": [
@@ -8051,16 +8105,19 @@
 			"value": 1964617847
 		}
 	],
-	"offline.DynamicsManager.PauseCause": [
-		{
-			"name": "General",
-			"value": 1
-		},
-		{
-			"name": "Restrict",
-			"value": 2
-		}
-	],
+	"offline.DynamicsManager.PauseCause": {
+		"flags": true,
+		"values": [
+			{
+				"name": "General",
+				"value": 1
+			},
+			{
+				"name": "Restrict",
+				"value": 2
+			}
+		]
+	},
 	"via.simplewwise.AudioInputModuleType": [
 		{
 			"name": "None",
@@ -9293,17 +9350,28 @@
 			"value": 1
 		}
 	],
-	"offline.TwoHandLockBitFlag": [
+	"offline.TwoHandLockBitFlag": {
+		"flags": true,
+		"values": [
+			{
+				"name": "LEFT",
+				"value": 1
+			},
+			{
+				"name": "RIGHT",
+				"value": 2
+			}
+		]
+	},
+	"via.GameLiveStreamingStatus": [
 		{
-			"name": "LEFT",
-			"value": 1
+			"name": "Disable",
+			"value": -1
 		},
 		{
-			"name": "RIGHT",
-			"value": 2
-		}
-	],
-	"via.GameLiveStreamingStatus": [
+			"name": "Failed",
+			"value": -2
+		},
 		{
 			"name": "Stop",
 			"value": 0
@@ -10621,6 +10689,10 @@
 	],
 	"offline.escape.enemy.em3300.ChargeAttackID": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "AttackOnly",
 			"value": 0
 		},
@@ -10963,24 +11035,27 @@
 			"value": 1
 		}
 	],
-	"offline.survivor.fsmv2.action.SurvivorOrientAction.Source": [
-		{
-			"name": "Front",
-			"value": 1
-		},
-		{
-			"name": "Back",
-			"value": 2
-		},
-		{
-			"name": "Left",
-			"value": 4
-		},
-		{
-			"name": "Right",
-			"value": 8
-		}
-	],
+	"offline.survivor.fsmv2.action.SurvivorOrientAction.Source": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Front",
+				"value": 1
+			},
+			{
+				"name": "Back",
+				"value": 2
+			},
+			{
+				"name": "Left",
+				"value": 4
+			},
+			{
+				"name": "Right",
+				"value": 8
+			}
+		]
+	},
 	"offline.gimmick.action.GimmickDoorOptions.OptionType": [
 		{
 			"name": "INSIDE_LOCK_NODISP",
@@ -17395,24 +17470,27 @@
 			"value": 3
 		}
 	],
-	"System.Reflection.EventAttributes": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "SpecialName",
-			"value": 512
-		},
-		{
-			"name": "RTSpecialName",
-			"value": 1024
-		},
-		{
-			"name": "ReservedMask",
-			"value": 1024
-		}
-	],
+	"System.Reflection.EventAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "SpecialName",
+				"value": 512
+			},
+			{
+				"name": "RTSpecialName",
+				"value": 1024
+			},
+			{
+				"name": "ReservedMask",
+				"value": 1024
+			}
+		]
+	},
 	"via.navigation.MapAccessor.SearchResult": [
 		{
 			"name": "Found",
@@ -17605,28 +17683,31 @@
 			"value": 4
 		}
 	],
-	"via.motion.IkLeg2.CastRayEventIdFlags": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "Left",
-			"value": 1
-		},
-		{
-			"name": "Right",
-			"value": 2
-		},
-		{
-			"name": "Heal",
-			"value": 4
-		},
-		{
-			"name": "Detail",
-			"value": 8
-		}
-	],
+	"via.motion.IkLeg2.CastRayEventIdFlags": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "Left",
+				"value": 1
+			},
+			{
+				"name": "Right",
+				"value": 2
+			},
+			{
+				"name": "Heal",
+				"value": 4
+			},
+			{
+				"name": "Detail",
+				"value": 8
+			}
+		]
+	},
 	"offline.escape.enemy.em9030.RequestSetID": [
 		{
 			"name": "DAMAGE",
@@ -18002,6 +18083,10 @@
 		}
 	],
 	"offline.SurvivorDefine.Costume": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Default",
 			"value": 0
@@ -18939,6 +19024,10 @@
 	],
 	"offline.AssetPackagePair.ClassType": [
 		{
+			"name": "UNSET",
+			"value": -1
+		},
+		{
 			"name": "PLAYER",
 			"value": 0
 		},
@@ -19104,6 +19193,10 @@
 		}
 	],
 	"via.gui.Segment": [
+		{
+			"name": "Keep",
+			"value": -1
+		},
 		{
 			"name": "Segment00",
 			"value": 0
@@ -20487,6 +20580,10 @@
 	],
 	"offline.gui.DialogBehavior.Priority": [
 		{
+			"name": "LOW",
+			"value": -1000
+		},
+		{
 			"name": "DEFAULT",
 			"value": 0
 		},
@@ -21351,7 +21448,116 @@
 			"value": 7
 		}
 	],
-	"offline.standby.LoadPriorityDefine.Priority": [],
+	"offline.standby.LoadPriorityDefine.Priority": [
+		{
+			"name": "GUI_TITLE",
+			"value": -9030
+		},
+		{
+			"name": "GUI_INGAME",
+			"value": -9020
+		},
+		{
+			"name": "GUI_ITEM",
+			"value": -9000
+		},
+		{
+			"name": "LOCATION_ROOT",
+			"value": -8800
+		},
+		{
+			"name": "LOCATION",
+			"value": -8700
+		},
+		{
+			"name": "LOCATION_SUBFOLDER",
+			"value": -8600
+		},
+		{
+			"name": "GD_LOAD",
+			"value": -8200
+		},
+		{
+			"name": "PLAYER",
+			"value": -7000
+		},
+		{
+			"name": "ENEMY_ACTIVE",
+			"value": -6000
+		},
+		{
+			"name": "MAPSCENE_ADDITIONAL",
+			"value": -5001
+		},
+		{
+			"name": "MAPSCENE_HIGHEST",
+			"value": -5000
+		},
+		{
+			"name": "MAPSCENE_HIGHER_DYNAMIC_STANDARD",
+			"value": -4950
+		},
+		{
+			"name": "MAPSCENE_DYNAMNIC_HIGHEST",
+			"value": -4900
+		},
+		{
+			"name": "TIMELINE_CURRENT_MAP_HIGHER",
+			"value": -4897
+		},
+		{
+			"name": "TIMELINE_CURRENT_MAP",
+			"value": -4895
+		},
+		{
+			"name": "MAPSCENE_DYNAMIC_ACTIVE_HIGHEST",
+			"value": -4890
+		},
+		{
+			"name": "MAPSCENE_SCENARIO",
+			"value": -4700
+		},
+		{
+			"name": "MAPSCENE_DYNAMIC_ACTIVE_LOWEST",
+			"value": -4501
+		},
+		{
+			"name": "TIMELINE_ACTIVE",
+			"value": -4500
+		},
+		{
+			"name": "MAPSCENE_DYNAMNIC_STANDBY_HIGHEST",
+			"value": -4399
+		},
+		{
+			"name": "MAPSCENE_DYNAMIC_STANDBY_LOWEST",
+			"value": -4101
+		},
+		{
+			"name": "MAPSCENE_DYNAMIC_LOWEST",
+			"value": -4100
+		},
+		{
+			"name": "MAPSCENE_LOWER_DYNAMIC_STANDARD",
+			"value": -4050
+		},
+		{
+			"name": "MAPSCENE_LOWEST",
+			"value": -4000
+		},
+		{
+			"name": "TIMELINE",
+			"value": -3000
+		},
+		{
+			"name": "LOCATION_BACKLOAD",
+			"value": -2200
+		},
+		{
+			"name": "DEFAULT",
+			"value": -2199
+		}
+	],
 	"via.motion.IkJacobian.Effector.AttributeType": [
 		{
 			"name": "Position",
@@ -21384,40 +21590,43 @@
 			"value": 2
 		}
 	],
-	"System.Reflection.PropertyAttributes": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "SpecialName",
-			"value": 512
-		},
-		{
-			"name": "RTSpecialName",
-			"value": 1024
-		},
-		{
-			"name": "HasDefault",
-			"value": 4096
-		},
-		{
-			"name": "Reserved2",
-			"value": 8192
-		},
-		{
-			"name": "Reserved3",
-			"value": 16384
-		},
-		{
-			"name": "Reserved4",
-			"value": 32768
-		},
-		{
-			"name": "ReservedMask",
-			"value": 62464
-		}
-	],
+	"System.Reflection.PropertyAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "SpecialName",
+				"value": 512
+			},
+			{
+				"name": "RTSpecialName",
+				"value": 1024
+			},
+			{
+				"name": "HasDefault",
+				"value": 4096
+			},
+			{
+				"name": "Reserved2",
+				"value": 8192
+			},
+			{
+				"name": "Reserved3",
+				"value": 16384
+			},
+			{
+				"name": "Reserved4",
+				"value": 32768
+			},
+			{
+				"name": "ReservedMask",
+				"value": 62464
+			}
+		]
+	},
 	"offline.escape.gimmick.action.EsGimmickTelevision.RNO": [
 		{
 			"name": "RNO_WAIT",
@@ -21782,6 +21991,10 @@
 	],
 	"offline.rogue.RogueDefine.ItemDropCategory": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Table",
 			"value": 0
 		},
@@ -21879,6 +22092,10 @@
 		}
 	],
 	"offline.gamemastering.Item.Category": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Weapon",
 			"value": 0
@@ -23424,44 +23641,47 @@
 			"value": 2
 		}
 	],
-	"System.Reflection.MemberTypes": [
-		{
-			"name": "Constructor",
-			"value": 1
-		},
-		{
-			"name": "Event",
-			"value": 2
-		},
-		{
-			"name": "Field",
-			"value": 4
-		},
-		{
-			"name": "Method",
-			"value": 8
-		},
-		{
-			"name": "Property",
-			"value": 16
-		},
-		{
-			"name": "TypeInfo",
-			"value": 32
-		},
-		{
-			"name": "Custom",
-			"value": 64
-		},
-		{
-			"name": "NestedType",
-			"value": 128
-		},
-		{
-			"name": "All",
-			"value": 191
-		}
-	],
+	"System.Reflection.MemberTypes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Constructor",
+				"value": 1
+			},
+			{
+				"name": "Event",
+				"value": 2
+			},
+			{
+				"name": "Field",
+				"value": 4
+			},
+			{
+				"name": "Method",
+				"value": 8
+			},
+			{
+				"name": "Property",
+				"value": 16
+			},
+			{
+				"name": "TypeInfo",
+				"value": 32
+			},
+			{
+				"name": "Custom",
+				"value": 64
+			},
+			{
+				"name": "NestedType",
+				"value": 128
+			},
+			{
+				"name": "All",
+				"value": 191
+			}
+		]
+	},
 	"via.motion.IkLeg2Data.AxisFlags": [
 		{
 			"name": "X",
@@ -23709,6 +23929,10 @@
 		}
 	],
 	"offline.escape.enemy.em3400.TurnDirection": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Left60",
 			"value": 0
@@ -25816,6 +26040,10 @@
 	],
 	"via.os.SocketError": [
 		{
+			"name": "Pending",
+			"value": -1
+		},
+		{
 			"name": "None",
 			"value": 0
 		},
@@ -26068,84 +26296,87 @@
 			"value": 3
 		}
 	],
-	"System.Reflection.FieldAttributes": [
-		{
-			"name": "FieldAccessMask",
-			"value": 7
-		},
-		{
-			"name": "PrivateScope",
-			"value": 0
-		},
-		{
-			"name": "Private",
-			"value": 1
-		},
-		{
-			"name": "FamANDAssem",
-			"value": 2
-		},
-		{
-			"name": "Assembly",
-			"value": 3
-		},
-		{
-			"name": "Family",
-			"value": 4
-		},
-		{
-			"name": "FamORAssem",
-			"value": 5
-		},
-		{
-			"name": "Public",
-			"value": 6
-		},
-		{
-			"name": "Static",
-			"value": 16
-		},
-		{
-			"name": "InitOnly",
-			"value": 32
-		},
-		{
-			"name": "Literal",
-			"value": 64
-		},
-		{
-			"name": "NotSerialized",
-			"value": 128
-		},
-		{
-			"name": "SpecialName",
-			"value": 512
-		},
-		{
-			"name": "PinvokeImpl",
-			"value": 8192
-		},
-		{
-			"name": "RTSpecialName",
-			"value": 1024
-		},
-		{
-			"name": "HasFieldMarshal",
-			"value": 4096
-		},
-		{
-			"name": "HasDefault",
-			"value": 32768
-		},
-		{
-			"name": "HasFieldRVA",
-			"value": 256
-		},
-		{
-			"name": "ReservedMask",
-			"value": 38144
-		}
-	],
+	"System.Reflection.FieldAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "FieldAccessMask",
+				"value": 7
+			},
+			{
+				"name": "PrivateScope",
+				"value": 0
+			},
+			{
+				"name": "Private",
+				"value": 1
+			},
+			{
+				"name": "FamANDAssem",
+				"value": 2
+			},
+			{
+				"name": "Assembly",
+				"value": 3
+			},
+			{
+				"name": "Family",
+				"value": 4
+			},
+			{
+				"name": "FamORAssem",
+				"value": 5
+			},
+			{
+				"name": "Public",
+				"value": 6
+			},
+			{
+				"name": "Static",
+				"value": 16
+			},
+			{
+				"name": "InitOnly",
+				"value": 32
+			},
+			{
+				"name": "Literal",
+				"value": 64
+			},
+			{
+				"name": "NotSerialized",
+				"value": 128
+			},
+			{
+				"name": "SpecialName",
+				"value": 512
+			},
+			{
+				"name": "PinvokeImpl",
+				"value": 8192
+			},
+			{
+				"name": "RTSpecialName",
+				"value": 1024
+			},
+			{
+				"name": "HasFieldMarshal",
+				"value": 4096
+			},
+			{
+				"name": "HasDefault",
+				"value": 32768
+			},
+			{
+				"name": "HasFieldRVA",
+				"value": 256
+			},
+			{
+				"name": "ReservedMask",
+				"value": 38144
+			}
+		]
+	},
 	"via.motion.IkSpineConformGround.ManageJoint.JOINT_TYPE": [
 		{
 			"name": "NON",
@@ -27760,7 +27991,40 @@
 			"value": 1
 		}
 	],
-	"offline.UpdateOrderGroup.PlayerControlPhase": [],
+	"offline.UpdateOrderGroup.PlayerControlPhase": [
+		{
+			"name": "FASTEST",
+			"value": -42
+		},
+		{
+			"name": "Condition",
+			"value": -41
+		},
+		{
+			"name": "Think",
+			"value": -40
+		},
+		{
+			"name": "Controller",
+			"value": -39
+		},
+		{
+			"name": "Weapon",
+			"value": -38
+		},
+		{
+			"name": "Twist",
+			"value": -37
+		},
+		{
+			"name": "IKFit",
+			"value": -36
+		},
+		{
+			"name": "LATEST",
+			"value": -35
+		}
+	],
 	"offline.survivor.npc.NpcOrderDefine.MoveCommandKind": [
 		{
 			"name": "SetTransform",
@@ -28013,40 +28277,43 @@
 			"value": 128
 		}
 	],
-	"offline.gamemastering.Map.AreaFlag": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "_0",
-			"value": 1
-		},
-		{
-			"name": "_1",
-			"value": 2
-		},
-		{
-			"name": "_2",
-			"value": 4
-		},
-		{
-			"name": "_3",
-			"value": 8
-		},
-		{
-			"name": "_4",
-			"value": 16
-		},
-		{
-			"name": "_5",
-			"value": 32
-		},
-		{
-			"name": "ALL",
-			"value": 63
-		}
-	],
+	"offline.gamemastering.Map.AreaFlag": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "_0",
+				"value": 1
+			},
+			{
+				"name": "_1",
+				"value": 2
+			},
+			{
+				"name": "_2",
+				"value": 4
+			},
+			{
+				"name": "_3",
+				"value": 8
+			},
+			{
+				"name": "_4",
+				"value": 16
+			},
+			{
+				"name": "_5",
+				"value": 32
+			},
+			{
+				"name": "ALL",
+				"value": 63
+			}
+		]
+	},
 	"offline.FacialController.Layer": [
 		{
 			"name": "EVENT",
@@ -28415,60 +28682,63 @@
 			"value": 7
 		}
 	],
-	"offline.SurvivorDefine.Restriction.Target": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "NonUpdate",
-			"value": 1
-		},
-		{
-			"name": "Hide",
-			"value": 2
-		},
-		{
-			"name": "DisabledCharacterController",
-			"value": 4
-		},
-		{
-			"name": "DisabledRequestSetCollider",
-			"value": 8
-		},
-		{
-			"name": "DisabledGoundFixer",
-			"value": 16
-		},
-		{
-			"name": "DisabledIkController",
-			"value": 32
-		},
-		{
-			"name": "DisabledRagdoll",
-			"value": 64
-		},
-		{
-			"name": "DisabledPressController",
-			"value": 128
-		},
-		{
-			"name": "FixedPressController",
-			"value": 256
-		},
-		{
-			"name": "Invincible",
-			"value": 512
-		},
-		{
-			"name": "IgnoreBlow",
-			"value": 1024
-		},
-		{
-			"name": "IgnoreGrapple",
-			"value": 2048
-		}
-	],
+	"offline.SurvivorDefine.Restriction.Target": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "NonUpdate",
+				"value": 1
+			},
+			{
+				"name": "Hide",
+				"value": 2
+			},
+			{
+				"name": "DisabledCharacterController",
+				"value": 4
+			},
+			{
+				"name": "DisabledRequestSetCollider",
+				"value": 8
+			},
+			{
+				"name": "DisabledGoundFixer",
+				"value": 16
+			},
+			{
+				"name": "DisabledIkController",
+				"value": 32
+			},
+			{
+				"name": "DisabledRagdoll",
+				"value": 64
+			},
+			{
+				"name": "DisabledPressController",
+				"value": 128
+			},
+			{
+				"name": "FixedPressController",
+				"value": 256
+			},
+			{
+				"name": "Invincible",
+				"value": 512
+			},
+			{
+				"name": "IgnoreBlow",
+				"value": 1024
+			},
+			{
+				"name": "IgnoreGrapple",
+				"value": 2048
+			}
+		]
+	},
 	"via.physics.BoundingVolumeHierarchy.ErrorCode": [
 		{
 			"name": "None",
@@ -29009,6 +29279,10 @@
 		{
 			"name": "SpeedTreeV8BillboardMax",
 			"value": 2
+		},
+		{
+			"name": "Unknown",
+			"value": -1
 		}
 	],
 	"offline.ViewKind": [
@@ -30473,6 +30747,10 @@
 	],
 	"offline.implement.Arm.Ability": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Damage",
 			"value": 0
 		},
@@ -30763,56 +31041,59 @@
 			"value": 20
 		}
 	],
-	"offline.SurvivorDefine.ColliderSkipId": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "Press",
-			"value": 1
-		},
-		{
-			"name": "TouchAppeal",
-			"value": 2
-		},
-		{
-			"name": "GimmickSensor",
-			"value": 4
-		},
-		{
-			"name": "EffectSensor",
-			"value": 8
-		},
-		{
-			"name": "SoundSensor",
-			"value": 16
-		},
-		{
-			"name": "SoundMarkerEnemyAttack",
-			"value": 32
-		},
-		{
-			"name": "DamageUpper",
-			"value": 1024
-		},
-		{
-			"name": "DamageMiddle",
-			"value": 2048
-		},
-		{
-			"name": "DamageLower",
-			"value": 4096
-		},
-		{
-			"name": "PreventOvertaking",
-			"value": 2147483648
-		},
-		{
-			"name": "All",
-			"value": 4294967295
-		}
-	],
+	"offline.SurvivorDefine.ColliderSkipId": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "Press",
+				"value": 1
+			},
+			{
+				"name": "TouchAppeal",
+				"value": 2
+			},
+			{
+				"name": "GimmickSensor",
+				"value": 4
+			},
+			{
+				"name": "EffectSensor",
+				"value": 8
+			},
+			{
+				"name": "SoundSensor",
+				"value": 16
+			},
+			{
+				"name": "SoundMarkerEnemyAttack",
+				"value": 32
+			},
+			{
+				"name": "DamageUpper",
+				"value": 1024
+			},
+			{
+				"name": "DamageMiddle",
+				"value": 2048
+			},
+			{
+				"name": "DamageLower",
+				"value": 4096
+			},
+			{
+				"name": "PreventOvertaking",
+				"value": 2147483648
+			},
+			{
+				"name": "All",
+				"value": 4294967295
+			}
+		]
+	},
 	"via.render.LightShaft.LightShaftType": [
 		{
 			"name": "AABB",
@@ -30973,32 +31254,35 @@
 			"value": 2
 		}
 	],
-	"via.attribute.FsmCategoryAttribute.Category": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "Fsm",
-			"value": 1
-		},
-		{
-			"name": "Mot",
-			"value": 2
-		},
-		{
-			"name": "Auto",
-			"value": 4
-		},
-		{
-			"name": "BehaviorTree",
-			"value": 8
-		},
-		{
-			"name": "Timeline",
-			"value": 16
-		}
-	],
+	"via.attribute.FsmCategoryAttribute.Category": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "Fsm",
+				"value": 1
+			},
+			{
+				"name": "Mot",
+				"value": 2
+			},
+			{
+				"name": "Auto",
+				"value": 4
+			},
+			{
+				"name": "BehaviorTree",
+				"value": 8
+			},
+			{
+				"name": "Timeline",
+				"value": 16
+			}
+		]
+	},
 	"via.render.SSAOControl.SSAOAlgorithm": [
 		{
 			"name": "Default",
@@ -31402,6 +31686,10 @@
 		}
 	],
 	"offline.gamemastering.UIMapManager.MapPartsChangeState": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "RPD_HALL_WEST_SHUTTER",
 			"value": 0
@@ -31885,6 +32173,10 @@
 	],
 	"via.graph.VertexIndex": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "From",
 			"value": 0
 		},
@@ -31901,6 +32193,10 @@
 		{
 			"name": "Weapon_BareHand",
 			"value": 1000
+		},
+		{
+			"name": "Outer",
+			"value": -1000
 		}
 	],
 	"offline.CollisionDefine.AttackShieldingType": [
@@ -32473,11 +32769,36 @@
 	],
 	"offline.effect.script.EsGlobalEffectEventTransmitterKind": [
 		{
+			"name": "Test",
+			"value": -1
+		},
+		{
 			"name": "Regular",
 			"value": 0
 		}
 	],
-	"via.network.protocol.MemberIndex": [],
+	"via.network.protocol.MemberIndex": [
+		{
+			"name": "None",
+			"value": -1
+		},
+		{
+			"name": "All",
+			"value": -2
+		},
+		{
+			"name": "Other",
+			"value": -3
+		},
+		{
+			"name": "Self",
+			"value": -4
+		},
+		{
+			"name": "Host",
+			"value": -5
+		}
+	],
 	"via.effect.detail.FlipType": [
 		{
 			"name": "None",
@@ -32493,6 +32814,10 @@
 		}
 	],
 	"offline.camera.CameraControlType": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "PLAYER",
 			"value": 0
@@ -32558,20 +32883,23 @@
 			"value": 15
 		}
 	],
-	"offline.render.StreamingTextureManager.RequestType": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "StandbyMediator",
-			"value": 1
-		},
-		{
-			"name": "TimelineManager",
-			"value": 2
-		}
-	],
+	"offline.render.StreamingTextureManager.RequestType": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "StandbyMediator",
+				"value": 1
+			},
+			{
+				"name": "TimelineManager",
+				"value": 2
+			}
+		]
+	},
 	"via.render.LightProbes.LightProbesPriority": [
 		{
 			"name": "Base",
@@ -32762,7 +33090,32 @@
 			"value": 2
 		}
 	],
-	"offline.UpdateOrderGroup.ScreenPhase": [],
+	"offline.UpdateOrderGroup.ScreenPhase": [
+		{
+			"name": "FASTEST",
+			"value": -87
+		},
+		{
+			"name": "FadeManager",
+			"value": -86
+		},
+		{
+			"name": "FadeController",
+			"value": -85
+		},
+		{
+			"name": "Loading",
+			"value": -84
+		},
+		{
+			"name": "Pause",
+			"value": -83
+		},
+		{
+			"name": "LATEST",
+			"value": -82
+		}
+	],
 	"offline.CameraTwirler.Operation": [
 		{
 			"name": "CONSTANT",
@@ -32813,28 +33166,31 @@
 			"value": 5
 		}
 	],
-	"offline.PlatformType": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "STM",
-			"value": 1
-		},
-		{
-			"name": "XBS",
-			"value": 2
-		},
-		{
-			"name": "PS5",
-			"value": 4
-		},
-		{
-			"name": "All",
-			"value": 7
-		}
-	],
+	"offline.PlatformType": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "STM",
+				"value": 1
+			},
+			{
+				"name": "XBS",
+				"value": 2
+			},
+			{
+				"name": "PS5",
+				"value": 4
+			},
+			{
+				"name": "All",
+				"value": 7
+			}
+		]
+	},
 	"offline.GameClock.Kind": [
 		{
 			"name": "System",
@@ -35703,6 +36059,10 @@
 	],
 	"offline.PlayerDefine.PlayerType": [
 		{
+			"name": "INVALID",
+			"value": -1
+		},
+		{
 			"name": "PL0000",
 			"value": 0
 		},
@@ -36083,6 +36443,10 @@
 	],
 	"offline.escape.enemy.tracks.Em3400EsColliderTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Press_Survivor",
 			"value": 0
 		},
@@ -36231,16 +36595,19 @@
 			"value": 2
 		}
 	],
-	"offline.camera.GimmickTwirlerCameraController.HitStatusType": [
-		{
-			"name": "NO_HIT",
-			"value": 0
-		},
-		{
-			"name": "HIT_CAMERA",
-			"value": 1
-		}
-	],
+	"offline.camera.GimmickTwirlerCameraController.HitStatusType": {
+		"flags": true,
+		"values": [
+			{
+				"name": "NO_HIT",
+				"value": 0
+			},
+			{
+				"name": "HIT_CAMERA",
+				"value": 1
+			}
+		]
+	},
 	"offline.weapon.shell.ShellManager.WeaponShellTypeKind": [
 		{
 			"name": "Bullet_Default",
@@ -36981,6 +37348,14 @@
 	],
 	"via.VideoRecordingStatus": [
 		{
+			"name": "Disable",
+			"value": -1
+		},
+		{
+			"name": "NotSupported",
+			"value": -2
+		},
+		{
 			"name": "None",
 			"value": 0
 		},
@@ -37635,48 +38010,51 @@
 			"value": 2
 		}
 	],
-	"System.Threading.ThreadState": [
-		{
-			"name": "Running",
-			"value": 0
-		},
-		{
-			"name": "StopRequested",
-			"value": 1
-		},
-		{
-			"name": "SuspendRequested",
-			"value": 2
-		},
-		{
-			"name": "Background",
-			"value": 4
-		},
-		{
-			"name": "Unstarted",
-			"value": 8
-		},
-		{
-			"name": "Stopped",
-			"value": 16
-		},
-		{
-			"name": "WaitSleepJoin",
-			"value": 32
-		},
-		{
-			"name": "Suspended",
-			"value": 64
-		},
-		{
-			"name": "AbortRequested",
-			"value": 128
-		},
-		{
-			"name": "Aborted",
-			"value": 256
-		}
-	],
+	"System.Threading.ThreadState": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Running",
+				"value": 0
+			},
+			{
+				"name": "StopRequested",
+				"value": 1
+			},
+			{
+				"name": "SuspendRequested",
+				"value": 2
+			},
+			{
+				"name": "Background",
+				"value": 4
+			},
+			{
+				"name": "Unstarted",
+				"value": 8
+			},
+			{
+				"name": "Stopped",
+				"value": 16
+			},
+			{
+				"name": "WaitSleepJoin",
+				"value": 32
+			},
+			{
+				"name": "Suspended",
+				"value": 64
+			},
+			{
+				"name": "AbortRequested",
+				"value": 128
+			},
+			{
+				"name": "Aborted",
+				"value": 256
+			}
+		]
+	},
 	"offline.gamemastering.UIMapManager.MapDispState": [
 		{
 			"name": "NONE",
@@ -37786,6 +38164,10 @@
 		}
 	],
 	"offline.inventory.SlotType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Blank",
 			"value": 0
@@ -37963,6 +38345,10 @@
 		{
 			"name": "MAX",
 			"value": 39
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"via.landscape.layer.LandformBaseLayer.Priority": [
@@ -39226,6 +39612,10 @@
 	],
 	"offline.escape.enemy.tracks.Em9200EsColliderTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Press",
 			"value": 0
 		},
@@ -39446,6 +39836,10 @@
 	],
 	"offline.escape.enemy.tracks.Em9030EsColliderTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Damage",
 			"value": 0
 		},
@@ -39470,28 +39864,31 @@
 			"value": 51
 		}
 	],
-	"offline.SurvivorAssignManager.CastingReason": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "InitialSet",
-			"value": 1
-		},
-		{
-			"name": "Event",
-			"value": 2
-		},
-		{
-			"name": "Level",
-			"value": 4
-		},
-		{
-			"name": "Debug",
-			"value": 8
-		}
-	],
+	"offline.SurvivorAssignManager.CastingReason": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "InitialSet",
+				"value": 1
+			},
+			{
+				"name": "Event",
+				"value": 2
+			},
+			{
+				"name": "Level",
+				"value": 4
+			},
+			{
+				"name": "Debug",
+				"value": 8
+			}
+		]
+	},
 	"via.effect.detail.GroupLevel": [
 		{
 			"name": "GroupLevel_0",
@@ -39627,6 +40024,10 @@
 		}
 	],
 	"offline.BehaviorTreeCategory": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "BehaviorTree",
 			"value": 0
@@ -42248,6 +42649,10 @@
 	],
 	"via.network.MatchmakingRules.DataType": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Number",
 			"value": 0
 		},
@@ -43404,100 +43809,107 @@
 			"value": 9
 		}
 	],
-	"offline.EnemyDefine.DamageReaction": [
-		{
-			"name": "None",
-			"value": 1
-		},
-		{
-			"name": "NoReaction",
-			"value": 2
-		},
-		{
-			"name": "Stun",
-			"value": 4
-		},
-		{
-			"name": "Knockback",
-			"value": 8
-		},
-		{
-			"name": "Down",
-			"value": 16
-		},
-		{
-			"name": "Burst",
-			"value": 32
-		},
-		{
-			"name": "Cut",
-			"value": 64
-		},
-		{
-			"name": "Acid",
-			"value": 128
-		},
-		{
-			"name": "Burn",
-			"value": 256
-		},
-		{
-			"name": "Flash",
-			"value": 512
-		},
-		{
-			"name": "Bind",
-			"value": 1024
-		},
-		{
-			"name": "Shock",
-			"value": 2048
-		},
-		{
-			"name": "Knife",
-			"value": 4096
-		},
-		{
-			"name": "Tangle",
-			"value": 8192
-		},
-		{
-			"name": "Scatter",
-			"value": 16384
-		},
-		{
-			"name": "OneKill",
-			"value": 32768
-		},
-		{
-			"name": "SparkBullet",
-			"value": 65536
-		},
-		{
-			"name": "SparkSmall",
-			"value": 131072
-		},
-		{
-			"name": "SparkLarge",
-			"value": 262144
-		},
-		{
-			"name": "GrenadeBullet",
-			"value": 524288
-		},
-		{
-			"name": "GrenadeBlow",
-			"value": 1048576
-		},
-		{
-			"name": "AccumulateDown",
-			"value": 2097152
-		},
-		{
-			"name": "Unique00",
-			"value": 1073741824
-		}
-	],
+	"offline.EnemyDefine.DamageReaction": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 1
+			},
+			{
+				"name": "NoReaction",
+				"value": 2
+			},
+			{
+				"name": "Stun",
+				"value": 4
+			},
+			{
+				"name": "Knockback",
+				"value": 8
+			},
+			{
+				"name": "Down",
+				"value": 16
+			},
+			{
+				"name": "Burst",
+				"value": 32
+			},
+			{
+				"name": "Cut",
+				"value": 64
+			},
+			{
+				"name": "Acid",
+				"value": 128
+			},
+			{
+				"name": "Burn",
+				"value": 256
+			},
+			{
+				"name": "Flash",
+				"value": 512
+			},
+			{
+				"name": "Bind",
+				"value": 1024
+			},
+			{
+				"name": "Shock",
+				"value": 2048
+			},
+			{
+				"name": "Knife",
+				"value": 4096
+			},
+			{
+				"name": "Tangle",
+				"value": 8192
+			},
+			{
+				"name": "Scatter",
+				"value": 16384
+			},
+			{
+				"name": "OneKill",
+				"value": 32768
+			},
+			{
+				"name": "SparkBullet",
+				"value": 65536
+			},
+			{
+				"name": "SparkSmall",
+				"value": 131072
+			},
+			{
+				"name": "SparkLarge",
+				"value": 262144
+			},
+			{
+				"name": "GrenadeBullet",
+				"value": 524288
+			},
+			{
+				"name": "GrenadeBlow",
+				"value": 1048576
+			},
+			{
+				"name": "AccumulateDown",
+				"value": 2097152
+			},
+			{
+				"name": "Unique00",
+				"value": 1073741824
+			},
+			{
+				"name": "Unique01",
+				"value": -2147483648
+			}
+		]
+	},
 	"via.hid.AudioInManager.AUDIO_IN_TYPE": [
 		{
 			"name": "NORMAL",
@@ -43980,6 +44392,10 @@
 	],
 	"offline.escape.enemy.tracks.Em9999EsColliderTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Press",
 			"value": 0
 		},
@@ -44156,20 +44572,23 @@
 			"value": 399
 		}
 	],
-	"via.hid.gamePlayer.AutoDeviceSelectionFlag": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "TryOnAssign",
-			"value": 2
-		},
-		{
-			"name": "TryOnReassign",
-			"value": 4
-		}
-	],
+	"via.hid.gamePlayer.AutoDeviceSelectionFlag": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "TryOnAssign",
+				"value": 2
+			},
+			{
+				"name": "TryOnReassign",
+				"value": 4
+			}
+		]
+	},
 	"via.render.layer.DeferredLighting.AllowShadowType": [
 		{
 			"name": "Standard",
@@ -44213,6 +44632,10 @@
 		}
 	],
 	"offline.survivor.player.PlayerFacialController.EmotionStatusMode": [
+		{
+			"name": "NONE",
+			"value": -1
+		},
 		{
 			"name": "DAMAGED_CAUTION",
 			"value": 0
@@ -44531,6 +44954,10 @@
 		}
 	],
 	"offline.gui.EsMapBehavior.OpenMode": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "DIRECT",
 			"value": 0
@@ -45400,6 +45827,10 @@
 		{
 			"name": "No8",
 			"value": 256
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"offline.posteffect.SetPostEffectParam.SettingMode": [
@@ -45675,6 +46106,10 @@
 		}
 	],
 	"via.storage.saveService.SaveDataType": [
+		{
+			"name": "Array",
+			"value": -1
+		},
 		{
 			"name": "Int32",
 			"value": 0
@@ -46054,136 +46489,139 @@
 			"value": 1
 		}
 	],
-	"offline.ReNetData.Type": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "Header",
-			"value": 1
-		},
-		{
-			"name": "Basic",
-			"value": 2
-		},
-		{
-			"name": "MainProgress",
-			"value": 4
-		},
-		{
-			"name": "ExtraProgress",
-			"value": 8
-		},
-		{
-			"name": "MainWeapon",
-			"value": 16
-		},
-		{
-			"name": "SubWeapon",
-			"value": 32
-		},
-		{
-			"name": "Bullet",
-			"value": 64
-		},
-		{
-			"name": "HealItem",
-			"value": 128
-		},
-		{
-			"name": "CombineItem",
-			"value": 256
-		},
-		{
-			"name": "DropItem",
-			"value": 512
-		},
-		{
-			"name": "DefeatEnemy",
-			"value": 1024
-		},
-		{
-			"name": "BreakParts",
-			"value": 2048
-		},
-		{
-			"name": "GameOver",
-			"value": 4096
-		},
-		{
-			"name": "Costume",
-			"value": 8192
-		},
-		{
-			"name": "BonusModePlay",
-			"value": 16384
-		},
-		{
-			"name": "DlcPlay",
-			"value": 32768
-		},
-		{
-			"name": "DlcInstall",
-			"value": 65536
-		},
-		{
-			"name": "PuzzlePlay",
-			"value": 131072
-		},
-		{
-			"name": "Other",
-			"value": 262144
-		},
-		{
-			"name": "GameClear",
-			"value": 524288
-		},
-		{
-			"name": "GameClearExtra",
-			"value": 1048576
-		},
-		{
-			"name": "WeeklyChallenge",
-			"value": 2097152
-		},
-		{
-			"name": "Record",
-			"value": 4194304
-		},
-		{
-			"name": "Env",
-			"value": 8388608
-		},
-		{
-			"name": "Option",
-			"value": 16777216
-		},
-		{
-			"name": "WeeklyChallengeExtra",
-			"value": 33554432
-		},
-		{
-			"name": "ShopItem",
-			"value": 67108864
-		},
-		{
-			"name": "TransferSaveData",
-			"value": 134217728
-		},
-		{
-			"name": "WeaponFlags",
-			"value": 112
-		},
-		{
-			"name": "ItemFlags",
-			"value": 896
-		},
-		{
-			"name": "EnemyFlags",
-			"value": 3072
-		}
-	],
+	"offline.ReNetData.Type": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "Header",
+				"value": 1
+			},
+			{
+				"name": "Basic",
+				"value": 2
+			},
+			{
+				"name": "MainProgress",
+				"value": 4
+			},
+			{
+				"name": "ExtraProgress",
+				"value": 8
+			},
+			{
+				"name": "MainWeapon",
+				"value": 16
+			},
+			{
+				"name": "SubWeapon",
+				"value": 32
+			},
+			{
+				"name": "Bullet",
+				"value": 64
+			},
+			{
+				"name": "HealItem",
+				"value": 128
+			},
+			{
+				"name": "CombineItem",
+				"value": 256
+			},
+			{
+				"name": "DropItem",
+				"value": 512
+			},
+			{
+				"name": "DefeatEnemy",
+				"value": 1024
+			},
+			{
+				"name": "BreakParts",
+				"value": 2048
+			},
+			{
+				"name": "GameOver",
+				"value": 4096
+			},
+			{
+				"name": "Costume",
+				"value": 8192
+			},
+			{
+				"name": "BonusModePlay",
+				"value": 16384
+			},
+			{
+				"name": "DlcPlay",
+				"value": 32768
+			},
+			{
+				"name": "DlcInstall",
+				"value": 65536
+			},
+			{
+				"name": "PuzzlePlay",
+				"value": 131072
+			},
+			{
+				"name": "Other",
+				"value": 262144
+			},
+			{
+				"name": "GameClear",
+				"value": 524288
+			},
+			{
+				"name": "GameClearExtra",
+				"value": 1048576
+			},
+			{
+				"name": "WeeklyChallenge",
+				"value": 2097152
+			},
+			{
+				"name": "Record",
+				"value": 4194304
+			},
+			{
+				"name": "Env",
+				"value": 8388608
+			},
+			{
+				"name": "Option",
+				"value": 16777216
+			},
+			{
+				"name": "WeeklyChallengeExtra",
+				"value": 33554432
+			},
+			{
+				"name": "ShopItem",
+				"value": 67108864
+			},
+			{
+				"name": "TransferSaveData",
+				"value": 134217728
+			},
+			{
+				"name": "WeaponFlags",
+				"value": 112
+			},
+			{
+				"name": "ItemFlags",
+				"value": 896
+			},
+			{
+				"name": "EnemyFlags",
+				"value": 3072
+			}
+		]
+	},
 	"via.simplewwise.OutputDevice": [
 		{
 			"name": "None",
@@ -46518,24 +46956,27 @@
 			"value": 3
 		}
 	],
-	"offline.EnvironmentStandbyManager.PauseLoadReason": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "Timeline",
-			"value": 1
-		},
-		{
-			"name": "SurvivorControl",
-			"value": 2
-		},
-		{
-			"name": "DebugMenu",
-			"value": 4
-		}
-	],
+	"offline.EnvironmentStandbyManager.PauseLoadReason": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "Timeline",
+				"value": 1
+			},
+			{
+				"name": "SurvivorControl",
+				"value": 2
+			},
+			{
+				"name": "DebugMenu",
+				"value": 4
+			}
+		]
+	},
 	"via.motion.SecondaryRetarget.TransStretchMode": [
 		{
 			"name": "LengthRate",
@@ -46619,6 +47060,18 @@
 		}
 	],
 	"via.os.websocket_client.Error": [
+		{
+			"name": "Unavailable",
+			"value": -3
+		},
+		{
+			"name": "NativeError",
+			"value": -2
+		},
+		{
+			"name": "InvalidParameter",
+			"value": -1
+		},
 		{
 			"name": "None",
 			"value": 0
@@ -47110,20 +47563,23 @@
 			"value": 5
 		}
 	],
-	"offline.SurvivorDefine.BodyParts": [
-		{
-			"name": "Body",
-			"value": 0
-		},
-		{
-			"name": "Sling",
-			"value": 100
-		},
-		{
-			"name": "Handgun",
-			"value": 200
-		}
-	],
+	"offline.SurvivorDefine.BodyParts": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Body",
+				"value": 0
+			},
+			{
+				"name": "Sling",
+				"value": 100
+			},
+			{
+				"name": "Handgun",
+				"value": 200
+			}
+		]
+	},
 	"offline.enemy.em3000.MotionPattern.Jump": [
 		{
 			"name": "CeillingFromGround",
@@ -47216,6 +47672,10 @@
 		{
 			"name": "MAX",
 			"value": 13
+		},
+		{
+			"name": "INVALID",
+			"value": -1
 		}
 	],
 	"offline.effect.script.EffectSphereHolder.SphereInfo.Status": [
@@ -47836,6 +48296,10 @@
 	],
 	"offline.enemy.tracks.Em4000ColliderTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Press",
 			"value": 0
 		},
@@ -48269,6 +48733,10 @@
 		}
 	],
 	"offline.gui.EsInventorySlotBehavior.CommandType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Use",
 			"value": 0
@@ -48750,36 +49218,39 @@
 			"value": 8
 		}
 	],
-	"offline.behaviortree.condition.BtCondition_PlayerState.State": [
-		{
-			"name": "IDLE",
-			"value": 0
-		},
-		{
-			"name": "WALK",
-			"value": 1
-		},
-		{
-			"name": "JOG",
-			"value": 2
-		},
-		{
-			"name": "HOLD",
-			"value": 3
-		},
-		{
-			"name": "CREEPING",
-			"value": 4
-		},
-		{
-			"name": "REACTION",
-			"value": 5
-		},
-		{
-			"name": "ATTACKED",
-			"value": 6
-		}
-	],
+	"offline.behaviortree.condition.BtCondition_PlayerState.State": {
+		"flags": true,
+		"values": [
+			{
+				"name": "IDLE",
+				"value": 0
+			},
+			{
+				"name": "WALK",
+				"value": 1
+			},
+			{
+				"name": "JOG",
+				"value": 2
+			},
+			{
+				"name": "HOLD",
+				"value": 3
+			},
+			{
+				"name": "CREEPING",
+				"value": 4
+			},
+			{
+				"name": "REACTION",
+				"value": 5
+			},
+			{
+				"name": "ATTACKED",
+				"value": 6
+			}
+		]
+	},
 	"offline.gimmick.action.GimmickPressed.BoxType": [
 		{
 			"name": "BIG",
@@ -48856,72 +49327,75 @@
 			"value": 5
 		}
 	],
-	"offline.SurvivorDefine.ActionOrder.Petient": [
-		{
-			"name": "INVALID",
-			"value": 0
-		},
-		{
-			"name": "IDLE",
-			"value": 1
-		},
-		{
-			"name": "LIGHT_WHEEL",
-			"value": 2
-		},
-		{
-			"name": "MOVE",
-			"value": 4
-		},
-		{
-			"name": "JOG",
-			"value": 8
-		},
-		{
-			"name": "HOLD",
-			"value": 16
-		},
-		{
-			"name": "HOLD_WHEEL",
-			"value": 32
-		},
-		{
-			"name": "HOLD_WALK",
-			"value": 64
-		},
-		{
-			"name": "FALL",
-			"value": 128
-		},
-		{
-			"name": "HOLD_RUN_ES",
-			"value": 256
-		},
-		{
-			"name": "HOLD_RUN_IDLE_ES",
-			"value": 512
-		},
-		{
-			"name": "HOLD_DODGE",
-			"value": 1024
-		},
-		{
-			"name": "S_HOLD_DODGE",
-			"value": 2048
-		},
-		{
-			"name": "SLIDING",
-			"value": 4096
-		},
-		{
-			"name": "SHORT_ATTACK",
-			"value": 8192
-		},
-		{
-			"name": "GAZING",
-			"value": 16384
-		}
-	],
+	"offline.SurvivorDefine.ActionOrder.Petient": {
+		"flags": true,
+		"values": [
+			{
+				"name": "INVALID",
+				"value": 0
+			},
+			{
+				"name": "IDLE",
+				"value": 1
+			},
+			{
+				"name": "LIGHT_WHEEL",
+				"value": 2
+			},
+			{
+				"name": "MOVE",
+				"value": 4
+			},
+			{
+				"name": "JOG",
+				"value": 8
+			},
+			{
+				"name": "HOLD",
+				"value": 16
+			},
+			{
+				"name": "HOLD_WHEEL",
+				"value": 32
+			},
+			{
+				"name": "HOLD_WALK",
+				"value": 64
+			},
+			{
+				"name": "FALL",
+				"value": 128
+			},
+			{
+				"name": "HOLD_RUN_ES",
+				"value": 256
+			},
+			{
+				"name": "HOLD_RUN_IDLE_ES",
+				"value": 512
+			},
+			{
+				"name": "HOLD_DODGE",
+				"value": 1024
+			},
+			{
+				"name": "S_HOLD_DODGE",
+				"value": 2048
+			},
+			{
+				"name": "SLIDING",
+				"value": 4096
+			},
+			{
+				"name": "SHORT_ATTACK",
+				"value": 8192
+			},
+			{
+				"name": "GAZING",
+				"value": 16384
+			}
+		]
+	},
 	"offline.escape.enemy.em3300.AttackFrequencyState": [
 		{
 			"name": "PlayerFine",
@@ -48988,21 +49462,109 @@
 			"value": 1
 		}
 	],
-	"offline.ThreeFootLockBitFlag": [
+	"offline.ThreeFootLockBitFlag": {
+		"flags": true,
+		"values": [
+			{
+				"name": "LEFT",
+				"value": 1
+			},
+			{
+				"name": "RIGHT",
+				"value": 2
+			},
+			{
+				"name": "THIRD",
+				"value": 4
+			}
+		]
+	},
+	"offline.UpdateOrderGroup.TailSystemPhase": [
 		{
-			"name": "LEFT",
-			"value": 1
+			"name": "FASTEST",
+			"value": -25
 		},
 		{
-			"name": "RIGHT",
-			"value": 2
+			"name": "Listener",
+			"value": -24
 		},
 		{
-			"name": "THIRD",
-			"value": 4
+			"name": "MotionJack",
+			"value": -23
+		},
+		{
+			"name": "Motion",
+			"value": -22
+		},
+		{
+			"name": "SecondaryMotion",
+			"value": -21
+		},
+		{
+			"name": "AfterMotion",
+			"value": -20
+		},
+		{
+			"name": "FixedMotion",
+			"value": -19
+		},
+		{
+			"name": "Shell",
+			"value": -18
+		},
+		{
+			"name": "NoticePointManager",
+			"value": -17
+		},
+		{
+			"name": "NoticePointController",
+			"value": -16
+		},
+		{
+			"name": "NoticePointSelector",
+			"value": -15
+		},
+		{
+			"name": "Effect",
+			"value": -14
+		},
+		{
+			"name": "RestrictClient",
+			"value": -13
+		},
+		{
+			"name": "RestrictManager",
+			"value": -12
+		},
+		{
+			"name": "ObjectUpdateAndDrawManager",
+			"value": -11
+		},
+		{
+			"name": "AfterObjectUpdateAndDrawManager",
+			"value": -10
+		},
+		{
+			"name": "TemporaryObjectsManager",
+			"value": -9
+		},
+		{
+			"name": "TailPrepareInstantiate",
+			"value": -8
+		},
+		{
+			"name": "TailInstantiate",
+			"value": -7
+		},
+		{
+			"name": "Final",
+			"value": -6
+		},
+		{
+			"name": "LATEST",
+			"value": -5
 		}
 	],
-	"offline.UpdateOrderGroup.TailSystemPhase": [],
 	"offline.escape.gimmick.action.EsGimmickCarBase.WwiseAccelState": [
 		{
 			"name": "WAS_OFF",
@@ -49227,6 +49789,10 @@
 	],
 	"offline.BehaviorTreeActionCategory": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "BehaviorTree",
 			"value": 0
 		},
@@ -49408,6 +49974,10 @@
 		}
 	],
 	"via.gui.AssetLanguage": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "No0",
 			"value": 0
@@ -49867,6 +50437,10 @@
 		{
 			"name": "Max",
 			"value": 16
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"offline.enemy.em0000.MotionPattern.WindowKnockStart": [
@@ -49955,6 +50529,10 @@
 		{
 			"name": "All",
 			"value": 128
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"offline.escape.enemy.em9300.EsEm9300Think.SolutionFirePoint": [
@@ -50070,6 +50648,10 @@
 		}
 	],
 	"offline.escape.enemy.em3300.FeintID": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Disturbance",
 			"value": 0
@@ -50729,6 +51311,10 @@
 	],
 	"offline.escape.enemy.tracks.Em9020EsColliderTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "AttackToPlayer",
 			"value": 10
 		},
@@ -51281,6 +51867,10 @@
 		{
 			"name": "S05_0600",
 			"value": 62
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"via.gui.TypingCondition": [
@@ -52157,6 +52747,10 @@
 		{
 			"name": "Effect",
 			"value": 1
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"offline.fsmv2.EsFPSModeCostumeControl.Mode": [
@@ -53469,6 +54063,10 @@
 	],
 	"offline.fsmv2.EsActorActionBranchControl.BranchActionType": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Idle",
 			"value": 0
 		},
@@ -53710,6 +54308,10 @@
 		}
 	],
 	"offline.implement.Melee.Attack": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "High",
 			"value": 0
@@ -54050,6 +54652,10 @@
 		}
 	],
 	"offline.survivor.player.PlayerCondition.NodeCategorys": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Idle",
 			"value": 0
@@ -55857,40 +56463,43 @@
 			"value": 2
 		}
 	],
-	"via.hid.DeviceCaps": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "ForceFeedback",
-			"value": 1
-		},
-		{
-			"name": "TouchInterface",
-			"value": 2
-		},
-		{
-			"name": "GamePadButtonCLeft",
-			"value": 4
-		},
-		{
-			"name": "GamePadButtonCCenter",
-			"value": 8
-		},
-		{
-			"name": "GamePadButtonCRight",
-			"value": 16
-		},
-		{
-			"name": "MotionSensor",
-			"value": 32
-		},
-		{
-			"name": "Tracking",
-			"value": 64
-		}
-	],
+	"via.hid.DeviceCaps": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "ForceFeedback",
+				"value": 1
+			},
+			{
+				"name": "TouchInterface",
+				"value": 2
+			},
+			{
+				"name": "GamePadButtonCLeft",
+				"value": 4
+			},
+			{
+				"name": "GamePadButtonCCenter",
+				"value": 8
+			},
+			{
+				"name": "GamePadButtonCRight",
+				"value": 16
+			},
+			{
+				"name": "MotionSensor",
+				"value": 32
+			},
+			{
+				"name": "Tracking",
+				"value": 64
+			}
+		]
+	},
 	"offline.CatalogManager.CatalogContext.Phase": [
 		{
 			"name": "Initial",
@@ -56005,48 +56614,51 @@
 			"value": 5
 		}
 	],
-	"System.Globalization.DateTimeStyles": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "AllowLeadingWhite",
-			"value": 1
-		},
-		{
-			"name": "AllowTrailingWhite",
-			"value": 2
-		},
-		{
-			"name": "AllowInnerWhite",
-			"value": 4
-		},
-		{
-			"name": "AllowWhiteSpaces",
-			"value": 7
-		},
-		{
-			"name": "NoCurrentDateDefault",
-			"value": 8
-		},
-		{
-			"name": "AdjustToUniversal",
-			"value": 16
-		},
-		{
-			"name": "AssumeLocal",
-			"value": 32
-		},
-		{
-			"name": "AssumeUniversal",
-			"value": 64
-		},
-		{
-			"name": "RoundtripKind",
-			"value": 128
-		}
-	],
+	"System.Globalization.DateTimeStyles": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "AllowLeadingWhite",
+				"value": 1
+			},
+			{
+				"name": "AllowTrailingWhite",
+				"value": 2
+			},
+			{
+				"name": "AllowInnerWhite",
+				"value": 4
+			},
+			{
+				"name": "AllowWhiteSpaces",
+				"value": 7
+			},
+			{
+				"name": "NoCurrentDateDefault",
+				"value": 8
+			},
+			{
+				"name": "AdjustToUniversal",
+				"value": 16
+			},
+			{
+				"name": "AssumeLocal",
+				"value": 32
+			},
+			{
+				"name": "AssumeUniversal",
+				"value": 64
+			},
+			{
+				"name": "RoundtripKind",
+				"value": 128
+			}
+		]
+	},
 	"via.render.SupportRenderMode": [
 		{
 			"name": "DeferredAndForward",
@@ -56415,32 +57027,35 @@
 			"value": 2
 		}
 	],
-	"offline.MainSceneUpdateManager.InstantiateMode": [
-		{
-			"name": "FrameHead",
-			"value": 1
-		},
-		{
-			"name": "Immediately",
-			"value": 4
-		},
-		{
-			"name": "FrameTail",
-			"value": 8
-		},
-		{
-			"name": "WaitPrefabReady",
-			"value": 4096
-		},
-		{
-			"name": "NoNullReaction",
-			"value": 8192
-		},
-		{
-			"name": "NoRetry",
-			"value": 16384
-		}
-	],
+	"offline.MainSceneUpdateManager.InstantiateMode": {
+		"flags": true,
+		"values": [
+			{
+				"name": "FrameHead",
+				"value": 1
+			},
+			{
+				"name": "Immediately",
+				"value": 4
+			},
+			{
+				"name": "FrameTail",
+				"value": 8
+			},
+			{
+				"name": "WaitPrefabReady",
+				"value": 4096
+			},
+			{
+				"name": "NoNullReaction",
+				"value": 8192
+			},
+			{
+				"name": "NoRetry",
+				"value": 16384
+			}
+		]
+	},
 	"via.fluidflock.FluidFlockSimulationModelBase.NeiborSearchMethod": [
 		{
 			"name": "Default",
@@ -56772,6 +57387,10 @@
 		}
 	],
 	"offline.gui.FloatIconParam.FloatIconCollisionType": [
+		{
+			"name": "DEFAULT",
+			"value": -1
+		},
 		{
 			"name": "TYPE_A",
 			"value": 0
@@ -57631,6 +58250,10 @@
 		{
 			"name": "EV999",
 			"value": 20999
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"via.nnfc.NpadId": [
@@ -57798,6 +58421,10 @@
 		}
 	],
 	"offline.SurvivorColliderTrack.ColliderGroup": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "PRESS",
 			"value": 0
@@ -58123,6 +58750,10 @@
 	],
 	"offline.EsGimmickBobbingHeadManager.BobbingHeadID": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "BobbingHead_00",
 			"value": 0
 		},
@@ -58367,24 +58998,27 @@
 			"value": 1
 		}
 	],
-	"offline.fsmv2.ExecutePhase": [
-		{
-			"name": "START",
-			"value": 1
-		},
-		{
-			"name": "UPDATE",
-			"value": 2
-		},
-		{
-			"name": "END",
-			"value": 4
-		},
-		{
-			"name": "SEQUENCE",
-			"value": 8
-		}
-	],
+	"offline.fsmv2.ExecutePhase": {
+		"flags": true,
+		"values": [
+			{
+				"name": "START",
+				"value": 1
+			},
+			{
+				"name": "UPDATE",
+				"value": 2
+			},
+			{
+				"name": "END",
+				"value": 4
+			},
+			{
+				"name": "SEQUENCE",
+				"value": 8
+			}
+		]
+	},
 	"offline.gamemastering.TimelineEventManager.DispEquipStateForClip": [
 		{
 			"name": "NONE",
@@ -58399,28 +59033,31 @@
 			"value": 2
 		}
 	],
-	"offline.CharacterDefine.MarkerReactionType": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "Heat",
-			"value": 1
-		},
-		{
-			"name": "Burn",
-			"value": 2
-		},
-		{
-			"name": "Cold",
-			"value": 4
-		},
-		{
-			"name": "BurnWithoutDamageForPlayer",
-			"value": 8
-		}
-	],
+	"offline.CharacterDefine.MarkerReactionType": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "Heat",
+				"value": 1
+			},
+			{
+				"name": "Burn",
+				"value": 2
+			},
+			{
+				"name": "Cold",
+				"value": 4
+			},
+			{
+				"name": "BurnWithoutDamageForPlayer",
+				"value": 8
+			}
+		]
+	},
 	"offline.effect.script.EffectDecal.DecalFollowEnum": [
 		{
 			"name": "NotFollow",
@@ -58432,6 +59069,10 @@
 		}
 	],
 	"via.effect.GroupType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Free",
 			"value": 0
@@ -58793,7 +59434,120 @@
 			"value": 2
 		}
 	],
-	"offline.UpdateOrderGroup.HeadSystemPhase": [],
+	"offline.UpdateOrderGroup.HeadSystemPhase": [
+		{
+			"name": "FASTEST",
+			"value": -114
+		},
+		{
+			"name": "MainSceneUpdate",
+			"value": -113
+		},
+		{
+			"name": "SplashScreenManager",
+			"value": -112
+		},
+		{
+			"name": "SceneActivateSystem",
+			"value": -111
+		},
+		{
+			"name": "SceneLoadSystem",
+			"value": -110
+		},
+		{
+			"name": "AfterSceneLoadSystem",
+			"value": -109
+		},
+		{
+			"name": "SceneLoadEventBroker",
+			"value": -108
+		},
+		{
+			"name": "SceneLoadEventReceiver",
+			"value": -107
+		},
+		{
+			"name": "SceneLoadEventReceiverSub",
+			"value": -106
+		},
+		{
+			"name": "SceneLoadEventReceiverSub2",
+			"value": -105
+		},
+		{
+			"name": "CameraDrawManager",
+			"value": -104
+		},
+		{
+			"name": "CameraDrawController",
+			"value": -103
+		},
+		{
+			"name": "HitController",
+			"value": -102
+		},
+		{
+			"name": "HitManager",
+			"value": -101
+		},
+		{
+			"name": "EnemyReaction",
+			"value": -100
+		},
+		{
+			"name": "MainFlowManager",
+			"value": -99
+		},
+		{
+			"name": "GameMastering",
+			"value": -98
+		},
+		{
+			"name": "NetworkService",
+			"value": -97
+		},
+		{
+			"name": "PlayerInput",
+			"value": -96
+		},
+		{
+			"name": "PlayerInputUnit",
+			"value": -95
+		},
+		{
+			"name": "UserService",
+			"value": -94
+		},
+		{
+			"name": "RingBufferControll",
+			"value": -93
+		},
+		{
+			"name": "RingBufferManager",
+			"value": -92
+		},
+		{
+			"name": "EsMotionManagerHelper",
+			"value": -91
+		},
+		{
+			"name": "EsMotionTagManager",
+			"value": -90
+		},
+		{
+			"name": "EsMotionManager",
+			"value": -89
+		},
+		{
+			"name": "EsSlowController",
+			"value": -88
+		},
+		{
+			"name": "LATEST",
+			"value": -87
+		}
+	],
 	"via.landscape.TextureDataFormat": [
 		{
 			"name": "DataFormat_Unknown",
@@ -60722,6 +61476,10 @@
 	],
 	"offline.escape.enemy.em9000.CancelFlagTrack": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "EnableNextComboAttack",
 			"value": 0
 		},
@@ -60944,6 +61702,10 @@
 	],
 	"offline.effect.script.EsRenderTargetTextureManager.RenderTargetContainer.PrefabStatus": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Unloaded",
 			"value": 0
 		},
@@ -61039,6 +61801,10 @@
 		}
 	],
 	"offline.level.LoadLevelManager.LevelID": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "DEBUG_NO_LEVEL",
 			"value": 1
@@ -62892,16 +63658,19 @@
 			"value": 1
 		}
 	],
-	"offline.TwoFootLockBitFlag": [
-		{
-			"name": "LEFT",
-			"value": 1
-		},
-		{
-			"name": "RIGHT",
-			"value": 2
-		}
-	],
+	"offline.TwoFootLockBitFlag": {
+		"flags": true,
+		"values": [
+			{
+				"name": "LEFT",
+				"value": 1
+			},
+			{
+				"name": "RIGHT",
+				"value": 2
+			}
+		]
+	},
 	"offline.LookAtDefine.LimitAngleKind": [
 		{
 			"name": "Rectangle",
@@ -63132,6 +63901,14 @@
 			"value": 0
 		},
 		{
+			"name": "Critical",
+			"value": -1
+		},
+		{
+			"name": "NoMemory",
+			"value": -2
+		},
+		{
 			"name": "Forceword",
 			"value": 2147483647
 		}
@@ -63202,24 +63979,27 @@
 			"value": 2
 		}
 	],
-	"offline.fsm.OwnerFsmComponentType": [
-		{
-			"name": "Fsm",
-			"value": 1
-		},
-		{
-			"name": "MotionFsm",
-			"value": 2
-		},
-		{
-			"name": "MotionJackFsm",
-			"value": 4
-		},
-		{
-			"name": "Other",
-			"value": 1073741824
-		}
-	],
+	"offline.fsm.OwnerFsmComponentType": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Fsm",
+				"value": 1
+			},
+			{
+				"name": "MotionFsm",
+				"value": 2
+			},
+			{
+				"name": "MotionJackFsm",
+				"value": 4
+			},
+			{
+				"name": "Other",
+				"value": 1073741824
+			}
+		]
+	},
 	"via.render.AlphaAA.AntialiasingMethod": [
 		{
 			"name": "FXAA",
@@ -63874,68 +64654,71 @@
 			"value": 5
 		}
 	],
-	"System.AttributeTargets": [
-		{
-			"name": "Assembly",
-			"value": 1
-		},
-		{
-			"name": "Module",
-			"value": 2
-		},
-		{
-			"name": "Class",
-			"value": 4
-		},
-		{
-			"name": "Struct",
-			"value": 8
-		},
-		{
-			"name": "Enum",
-			"value": 16
-		},
-		{
-			"name": "Constructor",
-			"value": 32
-		},
-		{
-			"name": "Method",
-			"value": 64
-		},
-		{
-			"name": "Property",
-			"value": 128
-		},
-		{
-			"name": "Field",
-			"value": 256
-		},
-		{
-			"name": "Event",
-			"value": 512
-		},
-		{
-			"name": "Interface",
-			"value": 1024
-		},
-		{
-			"name": "Parameter",
-			"value": 2048
-		},
-		{
-			"name": "Delegate",
-			"value": 4096
-		},
-		{
-			"name": "ReturnValue",
-			"value": 8192
-		},
-		{
-			"name": "All",
-			"value": 16383
-		}
-	],
+	"System.AttributeTargets": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Assembly",
+				"value": 1
+			},
+			{
+				"name": "Module",
+				"value": 2
+			},
+			{
+				"name": "Class",
+				"value": 4
+			},
+			{
+				"name": "Struct",
+				"value": 8
+			},
+			{
+				"name": "Enum",
+				"value": 16
+			},
+			{
+				"name": "Constructor",
+				"value": 32
+			},
+			{
+				"name": "Method",
+				"value": 64
+			},
+			{
+				"name": "Property",
+				"value": 128
+			},
+			{
+				"name": "Field",
+				"value": 256
+			},
+			{
+				"name": "Event",
+				"value": 512
+			},
+			{
+				"name": "Interface",
+				"value": 1024
+			},
+			{
+				"name": "Parameter",
+				"value": 2048
+			},
+			{
+				"name": "Delegate",
+				"value": 4096
+			},
+			{
+				"name": "ReturnValue",
+				"value": 8192
+			},
+			{
+				"name": "All",
+				"value": 16383
+			}
+		]
+	},
 	"via.effect.BindingType": [
 		{
 			"name": "Joint",
@@ -63943,6 +64726,10 @@
 		}
 	],
 	"offline.SurvivorDefine.SurvivorType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "PL0000",
 			"value": 0
@@ -64118,6 +64905,10 @@
 		{
 			"name": "PL9900",
 			"value": 43
+		},
+		{
+			"name": "INVALID",
+			"value": -1
 		},
 		{
 			"name": "CARLOS",
@@ -64634,6 +65425,10 @@
 		{
 			"name": "Unknown",
 			"value": 0
+		},
+		{
+			"name": "NotSupported",
+			"value": -1
 		}
 	],
 	"offline.escape.gimmick.action.EsGimmickBreakableTwinGlassDoor.Step": [
@@ -65010,7 +65805,12 @@
 			"value": 4294967295
 		}
 	],
-	"offline.SurvivorDefine.Accessory": [],
+	"offline.SurvivorDefine.Accessory": [
+		{
+			"name": "Invalid",
+			"value": -1
+		}
+	],
 	"via.landscape.beta.MaterialDebugTypeEnum": [
 		{
 			"name": "None",
@@ -65447,7 +66247,28 @@
 			"value": 1
 		}
 	],
-	"offline.UpdateOrderGroup.FreePhase": [],
+	"offline.UpdateOrderGroup.FreePhase": [
+		{
+			"name": "FASTEST",
+			"value": -5
+		},
+		{
+			"name": "Before",
+			"value": -4
+		},
+		{
+			"name": "Manager",
+			"value": -3
+		},
+		{
+			"name": "After",
+			"value": -2
+		},
+		{
+			"name": "LATEST",
+			"value": -1
+		}
+	],
 	"via.render.command.XB1Extention.ExtentionType": [
 		{
 			"name": "ExtentionType_PushToEsram",
@@ -67006,16 +67827,19 @@
 			"value": 6
 		}
 	],
-	"via.Serializer.Options": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "FloatValueCompression",
-			"value": 1
-		}
-	],
+	"via.Serializer.Options": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "FloatValueCompression",
+				"value": 1
+			}
+		]
+	},
 	"offline.ReNet.PostTimingType": [
 		{
 			"name": "ManualSave",
@@ -67526,6 +68350,10 @@
 	],
 	"via.render.ShaderLod": [
 		{
+			"name": "ShaderLod_Automatic",
+			"value": -1
+		},
+		{
 			"name": "ShaderLod_0",
 			"value": 0
 		},
@@ -67654,30 +68482,37 @@
 		{
 			"name": "Strict",
 			"value": 2
+		},
+		{
+			"name": "Unknown",
+			"value": -1
 		}
 	],
-	"System.Reflection.CallingConventions": [
-		{
-			"name": "Standard",
-			"value": 1
-		},
-		{
-			"name": "VarArgs",
-			"value": 2
-		},
-		{
-			"name": "Any",
-			"value": 3
-		},
-		{
-			"name": "HasThis",
-			"value": 32
-		},
-		{
-			"name": "ExplicitThis",
-			"value": 64
-		}
-	],
+	"System.Reflection.CallingConventions": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Standard",
+				"value": 1
+			},
+			{
+				"name": "VarArgs",
+				"value": 2
+			},
+			{
+				"name": "Any",
+				"value": 3
+			},
+			{
+				"name": "HasThis",
+				"value": 32
+			},
+			{
+				"name": "ExplicitThis",
+				"value": 64
+			}
+		]
+	},
 	"via.physics.CharacterController.ContactType": [
 		{
 			"name": "Ground",
@@ -68298,6 +69133,10 @@
 		{
 			"name": "HumanRetarget",
 			"value": 11
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"offline.enemy.em4000.Em4000Gimmick.AreaTypeEnum": [
@@ -68337,6 +69176,10 @@
 		}
 	],
 	"offline.EquipmentDefine.MeleeAttack": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "High",
 			"value": 0
@@ -69048,84 +69891,87 @@
 			"value": 1
 		}
 	],
-	"offline.SurvivorDefine.ActionOrder.Precede": [
-		{
-			"name": "INVALID",
-			"value": 0
-		},
-		{
-			"name": "TURN",
-			"value": 1
-		},
-		{
-			"name": "QUICK_TURN",
-			"value": 2
-		},
-		{
-			"name": "ATTACK",
-			"value": 4
-		},
-		{
-			"name": "RELOAD",
-			"value": 8
-		},
-		{
-			"name": "CHANGE_WEAPON",
-			"value": 16
-		},
-		{
-			"name": "SWITCH_SIGHT",
-			"value": 32
-		},
-		{
-			"name": "SWITCH_LIGHT",
-			"value": 64
-		},
-		{
-			"name": "CHANGE_BULLET",
-			"value": 128
-		},
-		{
-			"name": "STEP_UP",
-			"value": 256
-		},
-		{
-			"name": "STEP_DOWN",
-			"value": 512
-		},
-		{
-			"name": "HOLD_DODGE",
-			"value": 1024
-		},
-		{
-			"name": "S_HOLD_DODGE",
-			"value": 2048
-		},
-		{
-			"name": "SHORT_ATTACK",
-			"value": 4096
-		},
-		{
-			"name": "RESIST_PARASITE",
-			"value": 8192
-		},
-		{
-			"name": "TACKLE",
-			"value": 16384
-		},
-		{
-			"name": "QUICK_TURN_EX",
-			"value": 32768
-		},
-		{
-			"name": "PUNCH",
-			"value": 65536
-		},
-		{
-			"name": "BACK_KNIFE",
-			"value": 131072
-		}
-	],
+	"offline.SurvivorDefine.ActionOrder.Precede": {
+		"flags": true,
+		"values": [
+			{
+				"name": "INVALID",
+				"value": 0
+			},
+			{
+				"name": "TURN",
+				"value": 1
+			},
+			{
+				"name": "QUICK_TURN",
+				"value": 2
+			},
+			{
+				"name": "ATTACK",
+				"value": 4
+			},
+			{
+				"name": "RELOAD",
+				"value": 8
+			},
+			{
+				"name": "CHANGE_WEAPON",
+				"value": 16
+			},
+			{
+				"name": "SWITCH_SIGHT",
+				"value": 32
+			},
+			{
+				"name": "SWITCH_LIGHT",
+				"value": 64
+			},
+			{
+				"name": "CHANGE_BULLET",
+				"value": 128
+			},
+			{
+				"name": "STEP_UP",
+				"value": 256
+			},
+			{
+				"name": "STEP_DOWN",
+				"value": 512
+			},
+			{
+				"name": "HOLD_DODGE",
+				"value": 1024
+			},
+			{
+				"name": "S_HOLD_DODGE",
+				"value": 2048
+			},
+			{
+				"name": "SHORT_ATTACK",
+				"value": 4096
+			},
+			{
+				"name": "RESIST_PARASITE",
+				"value": 8192
+			},
+			{
+				"name": "TACKLE",
+				"value": 16384
+			},
+			{
+				"name": "QUICK_TURN_EX",
+				"value": 32768
+			},
+			{
+				"name": "PUNCH",
+				"value": 65536
+			},
+			{
+				"name": "BACK_KNIFE",
+				"value": 131072
+			}
+		]
+	},
 	"via.navigation.map.VerticesMatrixType": [
 		{
 			"name": "Original",
@@ -69162,32 +70008,35 @@
 			"value": 5
 		}
 	],
-	"offline.SurvivorDefine.Parts": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "Body",
-			"value": 1
-		},
-		{
-			"name": "Face",
-			"value": 2
-		},
-		{
-			"name": "Hair",
-			"value": 4
-		},
-		{
-			"name": "Other",
-			"value": 8
-		},
-		{
-			"name": "All",
-			"value": 15
-		}
-	],
+	"offline.SurvivorDefine.Parts": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "Body",
+				"value": 1
+			},
+			{
+				"name": "Face",
+				"value": 2
+			},
+			{
+				"name": "Hair",
+				"value": 4
+			},
+			{
+				"name": "Other",
+				"value": 8
+			},
+			{
+				"name": "All",
+				"value": 15
+			}
+		]
+	},
 	"offline.gimmick.action.GimmickMedicineMachine.CylinderPointType": [
 		{
 			"name": "POINT_A",
@@ -70574,7 +71423,52 @@
 			"value": 2
 		}
 	],
-	"offline.UpdateOrderGroup.CameraControlPhase": [],
+	"offline.UpdateOrderGroup.CameraControlPhase": [
+		{
+			"name": "FASTEST",
+			"value": -35
+		},
+		{
+			"name": "Fixed",
+			"value": -34
+		},
+		{
+			"name": "Player",
+			"value": -33
+		},
+		{
+			"name": "Light",
+			"value": -32
+		},
+		{
+			"name": "RailUserCurve",
+			"value": -31
+		},
+		{
+			"name": "FilterParam",
+			"value": -30
+		},
+		{
+			"name": "FilterLayer",
+			"value": -29
+		},
+		{
+			"name": "FilterApply",
+			"value": -28
+		},
+		{
+			"name": "Main",
+			"value": -27
+		},
+		{
+			"name": "Mixer",
+			"value": -26
+		},
+		{
+			"name": "LATEST",
+			"value": -25
+		}
+	],
 	"via.physics.CastRayResult.Result": [
 		{
 			"name": "Success",
@@ -70633,232 +71527,235 @@
 			"value": 6
 		}
 	],
-	"offline.InputDefine.Kind": [
-		{
-			"name": "NONE",
-			"value": 0
-		},
-		{
-			"name": "MOVE",
-			"value": 1
-		},
-		{
-			"name": "WATCH",
-			"value": 2
-		},
-		{
-			"name": "WALK",
-			"value": 4
-		},
-		{
-			"name": "JOG0",
-			"value": 8
-		},
-		{
-			"name": "JOG1",
-			"value": 16
-		},
-		{
-			"name": "QUICK_TURN",
-			"value": 32
-		},
-		{
-			"name": "HOLD",
-			"value": 64
-		},
-		{
-			"name": "SUPPORT_HOLD",
-			"value": 128
-		},
-		{
-			"name": "ATTACK",
-			"value": 256
-		},
-		{
-			"name": "RELOAD",
-			"value": 512
-		},
-		{
-			"name": "RESET_CAMERA",
-			"value": 1024
-		},
-		{
-			"name": "QUICK_TURN_EX",
-			"value": 2048
-		},
-		{
-			"name": "DEFENSE",
-			"value": 4096
-		},
-		{
-			"name": "ACTION",
-			"value": 8192
-		},
-		{
-			"name": "ITEM",
-			"value": 16384
-		},
-		{
-			"name": "GIMMICK_EX",
-			"value": 32768
-		},
-		{
-			"name": "PRESS_START",
-			"value": 65536
-		},
-		{
-			"name": "INVENTORY",
-			"value": 131072
-		},
-		{
-			"name": "CHANGE_BULLET",
-			"value": 262144
-		},
-		{
-			"name": "MINIMAP",
-			"value": 524288
-		},
-		{
-			"name": "PAUSE",
-			"value": 1048576
-		},
-		{
-			"name": "SKIP_EVENT",
-			"value": 2097152
-		},
-		{
-			"name": "DECIDE",
-			"value": 4194304
-		},
-		{
-			"name": "CANCEL",
-			"value": 8388608
-		},
-		{
-			"name": "UI_UP",
-			"value": 16777216
-		},
-		{
-			"name": "UI_DOWN",
-			"value": 33554432
-		},
-		{
-			"name": "UI_LEFT",
-			"value": 67108864
-		},
-		{
-			"name": "UI_RIGHT",
-			"value": 134217728
-		},
-		{
-			"name": "UI_SHIFT_LEFT",
-			"value": 268435456
-		},
-		{
-			"name": "UI_SHIFT_RIGHT",
-			"value": 536870912
-		},
-		{
-			"name": "UI_SHIFT_LEFT_2",
-			"value": 1073741824
-		},
-		{
-			"name": "UI_SHIFT_RIGHT_2",
-			"value": 2147483648
-		},
-		{
-			"name": "UI_EXCHANGE",
-			"value": 4294967296
-		},
-		{
-			"name": "UI_RESET",
-			"value": 8589934592
-		},
-		{
-			"name": "SHORTCUT_UP",
-			"value": 17179869184
-		},
-		{
-			"name": "SHORTCUT_DOWN",
-			"value": 34359738368
-		},
-		{
-			"name": "SHORTCUT_LEFT",
-			"value": 68719476736
-		},
-		{
-			"name": "SHORTCUT_RIGHT",
-			"value": 137438953472
-		},
-		{
-			"name": "UI_L_STICK",
-			"value": 274877906944
-		},
-		{
-			"name": "UI_R_STICK",
-			"value": 549755813888
-		},
-		{
-			"name": "DIALOG_DECIDE",
-			"value": 1099511627776
-		},
-		{
-			"name": "DIALOG_CANCEL",
-			"value": 2199023255552
-		},
-		{
-			"name": "UI_PAGE_UP",
-			"value": 4398046511104
-		},
-		{
-			"name": "UI_PAGE_DOWN",
-			"value": 8796093022208
-		},
-		{
-			"name": "UI_SCALE_UP",
-			"value": 17592186044416
-		},
-		{
-			"name": "UI_SCALE_DOWN",
-			"value": 35184372088832
-		},
-		{
-			"name": "UI_MAP_UP",
-			"value": 70368744177664
-		},
-		{
-			"name": "UI_MAP_DOWN",
-			"value": 140737488355328
-		},
-		{
-			"name": "UI_SORT",
-			"value": 281474976710656
-		},
-		{
-			"name": "UI_DISP",
-			"value": 562949953421312
-		},
-		{
-			"name": "FEVER",
-			"value": 1125899906842624
-		},
-		{
-			"name": "ESCAPE",
-			"value": 2251799813685248
-		},
-		{
-			"name": "GE_RDown",
-			"value": 4503599627370496
-		},
-		{
-			"name": "GE_RTrigTop",
-			"value": 9007199254740992
-		},
-		{
-			"name": "GE_RTrigBottom",
-			"value": 18014398509481984
-		}
-	],
+	"offline.InputDefine.Kind": {
+		"flags": true,
+		"values": [
+			{
+				"name": "NONE",
+				"value": 0
+			},
+			{
+				"name": "MOVE",
+				"value": 1
+			},
+			{
+				"name": "WATCH",
+				"value": 2
+			},
+			{
+				"name": "WALK",
+				"value": 4
+			},
+			{
+				"name": "JOG0",
+				"value": 8
+			},
+			{
+				"name": "JOG1",
+				"value": 16
+			},
+			{
+				"name": "QUICK_TURN",
+				"value": 32
+			},
+			{
+				"name": "HOLD",
+				"value": 64
+			},
+			{
+				"name": "SUPPORT_HOLD",
+				"value": 128
+			},
+			{
+				"name": "ATTACK",
+				"value": 256
+			},
+			{
+				"name": "RELOAD",
+				"value": 512
+			},
+			{
+				"name": "RESET_CAMERA",
+				"value": 1024
+			},
+			{
+				"name": "QUICK_TURN_EX",
+				"value": 2048
+			},
+			{
+				"name": "DEFENSE",
+				"value": 4096
+			},
+			{
+				"name": "ACTION",
+				"value": 8192
+			},
+			{
+				"name": "ITEM",
+				"value": 16384
+			},
+			{
+				"name": "GIMMICK_EX",
+				"value": 32768
+			},
+			{
+				"name": "PRESS_START",
+				"value": 65536
+			},
+			{
+				"name": "INVENTORY",
+				"value": 131072
+			},
+			{
+				"name": "CHANGE_BULLET",
+				"value": 262144
+			},
+			{
+				"name": "MINIMAP",
+				"value": 524288
+			},
+			{
+				"name": "PAUSE",
+				"value": 1048576
+			},
+			{
+				"name": "SKIP_EVENT",
+				"value": 2097152
+			},
+			{
+				"name": "DECIDE",
+				"value": 4194304
+			},
+			{
+				"name": "CANCEL",
+				"value": 8388608
+			},
+			{
+				"name": "UI_UP",
+				"value": 16777216
+			},
+			{
+				"name": "UI_DOWN",
+				"value": 33554432
+			},
+			{
+				"name": "UI_LEFT",
+				"value": 67108864
+			},
+			{
+				"name": "UI_RIGHT",
+				"value": 134217728
+			},
+			{
+				"name": "UI_SHIFT_LEFT",
+				"value": 268435456
+			},
+			{
+				"name": "UI_SHIFT_RIGHT",
+				"value": 536870912
+			},
+			{
+				"name": "UI_SHIFT_LEFT_2",
+				"value": 1073741824
+			},
+			{
+				"name": "UI_SHIFT_RIGHT_2",
+				"value": 2147483648
+			},
+			{
+				"name": "UI_EXCHANGE",
+				"value": 4294967296
+			},
+			{
+				"name": "UI_RESET",
+				"value": 8589934592
+			},
+			{
+				"name": "SHORTCUT_UP",
+				"value": 17179869184
+			},
+			{
+				"name": "SHORTCUT_DOWN",
+				"value": 34359738368
+			},
+			{
+				"name": "SHORTCUT_LEFT",
+				"value": 68719476736
+			},
+			{
+				"name": "SHORTCUT_RIGHT",
+				"value": 137438953472
+			},
+			{
+				"name": "UI_L_STICK",
+				"value": 274877906944
+			},
+			{
+				"name": "UI_R_STICK",
+				"value": 549755813888
+			},
+			{
+				"name": "DIALOG_DECIDE",
+				"value": 1099511627776
+			},
+			{
+				"name": "DIALOG_CANCEL",
+				"value": 2199023255552
+			},
+			{
+				"name": "UI_PAGE_UP",
+				"value": 4398046511104
+			},
+			{
+				"name": "UI_PAGE_DOWN",
+				"value": 8796093022208
+			},
+			{
+				"name": "UI_SCALE_UP",
+				"value": 17592186044416
+			},
+			{
+				"name": "UI_SCALE_DOWN",
+				"value": 35184372088832
+			},
+			{
+				"name": "UI_MAP_UP",
+				"value": 70368744177664
+			},
+			{
+				"name": "UI_MAP_DOWN",
+				"value": 140737488355328
+			},
+			{
+				"name": "UI_SORT",
+				"value": 281474976710656
+			},
+			{
+				"name": "UI_DISP",
+				"value": 562949953421312
+			},
+			{
+				"name": "FEVER",
+				"value": 1125899906842624
+			},
+			{
+				"name": "ESCAPE",
+				"value": 2251799813685248
+			},
+			{
+				"name": "GE_RDown",
+				"value": 4503599627370496
+			},
+			{
+				"name": "GE_RTrigTop",
+				"value": 9007199254740992
+			},
+			{
+				"name": "GE_RTrigBottom",
+				"value": 18014398509481984
+			}
+		]
+	},
 	"via.rebe.RebeWorkingState": [
 		{
 			"name": "Unknown",
@@ -71237,6 +72134,10 @@
 	],
 	"offline.gui.GimmickNumberLockGuiBehavior.KeyPositionEnum": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "PosKey7",
 			"value": 0
 		},
@@ -71387,137 +72288,144 @@
 			"value": 21
 		}
 	],
-	"System.Reflection.TypeAttributes": [
-		{
-			"name": "NotPublic",
-			"value": 0
-		},
-		{
-			"name": "AutoLayout",
-			"value": 0
-		},
-		{
-			"name": "AnsiClass",
-			"value": 0
-		},
-		{
-			"name": "Class",
-			"value": 0
-		},
-		{
-			"name": "Public",
-			"value": 1
-		},
-		{
-			"name": "NestedPublic",
-			"value": 2
-		},
-		{
-			"name": "NestedPrivate",
-			"value": 3
-		},
-		{
-			"name": "NestedFamily",
-			"value": 4
-		},
-		{
-			"name": "NestedAssembly",
-			"value": 5
-		},
-		{
-			"name": "NestedFamANDAssem",
-			"value": 6
-		},
-		{
-			"name": "NestedFamORAssem",
-			"value": 7
-		},
-		{
-			"name": "VisibilityMask",
-			"value": 7
-		},
-		{
-			"name": "SequentialLayout",
-			"value": 8
-		},
-		{
-			"name": "ExplicitLayout",
-			"value": 16
-		},
-		{
-			"name": "LayoutMask",
-			"value": 24
-		},
-		{
-			"name": "Interface",
-			"value": 32
-		},
-		{
-			"name": "ClassSemanticsMask",
-			"value": 32
-		},
-		{
-			"name": "Abstract",
-			"value": 128
-		},
-		{
-			"name": "Sealed",
-			"value": 256
-		},
-		{
-			"name": "SpecialName",
-			"value": 1024
-		},
-		{
-			"name": "Import",
-			"value": 4096
-		},
-		{
-			"name": "Serializable",
-			"value": 8192
-		},
-		{
-			"name": "WindowsRuntime",
-			"value": 16384
-		},
-		{
-			"name": "UnicodeClass",
-			"value": 65536
-		},
-		{
-			"name": "AutoClass",
-			"value": 131072
-		},
-		{
-			"name": "CustomFormatClass",
-			"value": 196608
-		},
-		{
-			"name": "CustomFormatMask",
-			"value": 12582912
-		},
-		{
-			"name": "StringFormatMask",
-			"value": 196608
-		},
-		{
-			"name": "BeforeFieldInit",
-			"value": 1048576
-		},
-		{
-			"name": "RTSpecialName",
-			"value": 2048
-		},
-		{
-			"name": "HasSecurity",
-			"value": 262144
-		},
-		{
-			"name": "ReservedMask",
-			"value": 264192
-		}
-	],
+	"System.Reflection.TypeAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "NotPublic",
+				"value": 0
+			},
+			{
+				"name": "AutoLayout",
+				"value": 0
+			},
+			{
+				"name": "AnsiClass",
+				"value": 0
+			},
+			{
+				"name": "Class",
+				"value": 0
+			},
+			{
+				"name": "Public",
+				"value": 1
+			},
+			{
+				"name": "NestedPublic",
+				"value": 2
+			},
+			{
+				"name": "NestedPrivate",
+				"value": 3
+			},
+			{
+				"name": "NestedFamily",
+				"value": 4
+			},
+			{
+				"name": "NestedAssembly",
+				"value": 5
+			},
+			{
+				"name": "NestedFamANDAssem",
+				"value": 6
+			},
+			{
+				"name": "NestedFamORAssem",
+				"value": 7
+			},
+			{
+				"name": "VisibilityMask",
+				"value": 7
+			},
+			{
+				"name": "SequentialLayout",
+				"value": 8
+			},
+			{
+				"name": "ExplicitLayout",
+				"value": 16
+			},
+			{
+				"name": "LayoutMask",
+				"value": 24
+			},
+			{
+				"name": "Interface",
+				"value": 32
+			},
+			{
+				"name": "ClassSemanticsMask",
+				"value": 32
+			},
+			{
+				"name": "Abstract",
+				"value": 128
+			},
+			{
+				"name": "Sealed",
+				"value": 256
+			},
+			{
+				"name": "SpecialName",
+				"value": 1024
+			},
+			{
+				"name": "Import",
+				"value": 4096
+			},
+			{
+				"name": "Serializable",
+				"value": 8192
+			},
+			{
+				"name": "WindowsRuntime",
+				"value": 16384
+			},
+			{
+				"name": "UnicodeClass",
+				"value": 65536
+			},
+			{
+				"name": "AutoClass",
+				"value": 131072
+			},
+			{
+				"name": "CustomFormatClass",
+				"value": 196608
+			},
+			{
+				"name": "CustomFormatMask",
+				"value": 12582912
+			},
+			{
+				"name": "StringFormatMask",
+				"value": 196608
+			},
+			{
+				"name": "BeforeFieldInit",
+				"value": 1048576
+			},
+			{
+				"name": "RTSpecialName",
+				"value": 2048
+			},
+			{
+				"name": "HasSecurity",
+				"value": 262144
+			},
+			{
+				"name": "ReservedMask",
+				"value": 264192
+			}
+		]
+	},
 	"offline.effect.script.CreatedEffectContainer.RequestCommand.Command": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "None",
 			"value": 0
@@ -71977,6 +72885,34 @@
 		{
 			"name": "Success",
 			"value": 0
+		},
+		{
+			"name": "NotSupported",
+			"value": -1
+		},
+		{
+			"name": "AlreadyStarted",
+			"value": -2
+		},
+		{
+			"name": "InvalidUserIndex",
+			"value": -3
+		},
+		{
+			"name": "InvalidDeviceHandle",
+			"value": -4
+		},
+		{
+			"name": "RegisterDeviceFailed",
+			"value": -5
+		},
+		{
+			"name": "UserMismatched",
+			"value": -6
+		},
+		{
+			"name": "DeviceNotConnected",
+			"value": -7
 		}
 	],
 	"via.ScreenShotOverlayImageIndex": [
@@ -72699,7 +73635,16 @@
 			"value": 3
 		}
 	],
-	"offline.render.UpdateOrder": [],
+	"offline.render.UpdateOrder": [
+		{
+			"name": "BaseOrder",
+			"value": -2000
+		},
+		{
+			"name": "MeshMaterialController",
+			"value": -1999
+		}
+	],
 	"via.motion.IkSpineConformGround.INTERVAL_OPTION": [
 		{
 			"name": "NONE",
@@ -73254,6 +74199,10 @@
 	],
 	"offline.GimmickDialLockManager.RecordDialLock": [
 		{
+			"name": "NONE",
+			"value": -1
+		},
+		{
 			"name": "ID_00_RPD1F_SAFE",
 			"value": 0
 		},
@@ -73528,32 +74477,35 @@
 			"value": 3
 		}
 	],
-	"via.attribute.AreaQueryCategoryAttribute.Category": [
-		{
-			"name": "Unknown",
-			"value": 0
-		},
-		{
-			"name": "AreaItem",
-			"value": 1
-		},
-		{
-			"name": "Position",
-			"value": 2
-		},
-		{
-			"name": "GameObject",
-			"value": 4
-		},
-		{
-			"name": "AreaRegion",
-			"value": 8
-		},
-		{
-			"name": "Any",
-			"value": 255
-		}
-	],
+	"via.attribute.AreaQueryCategoryAttribute.Category": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Unknown",
+				"value": 0
+			},
+			{
+				"name": "AreaItem",
+				"value": 1
+			},
+			{
+				"name": "Position",
+				"value": 2
+			},
+			{
+				"name": "GameObject",
+				"value": 4
+			},
+			{
+				"name": "AreaRegion",
+				"value": 8
+			},
+			{
+				"name": "Any",
+				"value": 255
+			}
+		]
+	},
 	"offline.camera.userdata.PlyaerCameraForceTwirlerUserData.TriggerType": [
 		{
 			"name": "Start",
@@ -74131,6 +75083,10 @@
 		}
 	],
 	"offline.gamemastering.Event.ID": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "EV_006_LNNN",
 			"value": 0
@@ -75606,6 +76562,10 @@
 	],
 	"offline.weapon.generator.OwnerType": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Survivor",
 			"value": 0
 		},
@@ -76138,28 +77098,31 @@
 			"value": 17
 		}
 	],
-	"offline.navigation.Definition.Attr0": [
-		{
-			"name": "Ground",
-			"value": 1
-		},
-		{
-			"name": "Wall",
-			"value": 2
-		},
-		{
-			"name": "Ceiling",
-			"value": 4
-		},
-		{
-			"name": "WallCorner",
-			"value": 8
-		},
-		{
-			"name": "SewerSideway",
-			"value": 16
-		}
-	],
+	"offline.navigation.Definition.Attr0": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Ground",
+				"value": 1
+			},
+			{
+				"name": "Wall",
+				"value": 2
+			},
+			{
+				"name": "Ceiling",
+				"value": 4
+			},
+			{
+				"name": "WallCorner",
+				"value": 8
+			},
+			{
+				"name": "SewerSideway",
+				"value": 16
+			}
+		]
+	},
 	"offline.environment.GameObjectSwitcher.OrderTarget.Command": [
 		{
 			"name": "Keep",
@@ -76934,80 +77897,83 @@
 			"value": 2
 		}
 	],
-	"offline.EquipmentDefine.Bullet": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "Handgun",
-			"value": 1
-		},
-		{
-			"name": "Shotgun",
-			"value": 2
-		},
-		{
-			"name": "SubMachinegun",
-			"value": 4
-		},
-		{
-			"name": "Magnum",
-			"value": 8
-		},
-		{
-			"name": "AcidGrenade",
-			"value": 16
-		},
-		{
-			"name": "FireGrenade",
-			"value": 32
-		},
-		{
-			"name": "EnergyPack",
-			"value": 64
-		},
-		{
-			"name": "Battery",
-			"value": 128
-		},
-		{
-			"name": "Fuel",
-			"value": 256
-		},
-		{
-			"name": "Handgun2",
-			"value": 512
-		},
-		{
-			"name": "Magnum2",
-			"value": 1024
-		},
-		{
-			"name": "MineGrenade",
-			"value": 2048
-		},
-		{
-			"name": "NormalGrenade",
-			"value": 4096
-		},
-		{
-			"name": "Rocket",
-			"value": 8192
-		},
-		{
-			"name": "Minigun",
-			"value": 16384
-		},
-		{
-			"name": "RailCannon",
-			"value": 32768
-		},
-		{
-			"name": "Solution",
-			"value": 65536
-		}
-	],
+	"offline.EquipmentDefine.Bullet": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "Handgun",
+				"value": 1
+			},
+			{
+				"name": "Shotgun",
+				"value": 2
+			},
+			{
+				"name": "SubMachinegun",
+				"value": 4
+			},
+			{
+				"name": "Magnum",
+				"value": 8
+			},
+			{
+				"name": "AcidGrenade",
+				"value": 16
+			},
+			{
+				"name": "FireGrenade",
+				"value": 32
+			},
+			{
+				"name": "EnergyPack",
+				"value": 64
+			},
+			{
+				"name": "Battery",
+				"value": 128
+			},
+			{
+				"name": "Fuel",
+				"value": 256
+			},
+			{
+				"name": "Handgun2",
+				"value": 512
+			},
+			{
+				"name": "Magnum2",
+				"value": 1024
+			},
+			{
+				"name": "MineGrenade",
+				"value": 2048
+			},
+			{
+				"name": "NormalGrenade",
+				"value": 4096
+			},
+			{
+				"name": "Rocket",
+				"value": 8192
+			},
+			{
+				"name": "Minigun",
+				"value": 16384
+			},
+			{
+				"name": "RailCannon",
+				"value": 32768
+			},
+			{
+				"name": "Solution",
+				"value": 65536
+			}
+		]
+	},
 	"System.Runtime.CompilerServices.MethodCodeType": [
 		{
 			"name": "IL",
@@ -77136,6 +78102,10 @@
 	],
 	"offline.escape.enemy.em3300.ActDirection": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Front",
 			"value": 0
 		},
@@ -77174,24 +78144,27 @@
 			"value": 3
 		}
 	],
-	"offline.FourFootLockBitFlag": [
-		{
-			"name": "LEFT",
-			"value": 1
-		},
-		{
-			"name": "RIGHT",
-			"value": 2
-		},
-		{
-			"name": "FRONT_LEFT",
-			"value": 4
-		},
-		{
-			"name": "FRONT_RIGHT",
-			"value": 8
-		}
-	],
+	"offline.FourFootLockBitFlag": {
+		"flags": true,
+		"values": [
+			{
+				"name": "LEFT",
+				"value": 1
+			},
+			{
+				"name": "RIGHT",
+				"value": 2
+			},
+			{
+				"name": "FRONT_LEFT",
+				"value": 4
+			},
+			{
+				"name": "FRONT_RIGHT",
+				"value": 8
+			}
+		]
+	},
 	"via.storage.saveService.SaveServiceMode": [
 		{
 			"name": "SaveServiceMode_Default",
@@ -77334,140 +78307,143 @@
 			"value": 1
 		}
 	],
-	"via.AABB.VoronoiId": [
-		{
-			"name": "X_MinBit",
-			"value": 1
-		},
-		{
-			"name": "X_MaxBit",
-			"value": 2
-		},
-		{
-			"name": "Y_MinBit",
-			"value": 4
-		},
-		{
-			"name": "Y_MaxBit",
-			"value": 8
-		},
-		{
-			"name": "Z_MinBit",
-			"value": 16
-		},
-		{
-			"name": "Z_MaxBit",
-			"value": 32
-		},
-		{
-			"name": "Internal",
-			"value": 0
-		},
-		{
-			"name": "P_YZX0",
-			"value": 1
-		},
-		{
-			"name": "P_YZX1",
-			"value": 2
-		},
-		{
-			"name": "P_ZXY0",
-			"value": 4
-		},
-		{
-			"name": "P_ZXY1",
-			"value": 8
-		},
-		{
-			"name": "P_XYZ0",
-			"value": 16
-		},
-		{
-			"name": "P_XYZ1",
-			"value": 32
-		},
-		{
-			"name": "E_XY0Z0",
-			"value": 20
-		},
-		{
-			"name": "E_XY1Z0",
-			"value": 24
-		},
-		{
-			"name": "E_XY0Z1",
-			"value": 36
-		},
-		{
-			"name": "E_XY1Z1",
-			"value": 40
-		},
-		{
-			"name": "E_YZ0X0",
-			"value": 17
-		},
-		{
-			"name": "E_YZ1X0",
-			"value": 33
-		},
-		{
-			"name": "E_YZ0X1",
-			"value": 18
-		},
-		{
-			"name": "E_YZ1X1",
-			"value": 34
-		},
-		{
-			"name": "E_ZX0Y0",
-			"value": 5
-		},
-		{
-			"name": "E_ZX1Y0",
-			"value": 6
-		},
-		{
-			"name": "E_ZX0Y1",
-			"value": 9
-		},
-		{
-			"name": "E_ZX1Y1",
-			"value": 10
-		},
-		{
-			"name": "V_X0Y0Z0",
-			"value": 21
-		},
-		{
-			"name": "V_X1Y0Z0",
-			"value": 22
-		},
-		{
-			"name": "V_X0Y1Z0",
-			"value": 25
-		},
-		{
-			"name": "V_X1Y1Z0",
-			"value": 26
-		},
-		{
-			"name": "V_X0Y0Z1",
-			"value": 37
-		},
-		{
-			"name": "V_X1Y0Z1",
-			"value": 38
-		},
-		{
-			"name": "V_X0Y1Z1",
-			"value": 41
-		},
-		{
-			"name": "V_X1Y1Z1",
-			"value": 42
-		}
-	],
+	"via.AABB.VoronoiId": {
+		"flags": true,
+		"values": [
+			{
+				"name": "X_MinBit",
+				"value": 1
+			},
+			{
+				"name": "X_MaxBit",
+				"value": 2
+			},
+			{
+				"name": "Y_MinBit",
+				"value": 4
+			},
+			{
+				"name": "Y_MaxBit",
+				"value": 8
+			},
+			{
+				"name": "Z_MinBit",
+				"value": 16
+			},
+			{
+				"name": "Z_MaxBit",
+				"value": 32
+			},
+			{
+				"name": "Internal",
+				"value": 0
+			},
+			{
+				"name": "P_YZX0",
+				"value": 1
+			},
+			{
+				"name": "P_YZX1",
+				"value": 2
+			},
+			{
+				"name": "P_ZXY0",
+				"value": 4
+			},
+			{
+				"name": "P_ZXY1",
+				"value": 8
+			},
+			{
+				"name": "P_XYZ0",
+				"value": 16
+			},
+			{
+				"name": "P_XYZ1",
+				"value": 32
+			},
+			{
+				"name": "E_XY0Z0",
+				"value": 20
+			},
+			{
+				"name": "E_XY1Z0",
+				"value": 24
+			},
+			{
+				"name": "E_XY0Z1",
+				"value": 36
+			},
+			{
+				"name": "E_XY1Z1",
+				"value": 40
+			},
+			{
+				"name": "E_YZ0X0",
+				"value": 17
+			},
+			{
+				"name": "E_YZ1X0",
+				"value": 33
+			},
+			{
+				"name": "E_YZ0X1",
+				"value": 18
+			},
+			{
+				"name": "E_YZ1X1",
+				"value": 34
+			},
+			{
+				"name": "E_ZX0Y0",
+				"value": 5
+			},
+			{
+				"name": "E_ZX1Y0",
+				"value": 6
+			},
+			{
+				"name": "E_ZX0Y1",
+				"value": 9
+			},
+			{
+				"name": "E_ZX1Y1",
+				"value": 10
+			},
+			{
+				"name": "V_X0Y0Z0",
+				"value": 21
+			},
+			{
+				"name": "V_X1Y0Z0",
+				"value": 22
+			},
+			{
+				"name": "V_X0Y1Z0",
+				"value": 25
+			},
+			{
+				"name": "V_X1Y1Z0",
+				"value": 26
+			},
+			{
+				"name": "V_X0Y0Z1",
+				"value": 37
+			},
+			{
+				"name": "V_X1Y0Z1",
+				"value": 38
+			},
+			{
+				"name": "V_X0Y1Z1",
+				"value": 41
+			},
+			{
+				"name": "V_X1Y1Z1",
+				"value": 42
+			}
+		]
+	},
 	"via.navigation.map.LinkObject.LinkStatus": [
 		{
 			"name": "LinkStatus_Enabled",
@@ -79430,6 +80406,10 @@
 		{
 			"name": "Unlimited",
 			"value": 4
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"offline.weapon.shell.BallisticSettingBase.HitTerrain": [
@@ -79536,7 +80516,12 @@
 			"value": 2
 		}
 	],
-	"offline.timeline.TimelineDefine.CF": [],
+	"offline.timeline.TimelineDefine.CF": [
+		{
+			"name": "Invalid",
+			"value": -1
+		}
+	],
 	"offline.escape.EsEnemyEmotioDefine.Order": [
 		{
 			"name": "Random",
@@ -79573,136 +80558,139 @@
 			"value": 5
 		}
 	],
-	"offline.motion.script.MotionExtraData.ContactStatus": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "LeftLegContact",
-			"value": 1
-		},
-		{
-			"name": "RightLegContact",
-			"value": 2
-		},
-		{
-			"name": "LeftLegStop",
-			"value": 4
-		},
-		{
-			"name": "RightLegStop",
-			"value": 8
-		},
-		{
-			"name": "LeftLegFix",
-			"value": 5
-		},
-		{
-			"name": "RightLegFix",
-			"value": 10
-		},
-		{
-			"name": "BothLegContact",
-			"value": 3
-		},
-		{
-			"name": "BothLegFix",
-			"value": 15
-		},
-		{
-			"name": "LeftLegStep",
-			"value": 16
-		},
-		{
-			"name": "RightLegStep",
-			"value": 32
-		},
-		{
-			"name": "LeftToeStop",
-			"value": 64
-		},
-		{
-			"name": "RightToeStop",
-			"value": 128
-		},
-		{
-			"name": "LeftToeFix",
-			"value": 65
-		},
-		{
-			"name": "RightToeFix",
-			"value": 130
-		},
-		{
-			"name": "BothToeFix",
-			"value": 195
-		},
-		{
-			"name": "LegAll",
-			"value": 255
-		},
-		{
-			"name": "LeftHandContact",
-			"value": 256
-		},
-		{
-			"name": "RightHandContact",
-			"value": 512
-		},
-		{
-			"name": "LeftHandStop",
-			"value": 1024
-		},
-		{
-			"name": "RightHandStop",
-			"value": 2048
-		},
-		{
-			"name": "LeftHandFix",
-			"value": 1280
-		},
-		{
-			"name": "RightHandFix",
-			"value": 2560
-		},
-		{
-			"name": "BothHandContact",
-			"value": 768
-		},
-		{
-			"name": "BothHandFix",
-			"value": 3840
-		},
-		{
-			"name": "LeftHandStep",
-			"value": 4096
-		},
-		{
-			"name": "RightHandStep",
-			"value": 8192
-		},
-		{
-			"name": "LeftHandTipStop",
-			"value": 16384
-		},
-		{
-			"name": "RightHandTipStop",
-			"value": 32768
-		},
-		{
-			"name": "LeftHandTipFix",
-			"value": 16640
-		},
-		{
-			"name": "RightHandTipFix",
-			"value": 33280
-		},
-		{
-			"name": "BothHandTipFix",
-			"value": 49920
-		}
-	],
+	"offline.motion.script.MotionExtraData.ContactStatus": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "LeftLegContact",
+				"value": 1
+			},
+			{
+				"name": "RightLegContact",
+				"value": 2
+			},
+			{
+				"name": "LeftLegStop",
+				"value": 4
+			},
+			{
+				"name": "RightLegStop",
+				"value": 8
+			},
+			{
+				"name": "LeftLegFix",
+				"value": 5
+			},
+			{
+				"name": "RightLegFix",
+				"value": 10
+			},
+			{
+				"name": "BothLegContact",
+				"value": 3
+			},
+			{
+				"name": "BothLegFix",
+				"value": 15
+			},
+			{
+				"name": "LeftLegStep",
+				"value": 16
+			},
+			{
+				"name": "RightLegStep",
+				"value": 32
+			},
+			{
+				"name": "LeftToeStop",
+				"value": 64
+			},
+			{
+				"name": "RightToeStop",
+				"value": 128
+			},
+			{
+				"name": "LeftToeFix",
+				"value": 65
+			},
+			{
+				"name": "RightToeFix",
+				"value": 130
+			},
+			{
+				"name": "BothToeFix",
+				"value": 195
+			},
+			{
+				"name": "LegAll",
+				"value": 255
+			},
+			{
+				"name": "LeftHandContact",
+				"value": 256
+			},
+			{
+				"name": "RightHandContact",
+				"value": 512
+			},
+			{
+				"name": "LeftHandStop",
+				"value": 1024
+			},
+			{
+				"name": "RightHandStop",
+				"value": 2048
+			},
+			{
+				"name": "LeftHandFix",
+				"value": 1280
+			},
+			{
+				"name": "RightHandFix",
+				"value": 2560
+			},
+			{
+				"name": "BothHandContact",
+				"value": 768
+			},
+			{
+				"name": "BothHandFix",
+				"value": 3840
+			},
+			{
+				"name": "LeftHandStep",
+				"value": 4096
+			},
+			{
+				"name": "RightHandStep",
+				"value": 8192
+			},
+			{
+				"name": "LeftHandTipStop",
+				"value": 16384
+			},
+			{
+				"name": "RightHandTipStop",
+				"value": 32768
+			},
+			{
+				"name": "LeftHandTipFix",
+				"value": 16640
+			},
+			{
+				"name": "RightHandTipFix",
+				"value": 33280
+			},
+			{
+				"name": "BothHandTipFix",
+				"value": 49920
+			}
+		]
+	},
 	"offline.gamemastering.SaveDataManager.AnalyzedSaveFileTextList": [
 		{
 			"name": "SCENARIO_TYPE",
@@ -79793,16 +80781,19 @@
 			"value": 1
 		}
 	],
-	"offline.camera.fsmv2.action.ActionCameraPlayRequestRoot.MotSeqCheckTargetMask": [
-		{
-			"name": "FsmOwner",
-			"value": 1
-		},
-		{
-			"name": "MotionJackTarget",
-			"value": 2
-		}
-	],
+	"offline.camera.fsmv2.action.ActionCameraPlayRequestRoot.MotSeqCheckTargetMask": {
+		"flags": true,
+		"values": [
+			{
+				"name": "FsmOwner",
+				"value": 1
+			},
+			{
+				"name": "MotionJackTarget",
+				"value": 2
+			}
+		]
+	},
 	"offline.escape.SlowManagerBehavior.SlowGroup": [
 		{
 			"name": "Etc",
@@ -80167,20 +81158,23 @@
 			"value": 7
 		}
 	],
-	"offline.enemy.sensor.EnemySensor.SensorKind": [
-		{
-			"name": "SIGHT",
-			"value": 1
-		},
-		{
-			"name": "HEARING",
-			"value": 2
-		},
-		{
-			"name": "TOUCH",
-			"value": 4
-		}
-	],
+	"offline.enemy.sensor.EnemySensor.SensorKind": {
+		"flags": true,
+		"values": [
+			{
+				"name": "SIGHT",
+				"value": 1
+			},
+			{
+				"name": "HEARING",
+				"value": 2
+			},
+			{
+				"name": "TOUCH",
+				"value": 4
+			}
+		]
+	},
 	"via.wwise.StateThread": [
 		{
 			"name": "None",
@@ -81845,6 +82839,14 @@
 	],
 	"offline.effect.script.EsRenderTargetTextureManager.Resolution": [
 		{
+			"name": "Withheld",
+			"value": -2
+		},
+		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "SuperSmall",
 			"value": 0
 		},
@@ -81942,6 +82944,14 @@
 		}
 	],
 	"via.network.wrangler.PopulationSample": [
+		{
+			"name": "UseProviderPopulationSample",
+			"value": -2
+		},
+		{
+			"name": "UseSystemPopulationSample",
+			"value": -1
+		},
 		{
 			"name": "Undefined",
 			"value": 0
@@ -82367,28 +83377,31 @@
 			"value": 255
 		}
 	],
-	"offline.EquipmentDefine.WeaponParts": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "A",
-			"value": 1
-		},
-		{
-			"name": "B",
-			"value": 2
-		},
-		{
-			"name": "C",
-			"value": 4
-		},
-		{
-			"name": "FullCustom",
-			"value": 7
-		}
-	],
+	"offline.EquipmentDefine.WeaponParts": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "A",
+				"value": 1
+			},
+			{
+				"name": "B",
+				"value": 2
+			},
+			{
+				"name": "C",
+				"value": 4
+			},
+			{
+				"name": "FullCustom",
+				"value": 7
+			}
+		]
+	},
 	"offline.gimmick.action.GimmickCircuitPuzzle.ColorType": [
 		{
 			"name": "NONE",
@@ -82614,6 +83627,10 @@
 		}
 	],
 	"offline.escape.enemy.tracks.Em9000EsColliderTrack.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Sensor_Enemy",
 			"value": 4
@@ -83159,48 +84176,51 @@
 			"value": 33
 		}
 	],
-	"offline.EquipmentDefine.DisplayControlTarget": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "Main",
-			"value": 1
-		},
-		{
-			"name": "Sub",
-			"value": 2
-		},
-		{
-			"name": "Holsters",
-			"value": 4
-		},
-		{
-			"name": "FlashLight",
-			"value": 8
-		},
-		{
-			"name": "FlashLightSource",
-			"value": 16
-		},
-		{
-			"name": "Reserve05",
-			"value": 32
-		},
-		{
-			"name": "Reserve06",
-			"value": 64
-		},
-		{
-			"name": "Other",
-			"value": 128
-		},
-		{
-			"name": "All",
-			"value": 255
-		}
-	],
+	"offline.EquipmentDefine.DisplayControlTarget": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "Main",
+				"value": 1
+			},
+			{
+				"name": "Sub",
+				"value": 2
+			},
+			{
+				"name": "Holsters",
+				"value": 4
+			},
+			{
+				"name": "FlashLight",
+				"value": 8
+			},
+			{
+				"name": "FlashLightSource",
+				"value": 16
+			},
+			{
+				"name": "Reserve05",
+				"value": 32
+			},
+			{
+				"name": "Reserve06",
+				"value": 64
+			},
+			{
+				"name": "Other",
+				"value": 128
+			},
+			{
+				"name": "All",
+				"value": 255
+			}
+		]
+	},
 	"offline.IkHumanRetargetSolver.RetargetTargetType": [
 		{
 			"name": "Self",
@@ -83588,6 +84608,14 @@
 		}
 	],
 	"via.os.http_client.Error": [
+		{
+			"name": "Unavailable",
+			"value": -2
+		},
+		{
+			"name": "Pending",
+			"value": -1
+		},
 		{
 			"name": "None",
 			"value": 0
@@ -84534,6 +85562,10 @@
 		}
 	],
 	"offline.enemy.em0000.MaterialOption": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "BLOODY_FACE_GAMEOVER",
 			"value": 0
@@ -85843,6 +86875,10 @@
 		{
 			"name": "Priority_9999",
 			"value": 9999
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"offline.gimmick.action.Trigger.TriggerBootType": [
@@ -85865,6 +86901,10 @@
 		{
 			"name": "CheckFlag",
 			"value": 4
+		},
+		{
+			"name": "Unset",
+			"value": -1
 		}
 	],
 	"offline.gimmick.action.GimmickAction.SuspendTypeBase": [
@@ -85997,6 +87037,10 @@
 		}
 	],
 	"offline.escape.enemy.em0020.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Damage",
 			"value": 0
@@ -86246,20 +87290,23 @@
 			"value": 3
 		}
 	],
-	"offline.qc.QualityPerformanceBalancer.PauseReason": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "Debug",
-			"value": 1
-		},
-		{
-			"name": "Event",
-			"value": 2
-		}
-	],
+	"offline.qc.QualityPerformanceBalancer.PauseReason": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "Debug",
+				"value": 1
+			},
+			{
+				"name": "Event",
+				"value": 2
+			}
+		]
+	},
 	"via.sound.SoundCurveYValueType": [
 		{
 			"name": "FloatValue",
@@ -88414,72 +89461,75 @@
 			"value": 10
 		}
 	],
-	"System.Reflection.MethodImplAttributes": [
-		{
-			"name": "CodeTypeMask",
-			"value": 3
-		},
-		{
-			"name": "IL",
-			"value": 0
-		},
-		{
-			"name": "Native",
-			"value": 1
-		},
-		{
-			"name": "OPTIL",
-			"value": 2
-		},
-		{
-			"name": "Runtime",
-			"value": 3
-		},
-		{
-			"name": "ManagedMask",
-			"value": 4
-		},
-		{
-			"name": "Unmanaged",
-			"value": 4
-		},
-		{
-			"name": "Managed",
-			"value": 0
-		},
-		{
-			"name": "ForwardRef",
-			"value": 16
-		},
-		{
-			"name": "PreserveSig",
-			"value": 128
-		},
-		{
-			"name": "InternalCall",
-			"value": 4096
-		},
-		{
-			"name": "Synchronized",
-			"value": 32
-		},
-		{
-			"name": "NoInlining",
-			"value": 8
-		},
-		{
-			"name": "AggressiveInlining",
-			"value": 256
-		},
-		{
-			"name": "NoOptimization",
-			"value": 64
-		},
-		{
-			"name": "MaxMethodImplVal",
-			"value": 65535
-		}
-	],
+	"System.Reflection.MethodImplAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "CodeTypeMask",
+				"value": 3
+			},
+			{
+				"name": "IL",
+				"value": 0
+			},
+			{
+				"name": "Native",
+				"value": 1
+			},
+			{
+				"name": "OPTIL",
+				"value": 2
+			},
+			{
+				"name": "Runtime",
+				"value": 3
+			},
+			{
+				"name": "ManagedMask",
+				"value": 4
+			},
+			{
+				"name": "Unmanaged",
+				"value": 4
+			},
+			{
+				"name": "Managed",
+				"value": 0
+			},
+			{
+				"name": "ForwardRef",
+				"value": 16
+			},
+			{
+				"name": "PreserveSig",
+				"value": 128
+			},
+			{
+				"name": "InternalCall",
+				"value": 4096
+			},
+			{
+				"name": "Synchronized",
+				"value": 32
+			},
+			{
+				"name": "NoInlining",
+				"value": 8
+			},
+			{
+				"name": "AggressiveInlining",
+				"value": 256
+			},
+			{
+				"name": "NoOptimization",
+				"value": 64
+			},
+			{
+				"name": "MaxMethodImplVal",
+				"value": 65535
+			}
+		]
+	},
 	"via.behaviortree.SelectorCallerArg.EventType": [
 		{
 			"name": "None",
@@ -88898,40 +89948,43 @@
 			"value": 2
 		}
 	],
-	"offline.SurvivorDefine.SurvivorMotionType": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "Male",
-			"value": 1
-		},
-		{
-			"name": "Male2",
-			"value": 2
-		},
-		{
-			"name": "Female",
-			"value": 4
-		},
-		{
-			"name": "Female2",
-			"value": 8
-		},
-		{
-			"name": "ChildMale",
-			"value": 16
-		},
-		{
-			"name": "ChildFemale",
-			"value": 32
-		},
-		{
-			"name": "Female3",
-			"value": 64
-		}
-	],
+	"offline.SurvivorDefine.SurvivorMotionType": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "Male",
+				"value": 1
+			},
+			{
+				"name": "Male2",
+				"value": 2
+			},
+			{
+				"name": "Female",
+				"value": 4
+			},
+			{
+				"name": "Female2",
+				"value": 8
+			},
+			{
+				"name": "ChildMale",
+				"value": 16
+			},
+			{
+				"name": "ChildFemale",
+				"value": 32
+			},
+			{
+				"name": "Female3",
+				"value": 64
+			}
+		]
+	},
 	"via.storage.ProprietaryDLC.DownloadStatus": [
 		{
 			"name": "InvalidToken",
@@ -89177,6 +90230,10 @@
 		}
 	],
 	"offline.enemy.EnemyDropPartsBase.DropPartsStatus": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Standby",
 			"value": 0
@@ -89750,6 +90807,10 @@
 	],
 	"offline.implement.userdata.ArmUserData.PartsSetting.AbilitySetting.Calculation": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Multi",
 			"value": 0
 		},
@@ -89769,6 +90830,10 @@
 		}
 	],
 	"offline.escape.enemy.tracks.Em3500EsColliderTrack.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Press",
 			"value": 0
@@ -89872,7 +90937,24 @@
 			"value": 3
 		}
 	],
-	"offline.UpdateOrderGroup.PlayerManagePhase": [],
+	"offline.UpdateOrderGroup.PlayerManagePhase": [
+		{
+			"name": "FASTEST",
+			"value": -45
+		},
+		{
+			"name": "Player",
+			"value": -44
+		},
+		{
+			"name": "Camera",
+			"value": -43
+		},
+		{
+			"name": "LATEST",
+			"value": -42
+		}
+	],
 	"offline.escape.EsTimerManager.TaskId": [
 		{
 			"name": "InvalidId",
@@ -90057,7 +91139,44 @@
 			"value": 3
 		}
 	],
-	"offline.UpdateOrderGroup.EnemyControlPhase": [],
+	"offline.UpdateOrderGroup.EnemyControlPhase": [
+		{
+			"name": "FASTEST",
+			"value": -53
+		},
+		{
+			"name": "Param",
+			"value": -52
+		},
+		{
+			"name": "Think",
+			"value": -51
+		},
+		{
+			"name": "PreControl",
+			"value": -50
+		},
+		{
+			"name": "Control",
+			"value": -49
+		},
+		{
+			"name": "Sensor",
+			"value": -48
+		},
+		{
+			"name": "PostControl",
+			"value": -47
+		},
+		{
+			"name": "Last",
+			"value": -46
+		},
+		{
+			"name": "LATEST",
+			"value": -45
+		}
+	],
 	"via.CoreEntry.VrDeviceRequirement": [
 		{
 			"name": "No",
@@ -90246,124 +91365,127 @@
 			"value": 1
 		}
 	],
-	"via.SystemServiceCaps": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "Language",
-			"value": 1
-		},
-		{
-			"name": "DateFormat",
-			"value": 2
-		},
-		{
-			"name": "TimeFormat",
-			"value": 4
-		},
-		{
-			"name": "TimeZoneOffset",
-			"value": 8
-		},
-		{
-			"name": "SummerTime",
-			"value": 16
-		},
-		{
-			"name": "SystemUiOverlay",
-			"value": 32
-		},
-		{
-			"name": "BackgroundExecution",
-			"value": 64
-		},
-		{
-			"name": "ApplicationSuspend",
-			"value": 128
-		},
-		{
-			"name": "ApplicationResume",
-			"value": 256
-		},
-		{
-			"name": "GetDisplaySafeAreaRatio",
-			"value": 512
-		},
-		{
-			"name": "SplashScreenControl",
-			"value": 1024
-		},
-		{
-			"name": "ScreenSaverControl",
-			"value": 2048
-		},
-		{
-			"name": "ApplicationParameter",
-			"value": 4096
-		},
-		{
-			"name": "SkuFlag",
-			"value": 8192
-		},
-		{
-			"name": "ResetVrPosition",
-			"value": 16384
-		},
-		{
-			"name": "OpenShareMenu",
-			"value": 32768
-		},
-		{
-			"name": "VideoRecorder",
-			"value": 65536
-		},
-		{
-			"name": "ApplicationActivate",
-			"value": 131072
-		},
-		{
-			"name": "ApplicationDeactivate",
-			"value": 262144
-		},
-		{
-			"name": "Country",
-			"value": 524288
-		},
-		{
-			"name": "AccountPicker",
-			"value": 1048576
-		},
-		{
-			"name": "Geography",
-			"value": 4194304
-		},
-		{
-			"name": "SetScreenBrightness",
-			"value": 8388608
-		},
-		{
-			"name": "GetApplicationVersion",
-			"value": 8388608
-		},
-		{
-			"name": "ApplicationExitRequestControl",
-			"value": 16777216
-		},
-		{
-			"name": "NoticeScreenShownControl",
-			"value": 33554432
-		},
-		{
-			"name": "InputIdleSectionControl",
-			"value": 67108864
-		},
-		{
-			"name": "DyingMessage",
-			"value": 134217728
-		}
-	],
+	"via.SystemServiceCaps": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "Language",
+				"value": 1
+			},
+			{
+				"name": "DateFormat",
+				"value": 2
+			},
+			{
+				"name": "TimeFormat",
+				"value": 4
+			},
+			{
+				"name": "TimeZoneOffset",
+				"value": 8
+			},
+			{
+				"name": "SummerTime",
+				"value": 16
+			},
+			{
+				"name": "SystemUiOverlay",
+				"value": 32
+			},
+			{
+				"name": "BackgroundExecution",
+				"value": 64
+			},
+			{
+				"name": "ApplicationSuspend",
+				"value": 128
+			},
+			{
+				"name": "ApplicationResume",
+				"value": 256
+			},
+			{
+				"name": "GetDisplaySafeAreaRatio",
+				"value": 512
+			},
+			{
+				"name": "SplashScreenControl",
+				"value": 1024
+			},
+			{
+				"name": "ScreenSaverControl",
+				"value": 2048
+			},
+			{
+				"name": "ApplicationParameter",
+				"value": 4096
+			},
+			{
+				"name": "SkuFlag",
+				"value": 8192
+			},
+			{
+				"name": "ResetVrPosition",
+				"value": 16384
+			},
+			{
+				"name": "OpenShareMenu",
+				"value": 32768
+			},
+			{
+				"name": "VideoRecorder",
+				"value": 65536
+			},
+			{
+				"name": "ApplicationActivate",
+				"value": 131072
+			},
+			{
+				"name": "ApplicationDeactivate",
+				"value": 262144
+			},
+			{
+				"name": "Country",
+				"value": 524288
+			},
+			{
+				"name": "AccountPicker",
+				"value": 1048576
+			},
+			{
+				"name": "Geography",
+				"value": 4194304
+			},
+			{
+				"name": "SetScreenBrightness",
+				"value": 8388608
+			},
+			{
+				"name": "GetApplicationVersion",
+				"value": 8388608
+			},
+			{
+				"name": "ApplicationExitRequestControl",
+				"value": 16777216
+			},
+			{
+				"name": "NoticeScreenShownControl",
+				"value": 33554432
+			},
+			{
+				"name": "InputIdleSectionControl",
+				"value": 67108864
+			},
+			{
+				"name": "DyingMessage",
+				"value": 134217728
+			}
+		]
+	},
 	"offline.gimmick.action.GimmickStatueOfWisdomControl.Rno": [
 		{
 			"name": "INIT",
@@ -91038,6 +92160,10 @@
 		{
 			"name": "Calibrating",
 			"value": 3
+		},
+		{
+			"name": "ErrorGetResultDataFailed",
+			"value": -1
 		}
 	],
 	"via.render.Stamp.StampBlendMethod": [
@@ -91070,92 +92196,95 @@
 			"value": 33
 		}
 	],
-	"offline.navigation.Definition.Attr1": [
-		{
-			"name": "Door",
-			"value": 1
-		},
-		{
-			"name": "Ladder",
-			"value": 2
-		},
-		{
-			"name": "Box",
-			"value": 4
-		},
-		{
-			"name": "G2Jump",
-			"value": 8
-		},
-		{
-			"name": "Step",
-			"value": 16
-		},
-		{
-			"name": "Ladder_Upper",
-			"value": 32
-		},
-		{
-			"name": "Ladder_Lower",
-			"value": 64
-		},
-		{
-			"name": "Edge_Upper",
-			"value": 128
-		},
-		{
-			"name": "Edge_Lower",
-			"value": 256
-		},
-		{
-			"name": "Edge",
-			"value": 512
-		},
-		{
-			"name": "Detour00",
-			"value": 1024
-		},
-		{
-			"name": "Detour01",
-			"value": 2048
-		},
-		{
-			"name": "Licker",
-			"value": 4096
-		},
-		{
-			"name": "Step1M",
-			"value": 8192
-		},
-		{
-			"name": "Step1M_Up",
-			"value": 16384
-		},
-		{
-			"name": "Step1M_Down",
-			"value": 32768
-		},
-		{
-			"name": "GimmickPassingThrough",
-			"value": 65536
-		},
-		{
-			"name": "GimmickJumpOver",
-			"value": 131072
-		},
-		{
-			"name": "GimmickNemesisPassingThrough",
-			"value": 262144
-		},
-		{
-			"name": "GimmickEm3500PassingThrough",
-			"value": 524288
-		},
-		{
-			"name": "GimmickHunterBetaJumpOver",
-			"value": 1048576
-		}
-	],
+	"offline.navigation.Definition.Attr1": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Door",
+				"value": 1
+			},
+			{
+				"name": "Ladder",
+				"value": 2
+			},
+			{
+				"name": "Box",
+				"value": 4
+			},
+			{
+				"name": "G2Jump",
+				"value": 8
+			},
+			{
+				"name": "Step",
+				"value": 16
+			},
+			{
+				"name": "Ladder_Upper",
+				"value": 32
+			},
+			{
+				"name": "Ladder_Lower",
+				"value": 64
+			},
+			{
+				"name": "Edge_Upper",
+				"value": 128
+			},
+			{
+				"name": "Edge_Lower",
+				"value": 256
+			},
+			{
+				"name": "Edge",
+				"value": 512
+			},
+			{
+				"name": "Detour00",
+				"value": 1024
+			},
+			{
+				"name": "Detour01",
+				"value": 2048
+			},
+			{
+				"name": "Licker",
+				"value": 4096
+			},
+			{
+				"name": "Step1M",
+				"value": 8192
+			},
+			{
+				"name": "Step1M_Up",
+				"value": 16384
+			},
+			{
+				"name": "Step1M_Down",
+				"value": 32768
+			},
+			{
+				"name": "GimmickPassingThrough",
+				"value": 65536
+			},
+			{
+				"name": "GimmickJumpOver",
+				"value": 131072
+			},
+			{
+				"name": "GimmickNemesisPassingThrough",
+				"value": 262144
+			},
+			{
+				"name": "GimmickEm3500PassingThrough",
+				"value": 524288
+			},
+			{
+				"name": "GimmickHunterBetaJumpOver",
+				"value": 1048576
+			}
+		]
+	},
 	"offline.enemy.em0000.RoleMotionID.RailingFall": [
 		{
 			"name": "RAILING_FALL_FENCE",
@@ -91314,40 +92443,43 @@
 			"value": 2
 		}
 	],
-	"System.Reflection.GenericParameterAttributes": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "VarianceMask",
-			"value": 3
-		},
-		{
-			"name": "Covariant",
-			"value": 1
-		},
-		{
-			"name": "Contravariant",
-			"value": 2
-		},
-		{
-			"name": "SpecialConstraintMask",
-			"value": 28
-		},
-		{
-			"name": "ReferenceTypeConstraint",
-			"value": 4
-		},
-		{
-			"name": "NotNullableValueTypeConstraint",
-			"value": 8
-		},
-		{
-			"name": "DefaultConstructorConstraint",
-			"value": 16
-		}
-	],
+	"System.Reflection.GenericParameterAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "VarianceMask",
+				"value": 3
+			},
+			{
+				"name": "Covariant",
+				"value": 1
+			},
+			{
+				"name": "Contravariant",
+				"value": 2
+			},
+			{
+				"name": "SpecialConstraintMask",
+				"value": 28
+			},
+			{
+				"name": "ReferenceTypeConstraint",
+				"value": 4
+			},
+			{
+				"name": "NotNullableValueTypeConstraint",
+				"value": 8
+			},
+			{
+				"name": "DefaultConstructorConstraint",
+				"value": 16
+			}
+		]
+	},
 	"via.os.FileAttr": [
 		{
 			"name": "Read",
@@ -92512,16 +93644,19 @@
 			"value": 2
 		}
 	],
-	"via.hid.VirtualDeviceOwnerType": [
-		{
-			"name": "VirtualInput",
-			"value": 1
-		},
-		{
-			"name": "RemoteInput",
-			"value": 2
-		}
-	],
+	"via.hid.VirtualDeviceOwnerType": {
+		"flags": true,
+		"values": [
+			{
+				"name": "VirtualInput",
+				"value": 1
+			},
+			{
+				"name": "RemoteInput",
+				"value": 2
+			}
+		]
+	},
 	"offline.CollisionDefine.HitPriority": [
 		{
 			"name": "Priority_00",
@@ -92644,28 +93779,31 @@
 			"value": 7
 		}
 	],
-	"offline.CollisionDefine.AttackEnchantAttribute": [
-		{
-			"name": "Poison",
-			"value": 1
-		},
-		{
-			"name": "Acid",
-			"value": 2
-		},
-		{
-			"name": "Burn",
-			"value": 4
-		},
-		{
-			"name": "Electric",
-			"value": 8
-		},
-		{
-			"name": "PairLinkRay",
-			"value": 16
-		}
-	],
+	"offline.CollisionDefine.AttackEnchantAttribute": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Poison",
+				"value": 1
+			},
+			{
+				"name": "Acid",
+				"value": 2
+			},
+			{
+				"name": "Burn",
+				"value": 4
+			},
+			{
+				"name": "Electric",
+				"value": 8
+			},
+			{
+				"name": "PairLinkRay",
+				"value": 16
+			}
+		]
+	},
 	"via.geometry.BrushPrimitive": [
 		{
 			"name": "Box",
@@ -92730,24 +93868,27 @@
 			"value": 2
 		}
 	],
-	"offline.fsmv2.OwnerFsmComponentType": [
-		{
-			"name": "Fsm",
-			"value": 1
-		},
-		{
-			"name": "MotionFsm",
-			"value": 2
-		},
-		{
-			"name": "MotionJackFsm",
-			"value": 4
-		},
-		{
-			"name": "Other",
-			"value": 1073741824
-		}
-	],
+	"offline.fsmv2.OwnerFsmComponentType": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Fsm",
+				"value": 1
+			},
+			{
+				"name": "MotionFsm",
+				"value": 2
+			},
+			{
+				"name": "MotionJackFsm",
+				"value": 4
+			},
+			{
+				"name": "Other",
+				"value": 1073741824
+			}
+		]
+	},
 	"offline.SurvivorDefine.Damage.Type": [
 		{
 			"name": "None",
@@ -93312,6 +94453,10 @@
 	],
 	"offline.escape.gimmick.action.EsGimmickRailCannonSub.GuiStateIndex": [
 		{
+			"name": "Standby",
+			"value": -1
+		},
+		{
 			"name": "ReadyFirstShoot",
 			"value": 0
 		},
@@ -93488,48 +94633,51 @@
 			"value": 2
 		}
 	],
-	"offline.effect.script.GroupFlag": [
-		{
-			"name": "Player",
-			"value": 1
-		},
-		{
-			"name": "Enemy",
-			"value": 2
-		},
-		{
-			"name": "Item",
-			"value": 8
-		},
-		{
-			"name": "Weapon",
-			"value": 4
-		},
-		{
-			"name": "Prop",
-			"value": 16
-		},
-		{
-			"name": "Etc",
-			"value": 32
-		},
-		{
-			"name": "Vfx",
-			"value": 64
-		},
-		{
-			"name": "Camera",
-			"value": 128
-		},
-		{
-			"name": "ActionPoint",
-			"value": 256
-		},
-		{
-			"name": "EventChara",
-			"value": 512
-		}
-	],
+	"offline.effect.script.GroupFlag": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Player",
+				"value": 1
+			},
+			{
+				"name": "Enemy",
+				"value": 2
+			},
+			{
+				"name": "Item",
+				"value": 8
+			},
+			{
+				"name": "Weapon",
+				"value": 4
+			},
+			{
+				"name": "Prop",
+				"value": 16
+			},
+			{
+				"name": "Etc",
+				"value": 32
+			},
+			{
+				"name": "Vfx",
+				"value": 64
+			},
+			{
+				"name": "Camera",
+				"value": 128
+			},
+			{
+				"name": "ActionPoint",
+				"value": 256
+			},
+			{
+				"name": "EventChara",
+				"value": 512
+			}
+		]
+	},
 	"via.render.UIColorCorrect.SourceType": [
 		{
 			"name": "LDRPostProcess",
@@ -93931,6 +95079,10 @@
 		}
 	],
 	"offline.AssetPackagePair.GimmickType": [
+		{
+			"name": "UNSET",
+			"value": -1
+		},
 		{
 			"name": "WINDOW",
 			"value": 0
@@ -94442,20 +95594,23 @@
 			"value": 4
 		}
 	],
-	"offline.effect.script.RecordSystem.RecordOrder.OrderTypeEnum": [
-		{
-			"name": "Stamp",
-			"value": 1
-		},
-		{
-			"name": "Decal",
-			"value": 2
-		},
-		{
-			"name": "StampAndDecal",
-			"value": 3
-		}
-	],
+	"offline.effect.script.RecordSystem.RecordOrder.OrderTypeEnum": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Stamp",
+				"value": 1
+			},
+			{
+				"name": "Decal",
+				"value": 2
+			},
+			{
+				"name": "StampAndDecal",
+				"value": 3
+			}
+		]
+	},
 	"via.landscape.path.InterpolateType": [
 		{
 			"name": "Bezier",
@@ -95242,6 +96397,10 @@
 	],
 	"via.render.ForceShaderLod": [
 		{
+			"name": "ForceShaderLod_None",
+			"value": -1
+		},
+		{
 			"name": "ForceShaderLod_0",
 			"value": 0
 		},
@@ -95274,16 +96433,19 @@
 			"value": 7
 		}
 	],
-	"offline.SurvivorAssignManager.TransactionOption": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "KeepPlayerPosition",
-			"value": 1
-		}
-	],
+	"offline.SurvivorAssignManager.TransactionOption": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "KeepPlayerPosition",
+				"value": 1
+			}
+		]
+	},
 	"offline.escape.enemy.em9300.fsmv2.action.EsEm9300FsmAction_SceArmR_AttackBlendRate.MulAttackBlendRateName": [
 		{
 			"name": "L_SceArm",
@@ -96038,6 +97200,10 @@
 	],
 	"offline.ActorDefine.ActorType": [
 		{
+			"name": "INVALID",
+			"value": -1
+		},
+		{
 			"name": "PL0000",
 			"value": 0
 		},
@@ -96276,7 +97442,120 @@
 			"value": 7
 		}
 	],
-	"offline.effect.script.UpdateOrder": [],
+	"offline.effect.script.UpdateOrder": [
+		{
+			"name": "BaseOrder",
+			"value": -1000
+		},
+		{
+			"name": "Provider",
+			"value": -999
+		},
+		{
+			"name": "ObjectEffectManager",
+			"value": -998
+		},
+		{
+			"name": "EnvEffectManager",
+			"value": -997
+		},
+		{
+			"name": "EffectParentChecker",
+			"value": -996
+		},
+		{
+			"name": "EffectTimelineChecker",
+			"value": -995
+		},
+		{
+			"name": "EPVStandardCameraFollowerLate",
+			"value": -994
+		},
+		{
+			"name": "PostMainCameraEffect",
+			"value": -993
+		},
+		{
+			"name": "EPVExpertCommon",
+			"value": -992
+		},
+		{
+			"name": "EPVExpertAuto",
+			"value": -991
+		},
+		{
+			"name": "EPVExpertCharacterBlood",
+			"value": -990
+		},
+		{
+			"name": "EPVExpertDestruction",
+			"value": -989
+		},
+		{
+			"name": "EPVExpertExplosion",
+			"value": -988
+		},
+		{
+			"name": "EPVExpertFootLanding",
+			"value": -987
+		},
+		{
+			"name": "EPVExpertGunSmoke",
+			"value": -986
+		},
+		{
+			"name": "EPVExpertObjectLanding",
+			"value": -985
+		},
+		{
+			"name": "EPVExpertPartsDamage",
+			"value": -984
+		},
+		{
+			"name": "EPVExpertWeaponLanding",
+			"value": -983
+		},
+		{
+			"name": "EPVExpertMuzzleFlash",
+			"value": -982
+		},
+		{
+			"name": "LoadZone",
+			"value": -981
+		},
+		{
+			"name": "EmitZoneGroup",
+			"value": -980
+		},
+		{
+			"name": "EmitZone",
+			"value": -979
+		},
+		{
+			"name": "CullingZoneGroup",
+			"value": -978
+		},
+		{
+			"name": "CullingZone",
+			"value": -977
+		},
+		{
+			"name": "EventEffectController",
+			"value": -976
+		},
+		{
+			"name": "EventEffectManager",
+			"value": -975
+		},
+		{
+			"name": "EffectManager",
+			"value": -974
+		},
+		{
+			"name": "EffectContainer",
+			"value": -973
+		}
+	],
 	"via.network.wrangler.BlobType": [
 		{
 			"name": "Unknown",
@@ -96359,105 +97638,112 @@
 			"value": 2
 		}
 	],
-	"System.Reflection.MethodAttributes": [
-		{
-			"name": "MemberAccessMask",
-			"value": 7
-		},
-		{
-			"name": "PrivateScope",
-			"value": 0
-		},
-		{
-			"name": "Private",
-			"value": 1
-		},
-		{
-			"name": "FamANDAssem",
-			"value": 2
-		},
-		{
-			"name": "Assembly",
-			"value": 3
-		},
-		{
-			"name": "Family",
-			"value": 4
-		},
-		{
-			"name": "FamORAssem",
-			"value": 5
-		},
-		{
-			"name": "Public",
-			"value": 6
-		},
-		{
-			"name": "Static",
-			"value": 16
-		},
-		{
-			"name": "Final",
-			"value": 32
-		},
-		{
-			"name": "Virtual",
-			"value": 64
-		},
-		{
-			"name": "HideBySig",
-			"value": 128
-		},
-		{
-			"name": "CheckAccessOnOverride",
-			"value": 512
-		},
-		{
-			"name": "VtableLayoutMask",
-			"value": 256
-		},
-		{
-			"name": "ReuseSlot",
-			"value": 0
-		},
-		{
-			"name": "NewSlot",
-			"value": 256
-		},
-		{
-			"name": "Abstract",
-			"value": 1024
-		},
-		{
-			"name": "SpecialName",
-			"value": 2048
-		},
-		{
-			"name": "PinvokeImpl",
-			"value": 8192
-		},
-		{
-			"name": "UnmanagedExport",
-			"value": 8
-		},
-		{
-			"name": "RTSpecialName",
-			"value": 4096
-		},
-		{
-			"name": "HasSecurity",
-			"value": 16384
-		},
-		{
-			"name": "RequireSecObject",
-			"value": 32768
-		},
-		{
-			"name": "ReservedMask",
-			"value": 53248
-		}
-	],
+	"System.Reflection.MethodAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "MemberAccessMask",
+				"value": 7
+			},
+			{
+				"name": "PrivateScope",
+				"value": 0
+			},
+			{
+				"name": "Private",
+				"value": 1
+			},
+			{
+				"name": "FamANDAssem",
+				"value": 2
+			},
+			{
+				"name": "Assembly",
+				"value": 3
+			},
+			{
+				"name": "Family",
+				"value": 4
+			},
+			{
+				"name": "FamORAssem",
+				"value": 5
+			},
+			{
+				"name": "Public",
+				"value": 6
+			},
+			{
+				"name": "Static",
+				"value": 16
+			},
+			{
+				"name": "Final",
+				"value": 32
+			},
+			{
+				"name": "Virtual",
+				"value": 64
+			},
+			{
+				"name": "HideBySig",
+				"value": 128
+			},
+			{
+				"name": "CheckAccessOnOverride",
+				"value": 512
+			},
+			{
+				"name": "VtableLayoutMask",
+				"value": 256
+			},
+			{
+				"name": "ReuseSlot",
+				"value": 0
+			},
+			{
+				"name": "NewSlot",
+				"value": 256
+			},
+			{
+				"name": "Abstract",
+				"value": 1024
+			},
+			{
+				"name": "SpecialName",
+				"value": 2048
+			},
+			{
+				"name": "PinvokeImpl",
+				"value": 8192
+			},
+			{
+				"name": "UnmanagedExport",
+				"value": 8
+			},
+			{
+				"name": "RTSpecialName",
+				"value": 4096
+			},
+			{
+				"name": "HasSecurity",
+				"value": 16384
+			},
+			{
+				"name": "RequireSecObject",
+				"value": 32768
+			},
+			{
+				"name": "ReservedMask",
+				"value": 53248
+			}
+		]
+	},
 	"offline.gui.GimmickKeyInputGuiBehavior.KeyType": [
+		{
+			"name": "NONE",
+			"value": -1
+		},
 		{
 			"name": "ABC",
 			"value": 0
@@ -96512,6 +97798,10 @@
 		}
 	],
 	"offline.escape.enemy.tracks.Em7000EsColliderTrack.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Press",
 			"value": 0
@@ -96921,28 +98211,31 @@
 			"value": 5
 		}
 	],
-	"offline.CollisionDefine.AttackAttribute": [
-		{
-			"name": "INFINITE_HIT",
-			"value": 1
-		},
-		{
-			"name": "OWNER_HIT",
-			"value": 2
-		},
-		{
-			"name": "NOT_KILL",
-			"value": 4
-		},
-		{
-			"name": "THROUGH_TERRAIN",
-			"value": 8
-		},
-		{
-			"name": "DIS_SPIRITS_UP_RATE",
-			"value": 16
-		}
-	],
+	"offline.CollisionDefine.AttackAttribute": {
+		"flags": true,
+		"values": [
+			{
+				"name": "INFINITE_HIT",
+				"value": 1
+			},
+			{
+				"name": "OWNER_HIT",
+				"value": 2
+			},
+			{
+				"name": "NOT_KILL",
+				"value": 4
+			},
+			{
+				"name": "THROUGH_TERRAIN",
+				"value": 8
+			},
+			{
+				"name": "DIS_SPIRITS_UP_RATE",
+				"value": 16
+			}
+		]
+	},
 	"offline.gamemastering.item.Type": [
 		{
 			"name": "Invalid",
@@ -97737,88 +99030,91 @@
 			"value": 5
 		}
 	],
-	"System.Reflection.BindingFlags": [
-		{
-			"name": "Default",
-			"value": 0
-		},
-		{
-			"name": "IgnoreCase",
-			"value": 1
-		},
-		{
-			"name": "DeclaredOnly",
-			"value": 2
-		},
-		{
-			"name": "Instance",
-			"value": 4
-		},
-		{
-			"name": "Static",
-			"value": 8
-		},
-		{
-			"name": "Public",
-			"value": 16
-		},
-		{
-			"name": "NonPublic",
-			"value": 32
-		},
-		{
-			"name": "FlattenHierarchy",
-			"value": 64
-		},
-		{
-			"name": "InvokeMethod",
-			"value": 256
-		},
-		{
-			"name": "CreateInstance",
-			"value": 512
-		},
-		{
-			"name": "GetField",
-			"value": 1024
-		},
-		{
-			"name": "SetField",
-			"value": 2048
-		},
-		{
-			"name": "GetProperty",
-			"value": 4096
-		},
-		{
-			"name": "SetProperty",
-			"value": 8192
-		},
-		{
-			"name": "PutDispProperty",
-			"value": 16384
-		},
-		{
-			"name": "PutRefDispProperty",
-			"value": 32768
-		},
-		{
-			"name": "ExactBinding",
-			"value": 65536
-		},
-		{
-			"name": "SuppressChangeType",
-			"value": 131072
-		},
-		{
-			"name": "OptionalParamBinding",
-			"value": 262144
-		},
-		{
-			"name": "IgnoreReturn",
-			"value": 16777216
-		}
-	],
+	"System.Reflection.BindingFlags": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Default",
+				"value": 0
+			},
+			{
+				"name": "IgnoreCase",
+				"value": 1
+			},
+			{
+				"name": "DeclaredOnly",
+				"value": 2
+			},
+			{
+				"name": "Instance",
+				"value": 4
+			},
+			{
+				"name": "Static",
+				"value": 8
+			},
+			{
+				"name": "Public",
+				"value": 16
+			},
+			{
+				"name": "NonPublic",
+				"value": 32
+			},
+			{
+				"name": "FlattenHierarchy",
+				"value": 64
+			},
+			{
+				"name": "InvokeMethod",
+				"value": 256
+			},
+			{
+				"name": "CreateInstance",
+				"value": 512
+			},
+			{
+				"name": "GetField",
+				"value": 1024
+			},
+			{
+				"name": "SetField",
+				"value": 2048
+			},
+			{
+				"name": "GetProperty",
+				"value": 4096
+			},
+			{
+				"name": "SetProperty",
+				"value": 8192
+			},
+			{
+				"name": "PutDispProperty",
+				"value": 16384
+			},
+			{
+				"name": "PutRefDispProperty",
+				"value": 32768
+			},
+			{
+				"name": "ExactBinding",
+				"value": 65536
+			},
+			{
+				"name": "SuppressChangeType",
+				"value": 131072
+			},
+			{
+				"name": "OptionalParamBinding",
+				"value": 262144
+			},
+			{
+				"name": "IgnoreReturn",
+				"value": 16777216
+			}
+		]
+	},
 	"offline.effect.script.RenderTargetTextureManager.RTTRequestState": [
 		{
 			"name": "Invalid",
@@ -97838,6 +99134,58 @@
 		}
 	],
 	"offline.UpdateOrderGroup.Phase": [
+		{
+			"name": "FASTEST",
+			"value": -115
+		},
+		{
+			"name": "HeadSystem",
+			"value": -114
+		},
+		{
+			"name": "Screen",
+			"value": -87
+		},
+		{
+			"name": "Scene",
+			"value": -82
+		},
+		{
+			"name": "Map",
+			"value": -76
+		},
+		{
+			"name": "Positioning",
+			"value": -62
+		},
+		{
+			"name": "EnemyManage",
+			"value": -57
+		},
+		{
+			"name": "EnemyControl",
+			"value": -53
+		},
+		{
+			"name": "PlayerManage",
+			"value": -45
+		},
+		{
+			"name": "PlayerControl",
+			"value": -42
+		},
+		{
+			"name": "CameraControl",
+			"value": -35
+		},
+		{
+			"name": "TailSystem",
+			"value": -25
+		},
+		{
+			"name": "Free",
+			"value": -5
+		},
 		{
 			"name": "LATEST",
 			"value": 120
@@ -98054,6 +99402,10 @@
 		}
 	],
 	"offline.escape.enemy.em1000.ParasiteState": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "IDLE",
 			"value": 0
@@ -98338,6 +99690,10 @@
 		}
 	],
 	"via.landscape.QuadTreeTextureEnum": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Heightmap",
 			"value": 0
@@ -98835,28 +100191,31 @@
 			"value": 2
 		}
 	],
-	"offline.gamemastering.network.StoreXB1.ProductItemTypes": [
-		{
-			"name": "App",
-			"value": 1
-		},
-		{
-			"name": "Consumable",
-			"value": 4
-		},
-		{
-			"name": "Durable",
-			"value": 8
-		},
-		{
-			"name": "Game",
-			"value": 1
-		},
-		{
-			"name": "GameDemo",
-			"value": 16
-		}
-	],
+	"offline.gamemastering.network.StoreXB1.ProductItemTypes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "App",
+				"value": 1
+			},
+			{
+				"name": "Consumable",
+				"value": 4
+			},
+			{
+				"name": "Durable",
+				"value": 8
+			},
+			{
+				"name": "Game",
+				"value": 1
+			},
+			{
+				"name": "GameDemo",
+				"value": 16
+			}
+		]
+	},
 	"via.network.core.InterfaceType": [
 		{
 			"name": "Unknown",
@@ -99067,7 +100426,32 @@
 			"value": 4
 		}
 	],
-	"offline.UpdateOrderGroup.PositioningPhase": [],
+	"offline.UpdateOrderGroup.PositioningPhase": [
+		{
+			"name": "FASTEST",
+			"value": -62
+		},
+		{
+			"name": "Press",
+			"value": -61
+		},
+		{
+			"name": "GroundFixer",
+			"value": -60
+		},
+		{
+			"name": "TransformInterpolator",
+			"value": -59
+		},
+		{
+			"name": "StayAreaController",
+			"value": -58
+		},
+		{
+			"name": "LATEST",
+			"value": -57
+		}
+	],
 	"offline.File.ID": [
 		{
 			"name": "Invalid",
@@ -100548,7 +101932,36 @@
 			"value": 1
 		}
 	],
-	"offline.UpdateOrderGroup.ScenePhase": [],
+	"offline.UpdateOrderGroup.ScenePhase": [
+		{
+			"name": "FASTEST",
+			"value": -82
+		},
+		{
+			"name": "GuiManager",
+			"value": -81
+		},
+		{
+			"name": "Gui",
+			"value": -80
+		},
+		{
+			"name": "CutSceneManager",
+			"value": -79
+		},
+		{
+			"name": "CutScene",
+			"value": -78
+		},
+		{
+			"name": "CutSceneActor",
+			"value": -77
+		},
+		{
+			"name": "LATEST",
+			"value": -76
+		}
+	],
 	"via.motion.ChainType": [
 		{
 			"name": "Chain",
@@ -100689,6 +102102,10 @@
 	],
 	"offline.GimmickRaccoonFigureManager.RaccoonID": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Raccoon_0",
 			"value": 0
 		},
@@ -100826,6 +102243,10 @@
 		}
 	],
 	"offline.EquipmentDefine.SubWeaponType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "None",
 			"value": 0
@@ -101143,6 +102564,10 @@
 	],
 	"offline.survivor.player.PlayerFacialController.SituationMode": [
 		{
+			"name": "NONE",
+			"value": -1
+		},
+		{
 			"name": "DEAD",
 			"value": 0
 		},
@@ -101340,6 +102765,10 @@
 		}
 	],
 	"offline.enemy.em0000.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Press_Survivor",
 			"value": 0
@@ -103353,88 +104782,91 @@
 			"value": 20
 		}
 	],
-	"via.ShareServiceCaps": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "ScreenShot",
-			"value": 1
-		},
-		{
-			"name": "ScreenShotControl",
-			"value": 2
-		},
-		{
-			"name": "ScreenShotRequest",
-			"value": 4
-		},
-		{
-			"name": "ScreenShotOverlayImage",
-			"value": 8
-		},
-		{
-			"name": "ScreenShotChangeOverlayImage",
-			"value": 16
-		},
-		{
-			"name": "VideoRecording",
-			"value": 32
-		},
-		{
-			"name": "VideoRecordingControl",
-			"value": 64
-		},
-		{
-			"name": "VideoRecordingRequest",
-			"value": 128
-		},
-		{
-			"name": "VideoRecordingOverlayImage",
-			"value": 256
-		},
-		{
-			"name": "VideoRecordingChangeOverlayImage",
-			"value": 512
-		},
-		{
-			"name": "GameLiveStreaming",
-			"value": 1024
-		},
-		{
-			"name": "GameLiveStreamingControl",
-			"value": 2048
-		},
-		{
-			"name": "GameLiveStreamingRequest",
-			"value": 4096
-		},
-		{
-			"name": "GameLiveStreamingStatusWatching",
-			"value": 8192
-		},
-		{
-			"name": "SharePlay",
-			"value": 16384
-		},
-		{
-			"name": "SharePlayControl",
-			"value": 32768
-		},
-		{
-			"name": "SharePlayStatusWatching",
-			"value": 65536
-		},
-		{
-			"name": "ShareUtility",
-			"value": 131072
-		},
-		{
-			"name": "ScreenShotShowFiles",
-			"value": 262144
-		}
-	],
+	"via.ShareServiceCaps": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "ScreenShot",
+				"value": 1
+			},
+			{
+				"name": "ScreenShotControl",
+				"value": 2
+			},
+			{
+				"name": "ScreenShotRequest",
+				"value": 4
+			},
+			{
+				"name": "ScreenShotOverlayImage",
+				"value": 8
+			},
+			{
+				"name": "ScreenShotChangeOverlayImage",
+				"value": 16
+			},
+			{
+				"name": "VideoRecording",
+				"value": 32
+			},
+			{
+				"name": "VideoRecordingControl",
+				"value": 64
+			},
+			{
+				"name": "VideoRecordingRequest",
+				"value": 128
+			},
+			{
+				"name": "VideoRecordingOverlayImage",
+				"value": 256
+			},
+			{
+				"name": "VideoRecordingChangeOverlayImage",
+				"value": 512
+			},
+			{
+				"name": "GameLiveStreaming",
+				"value": 1024
+			},
+			{
+				"name": "GameLiveStreamingControl",
+				"value": 2048
+			},
+			{
+				"name": "GameLiveStreamingRequest",
+				"value": 4096
+			},
+			{
+				"name": "GameLiveStreamingStatusWatching",
+				"value": 8192
+			},
+			{
+				"name": "SharePlay",
+				"value": 16384
+			},
+			{
+				"name": "SharePlayControl",
+				"value": 32768
+			},
+			{
+				"name": "SharePlayStatusWatching",
+				"value": 65536
+			},
+			{
+				"name": "ShareUtility",
+				"value": 131072
+			},
+			{
+				"name": "ScreenShotShowFiles",
+				"value": 262144
+			}
+		]
+	},
 	"offline.escape.enemy.EsEnemyModificationDefine.GrappleSafeRotationMode": [
 		{
 			"name": "Invalid",
@@ -104799,24 +106231,27 @@
 			"value": 11
 		}
 	],
-	"via.hid.gamePlayer.AutoPlayFlag": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "SkipDialog",
-			"value": 2
-		},
-		{
-			"name": "AutoAssign",
-			"value": 4
-		},
-		{
-			"name": "AutoCreateVirtualDevice",
-			"value": 8
-		}
-	],
+	"via.hid.gamePlayer.AutoPlayFlag": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "SkipDialog",
+				"value": 2
+			},
+			{
+				"name": "AutoAssign",
+				"value": 4
+			},
+			{
+				"name": "AutoCreateVirtualDevice",
+				"value": 8
+			}
+		]
+	},
 	"offline.escape.gimmick.action.EsGimmickRailCannonBase.MOT_TYPE": [
 		{
 			"name": "MOT_START",
@@ -104888,6 +106323,10 @@
 		}
 	],
 	"offline.escape.enemy.em3300.IKState": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "None",
 			"value": 0
@@ -105767,6 +107206,10 @@
 		{
 			"name": "Target3",
 			"value": 3
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"via.str.SplitSeparatorType": [
@@ -105957,6 +107400,10 @@
 		{
 			"name": "WholeBlendMode",
 			"value": 1610612736
+		},
+		{
+			"name": "FalloffFromTwoside",
+			"value": -2147483648
 		}
 	],
 	"via.navigation.ObstacleFilterInfo.FilterType": [
@@ -107579,16 +109026,19 @@
 			"value": 7
 		}
 	],
-	"System.Base64FormattingOptions": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "InsertLineBreaks",
-			"value": 1
-		}
-	],
+	"System.Base64FormattingOptions": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "InsertLineBreaks",
+				"value": 1
+			}
+		]
+	},
 	"offline.escape.enemy.em9000.MOTION_PATTERN": [
 		{
 			"name": "TargetLR",
@@ -107738,6 +109188,10 @@
 		}
 	],
 	"offline.EquipmentDefine.WeaponCategory": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Handgun",
 			"value": 0
@@ -108418,6 +109872,10 @@
 		}
 	],
 	"offline.gamemastering.RecordManager.ShopItemID": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "ITEM_00",
 			"value": 0
@@ -110301,6 +111759,10 @@
 		{
 			"name": "EV999",
 			"value": 20999
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"offline.gamemastering.Location.ID": [
@@ -111461,6 +112923,18 @@
 	],
 	"via.SharePlayControllerMode": [
 		{
+			"name": "Disable",
+			"value": -1
+		},
+		{
+			"name": "Failed",
+			"value": -2
+		},
+		{
+			"name": "Invalid",
+			"value": -3
+		},
+		{
 			"name": "WatchingHostPlay",
 			"value": 0
 		},
@@ -111995,76 +113469,79 @@
 			"value": 16
 		}
 	],
-	"via.HardwareServiceCaps": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "GeneralName",
-			"value": 1
-		},
-		{
-			"name": "InternalName",
-			"value": 2
-		},
-		{
-			"name": "CpuName",
-			"value": 4
-		},
-		{
-			"name": "Manufacturer",
-			"value": 8
-		},
-		{
-			"name": "BrandName",
-			"value": 16
-		},
-		{
-			"name": "IllegalDevice",
-			"value": 32
-		},
-		{
-			"name": "BatteryState",
-			"value": 64
-		},
-		{
-			"name": "BoardName",
-			"value": 128
-		},
-		{
-			"name": "Bootloader",
-			"value": 256
-		},
-		{
-			"name": "StorageSize",
-			"value": 512
-		},
-		{
-			"name": "ExternalStorageSize",
-			"value": 1024
-		},
-		{
-			"name": "PhysicalCoreNumber",
-			"value": 2048
-		},
-		{
-			"name": "LogicalCoreNumber",
-			"value": 4096
-		},
-		{
-			"name": "BaseFrequency",
-			"value": 8192
-		},
-		{
-			"name": "RamSize",
-			"value": 16384
-		},
-		{
-			"name": "ThermalState",
-			"value": 32768
-		}
-	],
+	"via.HardwareServiceCaps": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "GeneralName",
+				"value": 1
+			},
+			{
+				"name": "InternalName",
+				"value": 2
+			},
+			{
+				"name": "CpuName",
+				"value": 4
+			},
+			{
+				"name": "Manufacturer",
+				"value": 8
+			},
+			{
+				"name": "BrandName",
+				"value": 16
+			},
+			{
+				"name": "IllegalDevice",
+				"value": 32
+			},
+			{
+				"name": "BatteryState",
+				"value": 64
+			},
+			{
+				"name": "BoardName",
+				"value": 128
+			},
+			{
+				"name": "Bootloader",
+				"value": 256
+			},
+			{
+				"name": "StorageSize",
+				"value": 512
+			},
+			{
+				"name": "ExternalStorageSize",
+				"value": 1024
+			},
+			{
+				"name": "PhysicalCoreNumber",
+				"value": 2048
+			},
+			{
+				"name": "LogicalCoreNumber",
+				"value": 4096
+			},
+			{
+				"name": "BaseFrequency",
+				"value": 8192
+			},
+			{
+				"name": "RamSize",
+				"value": 16384
+			},
+			{
+				"name": "ThermalState",
+				"value": 32768
+			}
+		]
+	},
 	"offline.gamemastering.MovieManager.PlayingMovie": [
 		{
 			"name": "True",
@@ -113249,6 +114726,10 @@
 	],
 	"offline.EsUIShopUserData.ShopCategory": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Weapon",
 			"value": 0
 		},
@@ -113266,6 +114747,10 @@
 		}
 	],
 	"offline.escape.enemy.em9300.CancelFlagTrack": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "EnableNextComboAttack",
 			"value": 0
@@ -114494,6 +115979,10 @@
 		}
 	],
 	"offline.enemy.em3000.RequestSetID": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "PRESS_SURVIVOR",
 			"value": 0
@@ -115853,6 +117342,10 @@
 	],
 	"offline.enemy.em0000.Em0000DropParts.DelayBreakStatus": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Hang",
 			"value": 0
 		},
@@ -116067,40 +117560,43 @@
 			"value": 2
 		}
 	],
-	"via.gui.MouseButton": [
-		{
-			"name": "NONE",
-			"value": 0
-		},
-		{
-			"name": "L",
-			"value": 1
-		},
-		{
-			"name": "R",
-			"value": 2
-		},
-		{
-			"name": "C",
-			"value": 4
-		},
-		{
-			"name": "UP",
-			"value": 8
-		},
-		{
-			"name": "DOWN",
-			"value": 16
-		},
-		{
-			"name": "EX0",
-			"value": 32
-		},
-		{
-			"name": "EX1",
-			"value": 64
-		}
-	],
+	"via.gui.MouseButton": {
+		"flags": true,
+		"values": [
+			{
+				"name": "NONE",
+				"value": 0
+			},
+			{
+				"name": "L",
+				"value": 1
+			},
+			{
+				"name": "R",
+				"value": 2
+			},
+			{
+				"name": "C",
+				"value": 4
+			},
+			{
+				"name": "UP",
+				"value": 8
+			},
+			{
+				"name": "DOWN",
+				"value": 16
+			},
+			{
+				"name": "EX0",
+				"value": 32
+			},
+			{
+				"name": "EX1",
+				"value": 64
+			}
+		]
+	},
 	"offline.LookAtDefine.GraphStateKind": [
 		{
 			"name": "Zero",
@@ -116318,6 +117814,10 @@
 		}
 	],
 	"offline.survivor.player.PlayerFacialController.BreathingMode": [
+		{
+			"name": "NONE",
+			"value": -1
+		},
 		{
 			"name": "RUN",
 			"value": 0
@@ -117295,32 +118795,35 @@
 			"value": 1
 		}
 	],
-	"offline.EnvironmentStandbyController.FolderActivateReason": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "SceneActivate",
-			"value": 1
-		},
-		{
-			"name": "DynamicSpaceConnection",
-			"value": 4
-		},
-		{
-			"name": "LinkDraw",
-			"value": 8
-		},
-		{
-			"name": "EventSpecialControl",
-			"value": 65536
-		},
-		{
-			"name": "NormalControlMask",
-			"value": 13
-		}
-	],
+	"offline.EnvironmentStandbyController.FolderActivateReason": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "SceneActivate",
+				"value": 1
+			},
+			{
+				"name": "DynamicSpaceConnection",
+				"value": 4
+			},
+			{
+				"name": "LinkDraw",
+				"value": 8
+			},
+			{
+				"name": "EventSpecialControl",
+				"value": 65536
+			},
+			{
+				"name": "NormalControlMask",
+				"value": 13
+			}
+		]
+	},
 	"offline.fsmv2.condition.CheckCameraMode.CameraMode": [
 		{
 			"name": "NEW",
@@ -117335,28 +118838,31 @@
 			"value": 2
 		}
 	],
-	"offline.network.service.StoreServiceControllerForXB1.ProductItemTypes": [
-		{
-			"name": "App",
-			"value": 1
-		},
-		{
-			"name": "Consumable",
-			"value": 4
-		},
-		{
-			"name": "Durable",
-			"value": 8
-		},
-		{
-			"name": "Game",
-			"value": 1
-		},
-		{
-			"name": "GameDemo",
-			"value": 16
-		}
-	],
+	"offline.network.service.StoreServiceControllerForXB1.ProductItemTypes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "App",
+				"value": 1
+			},
+			{
+				"name": "Consumable",
+				"value": 4
+			},
+			{
+				"name": "Durable",
+				"value": 8
+			},
+			{
+				"name": "Game",
+				"value": 1
+			},
+			{
+				"name": "GameDemo",
+				"value": 16
+			}
+		]
+	},
 	"via.render.RenderTargetTextureResource.ResolutionType": [
 		{
 			"name": "Absolute",
@@ -118265,7 +119771,68 @@
 			"value": 2
 		}
 	],
-	"offline.UpdateOrderGroup.MapPhase": [],
+	"offline.UpdateOrderGroup.MapPhase": [
+		{
+			"name": "FASTEST",
+			"value": -76
+		},
+		{
+			"name": "ScenarioController",
+			"value": -75
+		},
+		{
+			"name": "GimmickInteractManager",
+			"value": -74
+		},
+		{
+			"name": "GimmickManager",
+			"value": -73
+		},
+		{
+			"name": "GimmickItemPositions",
+			"value": -72
+		},
+		{
+			"name": "GimmickTrigger",
+			"value": -71
+		},
+		{
+			"name": "GimmickActionPre",
+			"value": -70
+		},
+		{
+			"name": "GimmickActionControl",
+			"value": -69
+		},
+		{
+			"name": "GimmickActionBodyBeforeEnemy",
+			"value": -68
+		},
+		{
+			"name": "GimmickActionBody",
+			"value": -67
+		},
+		{
+			"name": "UiMapGUI",
+			"value": -66
+		},
+		{
+			"name": "FsmStateManager",
+			"value": -65
+		},
+		{
+			"name": "FsmStateControl",
+			"value": -64
+		},
+		{
+			"name": "AfterFsmStateControl",
+			"value": -63
+		},
+		{
+			"name": "LATEST",
+			"value": -62
+		}
+	],
 	"via.hid.hmd.Morpheus.VrModeStatusCheckTiming": [
 		{
 			"name": "VrTrackerStarted",
@@ -118635,6 +120202,26 @@
 		{
 			"name": "Nothing",
 			"value": 0
+		},
+		{
+			"name": "NotSupported",
+			"value": -1
+		},
+		{
+			"name": "InvalidParam",
+			"value": -2
+		},
+		{
+			"name": "InvalidState",
+			"value": -3
+		},
+		{
+			"name": "NotRunning",
+			"value": -4
+		},
+		{
+			"name": "UnexpectedFatal",
+			"value": -255
 		}
 	],
 	"offline.enemy.em0000.RoleAction.WindowIn": [
@@ -119229,56 +120816,59 @@
 			"value": 2
 		}
 	],
-	"via.network.protocol.SendOption": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "Unreliable",
-			"value": 0
-		},
-		{
-			"name": "Unreliable_Low",
-			"value": 0
-		},
-		{
-			"name": "Unreliable_High",
-			"value": 1
-		},
-		{
-			"name": "Reliable",
-			"value": 4
-		},
-		{
-			"name": "ReliableBuffer",
-			"value": 12
-		},
-		{
-			"name": "FastCallback",
-			"value": 16
-		},
-		{
-			"name": "CheckAbsent",
-			"value": 32
-		},
-		{
-			"name": "Tag",
-			"value": 64
-		},
-		{
-			"name": "FastPass",
-			"value": 128
-		},
-		{
-			"name": "CheckNonce",
-			"value": 256
-		},
-		{
-			"name": "SkipReceiveQueue",
-			"value": 512
-		}
-	],
+	"via.network.protocol.SendOption": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "Unreliable",
+				"value": 0
+			},
+			{
+				"name": "Unreliable_Low",
+				"value": 0
+			},
+			{
+				"name": "Unreliable_High",
+				"value": 1
+			},
+			{
+				"name": "Reliable",
+				"value": 4
+			},
+			{
+				"name": "ReliableBuffer",
+				"value": 12
+			},
+			{
+				"name": "FastCallback",
+				"value": 16
+			},
+			{
+				"name": "CheckAbsent",
+				"value": 32
+			},
+			{
+				"name": "Tag",
+				"value": 64
+			},
+			{
+				"name": "FastPass",
+				"value": 128
+			},
+			{
+				"name": "CheckNonce",
+				"value": 256
+			},
+			{
+				"name": "SkipReceiveQueue",
+				"value": 512
+			}
+		]
+	},
 	"offline.gimmick.action.GimmickTerrainStepOffsetlink.JACK_TYPE": [
 		{
 			"name": "JACK_STEP_UP",
@@ -119375,24 +120965,27 @@
 			"value": 13
 		}
 	],
-	"via.hid.gamePlayer.PlayerOtherDeviceHandlingCaps": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "UseFirstSelected",
-			"value": 2
-		},
-		{
-			"name": "UseLastSelected",
-			"value": 4
-		},
-		{
-			"name": "AssignToOtherPlayer",
-			"value": 8
-		}
-	],
+	"via.hid.gamePlayer.PlayerOtherDeviceHandlingCaps": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "UseFirstSelected",
+				"value": 2
+			},
+			{
+				"name": "UseLastSelected",
+				"value": 4
+			},
+			{
+				"name": "AssignToOtherPlayer",
+				"value": 8
+			}
+		]
+	},
 	"via.effect.gpgpu.RibbonFollowCS.RibbonFollowResource.RibbonFollowComputeShaderType": [
 		{
 			"name": "InitializeCS",
@@ -119540,6 +121133,10 @@
 		}
 	],
 	"offline.EquipmentDefine.EquipCategory": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Main",
 			"value": 0
@@ -119699,6 +121296,10 @@
 	],
 	"offline.escape.gimmick.tracks.EsGimmickColliderTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Press",
 			"value": 0
 		},
@@ -119813,6 +121414,10 @@
 	],
 	"offline.escape.enemy.em9200.CancelFlagTrack": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "EnableNextComboAttack",
 			"value": 0
 		},
@@ -119837,8 +121442,16 @@
 	],
 	"offline.gamemastering.SaveDataManager.SaveDataNumber": [
 		{
+			"name": "SYSTEM_DATA_BEGIN",
+			"value": -1
+		},
+		{
 			"name": "SYSTEM_DATA_COUNT",
 			"value": 1
+		},
+		{
+			"name": "SYSTEM_DATA_END",
+			"value": -1
 		},
 		{
 			"name": "SCENARIO_DATA_BEGIN",
@@ -119882,6 +121495,10 @@
 		}
 	],
 	"offline.implement.Gun.Attack": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "High",
 			"value": 0
@@ -120528,6 +122145,14 @@
 		}
 	],
 	"via.SharePlayConnectionStatus": [
+		{
+			"name": "Disable",
+			"value": -1
+		},
+		{
+			"name": "Failed",
+			"value": -2
+		},
 		{
 			"name": "Dormant",
 			"value": 0
@@ -121291,6 +122916,10 @@
 	],
 	"offline.escape.enemy.em3300.TurnDirection": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Left60",
 			"value": 0
 		},
@@ -121597,6 +123226,14 @@
 			"value": 0
 		},
 		{
+			"name": "SystemMaxOffset",
+			"value": -128
+		},
+		{
+			"name": "System",
+			"value": -1
+		},
+		{
 			"name": "Slot",
 			"value": 1
 		},
@@ -121628,6 +123265,10 @@
 		}
 	],
 	"offline.NpcDefine.NPCType": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "PL0000",
 			"value": 0
@@ -121975,62 +123616,68 @@
 			"value": 6
 		}
 	],
-	"System.Reflection.ParameterAttributes": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "In",
-			"value": 1
-		},
-		{
-			"name": "Out",
-			"value": 2
-		},
-		{
-			"name": "Lcid",
-			"value": 4
-		},
-		{
-			"name": "Retval",
-			"value": 8
-		},
-		{
-			"name": "Optional",
-			"value": 16
-		},
-		{
-			"name": "HasDefault",
-			"value": 4096
-		},
-		{
-			"name": "HasFieldMarshal",
-			"value": 8192
-		},
-		{
-			"name": "Reserved3",
-			"value": 16384
-		},
-		{
-			"name": "Reserved4",
-			"value": 32768
-		},
-		{
-			"name": "ReservedMask",
-			"value": 61440
-		}
-	],
-	"System.StringSplitOptions": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "RemoveEmptyEntries",
-			"value": 1
-		}
-	],
+	"System.Reflection.ParameterAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "In",
+				"value": 1
+			},
+			{
+				"name": "Out",
+				"value": 2
+			},
+			{
+				"name": "Lcid",
+				"value": 4
+			},
+			{
+				"name": "Retval",
+				"value": 8
+			},
+			{
+				"name": "Optional",
+				"value": 16
+			},
+			{
+				"name": "HasDefault",
+				"value": 4096
+			},
+			{
+				"name": "HasFieldMarshal",
+				"value": 8192
+			},
+			{
+				"name": "Reserved3",
+				"value": 16384
+			},
+			{
+				"name": "Reserved4",
+				"value": 32768
+			},
+			{
+				"name": "ReservedMask",
+				"value": 61440
+			}
+		]
+	},
+	"System.StringSplitOptions": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "RemoveEmptyEntries",
+				"value": 1
+			}
+		]
+	},
 	"via.render.Shadow.ShadowPriority": [
 		{
 			"name": "Low",
@@ -122094,40 +123741,43 @@
 		}
 	],
 	"via.effect.graph.ItemType": [],
-	"System.Runtime.CompilerServices.MethodImplOptions": [
-		{
-			"name": "Unmanaged",
-			"value": 4
-		},
-		{
-			"name": "NoInlining",
-			"value": 8
-		},
-		{
-			"name": "ForwardRef",
-			"value": 16
-		},
-		{
-			"name": "Synchronized",
-			"value": 32
-		},
-		{
-			"name": "NoOptimization",
-			"value": 64
-		},
-		{
-			"name": "PreserveSig",
-			"value": 128
-		},
-		{
-			"name": "AggressiveInlining",
-			"value": 256
-		},
-		{
-			"name": "InternalCall",
-			"value": 4096
-		}
-	],
+	"System.Runtime.CompilerServices.MethodImplOptions": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Unmanaged",
+				"value": 4
+			},
+			{
+				"name": "NoInlining",
+				"value": 8
+			},
+			{
+				"name": "ForwardRef",
+				"value": 16
+			},
+			{
+				"name": "Synchronized",
+				"value": 32
+			},
+			{
+				"name": "NoOptimization",
+				"value": 64
+			},
+			{
+				"name": "PreserveSig",
+				"value": 128
+			},
+			{
+				"name": "AggressiveInlining",
+				"value": 256
+			},
+			{
+				"name": "InternalCall",
+				"value": 4096
+			}
+		]
+	},
 	"offline.Report.Category": [
 		{
 			"name": "LevelDesign",
@@ -122510,44 +124160,47 @@
 			"value": 1
 		}
 	],
-	"via.hid.MouseButton": [
-		{
-			"name": "NONE",
-			"value": 0
-		},
-		{
-			"name": "L",
-			"value": 1
-		},
-		{
-			"name": "R",
-			"value": 2
-		},
-		{
-			"name": "C",
-			"value": 4
-		},
-		{
-			"name": "UP",
-			"value": 8
-		},
-		{
-			"name": "DOWN",
-			"value": 16
-		},
-		{
-			"name": "EX0",
-			"value": 32
-		},
-		{
-			"name": "EX1",
-			"value": 64
-		},
-		{
-			"name": "All",
-			"value": 4294967295
-		}
-	],
+	"via.hid.MouseButton": {
+		"flags": true,
+		"values": [
+			{
+				"name": "NONE",
+				"value": 0
+			},
+			{
+				"name": "L",
+				"value": 1
+			},
+			{
+				"name": "R",
+				"value": 2
+			},
+			{
+				"name": "C",
+				"value": 4
+			},
+			{
+				"name": "UP",
+				"value": 8
+			},
+			{
+				"name": "DOWN",
+				"value": 16
+			},
+			{
+				"name": "EX0",
+				"value": 32
+			},
+			{
+				"name": "EX1",
+				"value": 64
+			},
+			{
+				"name": "All",
+				"value": 4294967295
+			}
+		]
+	},
 	"offline.escape.enemy.em9020.PressGroup": [
 		{
 			"name": "Default",
@@ -122713,6 +124366,10 @@
 		}
 	],
 	"offline.escape.enemy.tracks.Em9300EsColliderTrack.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "ATTACK_SCEARM_L",
 			"value": 10
@@ -123136,7 +124793,28 @@
 			"value": 6
 		}
 	],
-	"offline.UpdateOrderGroup.EnemyManagePhase": [],
+	"offline.UpdateOrderGroup.EnemyManagePhase": [
+		{
+			"name": "FASTEST",
+			"value": -57
+		},
+		{
+			"name": "Manager",
+			"value": -56
+		},
+		{
+			"name": "AttackInitiative",
+			"value": -55
+		},
+		{
+			"name": "WwiseActivation",
+			"value": -54
+		},
+		{
+			"name": "LATEST",
+			"value": -53
+		}
+	],
 	"via.clr.PropertyFlag": [
 		{
 			"name": "SpecialName",
@@ -123251,6 +124929,10 @@
 	],
 	"offline.escape.enemy.em3400.SwallowDirection": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Front",
 			"value": 0
 		},
@@ -123297,6 +124979,10 @@
 	],
 	"offline.NaviMoveSupporter.StopReasonType": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Arrival",
 			"value": 0
 		},
@@ -123330,6 +125016,10 @@
 		}
 	],
 	"offline.escape.enemy.tracks.Em9010EsColliderTrack.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Press",
 			"value": 0
@@ -123703,6 +125393,10 @@
 	],
 	"offline.escape.enemy.tracks.Em3300EsColliderTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Press",
 			"value": 0
 		},
@@ -123862,6 +125556,10 @@
 		}
 	],
 	"offline.survivor.fsmv2.action.SurvivorUpdateWallMaterialAction.Timing": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "None",
 			"value": 0
@@ -124129,16 +125827,19 @@
 			"value": 2
 		}
 	],
-	"System.Globalization.TimeSpanStyles": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "AssumeNegative",
-			"value": 1
-		}
-	],
+	"System.Globalization.TimeSpanStyles": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "AssumeNegative",
+				"value": 1
+			}
+		]
+	},
 	"via.motion.IkDog.RayCastMode": [
 		{
 			"name": "Default",

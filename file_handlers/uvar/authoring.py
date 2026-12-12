@@ -39,7 +39,7 @@ def _value(var, value):
         return uuid.UUID(value)
     if kind is float and type(value) in (int, float):
         return float(value)
-    if var.is_vec3 or var.type in (TypeKind.Vec2, TypeKind.Vec3, TypeKind.Vec4, TypeKind.Matrix):
+    if var.has_range or var.type in (TypeKind.Vec2, TypeKind.Vec3, TypeKind.Vec4, TypeKind.Matrix):
         if var.type == TypeKind.Matrix:
             if (not isinstance(value, list) or len(value) != 4 or
                     any(not isinstance(row, list) or len(row) != 4 or
@@ -47,7 +47,7 @@ def _value(var, value):
                 raise ValueError('Expected a 4x4 numeric matrix')
             return value
         count = {TypeKind.Vec2: 2, TypeKind.Vec4: 4}.get(var.type, 3)
-        allowed = (int,) if var.is_vec3 and var.type not in (TypeKind.Single, TypeKind.Double) else (int, float)
+        allowed = (int,) if var.has_range and var.type not in (TypeKind.Single, TypeKind.Double) else (int, float)
         if not isinstance(value, list) or len(value) != count or any(type(x) not in allowed for x in value):
             raise ValueError(f'Expected {count} numeric components of {var.type.name}')
         return kind(value) if kind in (list, tuple) else kind(*value)
@@ -135,7 +135,4 @@ class Variables:
         vs.insert(pos, var)
 
     def write(self):
-        for v in _variables(self.doc):
-            if v.expression and any(n.ukn_count or n.ukn_offset for n in v.expression.nodes):
-                raise ValueError('Unsupported UVAR node extension')
         return self.doc.write()

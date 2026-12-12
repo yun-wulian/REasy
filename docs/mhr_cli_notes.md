@@ -109,20 +109,20 @@ query/dump, node/Action/Condition/State editing, batch plans, and JSON output.
 GAME="path/to/extracted/MonsterHunterRise"
 
 # 1) import a Wilds motion into a Rise hunter motlist (native layout, IK goals, WeaponHold, contract checks)
-./.venv/Scripts/python.exe -m tools motion import-wilds <plw_*.motlist.528> \
+./.venv315/Scripts/python.exe -m tools motion import-wilds <plw_*.motlist.528> \
     --donor <src.motlist.992> \
     --hold-template <plw_*.motlist.528> --motion 293:620 -o out/imported.motlist.528
 
 # 2) give the new FSM node an attack judgment
-./.venv/Scripts/python.exe -m tools rcol request-add "$GAME/natives/STM/player/hit/LongSword.rcol.20" -o out/LongSword.rcol.20 --name atk_620 --template-id 32
-./.venv/Scripts/python.exe -m tools fsm hit-request "$GAME/natives/STM/player/Fsm/LongSword/LongSword.motfsm2.43" -o out/LongSword.motfsm2.43 --node atk_620 --request 72
+./.venv315/Scripts/python.exe -m tools rcol request-add "$GAME/natives/STM/player/hit/LongSword.rcol.20" -o out/LongSword.rcol.20 --name atk_620 --template-id 32
+./.venv315/Scripts/python.exe -m tools fsm hit-request "$GAME/natives/STM/player/Fsm/LongSword/LongSword.motfsm2.43" -o out/LongSword.motfsm2.43 --node atk_620 --request 72
 
 # 3) retime the judgment
-./.venv/Scripts/python.exe -m tools rcol request-edit <rcol> -o out/edited.rcol.20 --id 72 --set _HitStartDelay=40 --set _HitEndDelay=7
+./.venv315/Scripts/python.exe -m tools rcol request-edit <rcol> -o out/edited.rcol.20 --id 72 --set _HitStartDelay=40 --set _HitEndDelay=7
 
 # 4) give the new motion another move's audio/effect
-./.venv/Scripts/python.exe -m tools clip sequence-copy <motlist> -o out/edited.motlist.528 --from 109 --to 620 --shift 0
-./.venv/Scripts/python.exe -m tools clip events-drop <motlist> -o out/edited.motlist.528 --motion 620 --frames 109
+./.venv315/Scripts/python.exe -m tools clip sequence-copy <motlist> -o out/edited.motlist.528 --from 109 --to 620 --shift 0
+./.venv315/Scripts/python.exe -m tools clip events-drop <motlist> -o out/edited.motlist.528 --motion 620 --frames 109
 ```
 
 Afterwards copy the candidates over the files under `<GAME>/natives/...` (keep a `.bak-*` copy of
@@ -189,7 +189,7 @@ reloaded by the plugin.
 ### 1. motlist（动画，改动需重启游戏）
 
 ```bash
-py='./.venv/Scripts/python.exe'; M='plw_ChargeAxe_100.motlist.528'
+py='./.venv315/Scripts/python.exe'; M='plw_ChargeAxe_100.motlist.528'
 & $py -m tools motion import-wilds $M --donor source.motlist.992 \
       --hold-template $M --motion 527:631 -o out/m1/motlist.528
 ```

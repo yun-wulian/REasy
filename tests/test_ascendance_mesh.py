@@ -49,8 +49,8 @@ class EffectMeshTests(unittest.TestCase):
             self.assertEqual(data.lods[0].mesh_groups[0].submeshes[0].buffer_index, 0)
             self.assertEqual(list(buffer.buffer_payloads), [0])
             p = buffer.buffer_payloads[0]
-            self.assertEqual(buffer.positions, p.positions)
-            self.assertEqual(buffer.colors, p.colors)
+            self.assertEqual(list(p.positions), list(struct.unpack_from('<9f', source)))
+            self.assertEqual(bytes(p.colors), b'\xff' * 12)
             self.assertEqual(buffer.vertex_buffer_size, len(p.vertex_bytes))
             self.assertEqual(p.vertex_bytes[:72], source[:72])
             self.assertEqual(p.vertex_bytes[72:84], b'\xff'*12)

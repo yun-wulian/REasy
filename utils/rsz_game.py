@@ -3,6 +3,7 @@ from pathlib import Path
 
 
 REGISTRY_GAME_ALIASES = (
+    ('mhwa', 'MHWA'), ('drdr', 'DRDR'),
     ('re2rt', 'RE2RT'), ('re3rt', 'RE3RT'), ('re7rt', 'RE7RT'),
     ('reresistance', 'REResistance'), ('mhws', 'MHWilds'), ('mhwilds', 'MHWilds'),
     ('mhrise', 'MHRise'), ('mhst3', 'MHST3'), ('pragmata', 'Pragmata'),

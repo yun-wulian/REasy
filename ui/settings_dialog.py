@@ -1,5 +1,3 @@
-"""Application settings dialog."""
-
 import json
 import os
 
@@ -12,27 +10,35 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
+    QFormLayout,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
-    QMenu,
     QPushButton,
-    QTabWidget,
+    QMenu,
     QToolButton,
+    QScrollArea,
+    QSpinBox,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from app_config import GAMES
-from i18n.language_manager import LanguageManager
-from settings import DEFAULT_SETTINGS
-from services.audio.wwise_toolchain import (
+lazy from app_config import GAMES
+lazy from i18n.language_manager import LanguageManager
+lazy from settings import DEFAULT_SETTINGS
+lazy from services.audio.wwise_toolchain import (
     suggested_wwise_browse_path,
     validate_wwise_installation,
     wwise_profile_for_game,
 )
-from ui.keyboard_shortcuts import create_shortcuts_tab
+lazy from ui.editor_widgets import styled_label
+lazy from ui.keyboard_shortcuts import create_shortcuts_tab
+lazy from ui.project_manager.project_library import ProjectLibrary, default_projects_dir
+lazy from ui.project_manager.project_sessions import ProjectSessionManager
+lazy from ui.styles import current_colors
 
 
 class SettingsDialog(QDialog):
@@ -67,131 +73,110 @@ class SettingsDialog(QDialog):
         self.wwise_game = ""
 
         self.setWindowTitle(self.tr("Settings"))
-        self.resize(500, 400)
+        # Tall enough for the General tab, but never past the screen so OK/Cancel stay visible.
+        available = self.screen().availableGeometry()
+        self.resize(min(700, available.width() - 40), min(700, available.height() - 60))
         self._build_ui()
 
     def _build_ui(self):
         main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(8, 8, 8, 8)
+        main_layout.setSpacing(8)
 
         tab_widget = QTabWidget()
-        main_layout.addWidget(tab_widget)
+        main_layout.addWidget(tab_widget, 1)
 
-        general_tab = QWidget()
+        general_tab = QScrollArea()
+        general_tab.setWidgetResizable(True)
+        general_tab.setFrameShape(QFrame.NoFrame)
         tab_widget.addTab(general_tab, self.tr("General"))
-        general_layout = QVBoxLayout(general_tab)
-        general_layout.setSpacing(15)
+        general_body = QWidget()
+        general_tab.setWidget(general_body)
+        general_layout = QVBoxLayout(general_body)
+        general_layout.setContentsMargins(0, 8, 4, 0)
+        general_layout.setSpacing(8)
+        row_labels = []
 
-        general_layout.addWidget(QLabel(self.tr("RSZ JSON Path:")), 0, Qt.AlignBottom)
-        json_path_layout = QHBoxLayout()
-        json_path_layout.setContentsMargins(0, 0, 0, 0)
-        self.json_entry = QLineEdit(self.settings.get("rcol_json_path", ""))
-        self.json_browse_button = QPushButton(self.tr("Browse..."))
-        self.json_preset_button = QToolButton(self)
-        self.json_preset_button.setText(self.tr('Presets'))
-        self.json_preset_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        presets = QMenu(self.json_preset_button)
-        from ui.project_manager.rsz_jsons import builtin_rsz_json_presets
-        for label, game, path in builtin_rsz_json_presets():
-            action = presets.addAction(label)
-            action.triggered.connect(lambda _checked=False, p=path, g=game: self._use_registry_preset(p, g))
-        self.json_preset_button.setMenu(presets)
-        json_path_layout.addWidget(self.json_entry)
-        json_path_layout.addWidget(self.json_preset_button)
-        json_path_layout.addWidget(self.json_browse_button)
-        general_layout.addLayout(json_path_layout)
+        def add_row(form, text, field):
+            label = QLabel(text)
+            row_labels.append(label)
+            form.addRow(label, field)
+            return label
 
-        general_layout.addWidget(QLabel(self.tr("VGMStream CLI Path:")), 0, Qt.AlignBottom)
-        vgmstream_layout = QHBoxLayout()
-        vgmstream_layout.setContentsMargins(0, 0, 0, 0)
-        self.vgmstream_entry = QLineEdit(self.settings.get("vgmstream_cli_path", ""))
-        self.vgmstream_browse_button = QPushButton(self.tr("Browse..."))
-        vgmstream_layout.addWidget(self.vgmstream_entry)
-        vgmstream_layout.addWidget(self.vgmstream_browse_button)
-        general_layout.addLayout(vgmstream_layout)
-
-        game_version_layout = QHBoxLayout()
-        game_version_layout.setContentsMargins(0, 0, 0, 0)
-        game_version_layout.addWidget(QLabel(self.tr("Game Version (Reload Required):")))
+        game_form = self._add_section(general_layout, self.tr("Game"))
         self.game_version_combo = QComboBox()
         self.game_version_combo.addItems(GAMES)
         self.game_version_combo.setCurrentText(self.settings.get("game_version", "RE4"))
-        game_version_layout.addWidget(self.game_version_combo)
-        general_layout.addLayout(game_version_layout)
+        add_row(game_form, self.tr("Game Version (Reload Required):"), self._fixed_field(self.game_version_combo))
+
+        from ui.project_manager.rsz_jsons import registry_choices
+        from utils.rsz_selection import preferences
+        self._registry_overrides = preferences(self.settings)
+        self.json_auto = QCheckBox(self.tr("Automatic RSZ JSON"))
+        game_form.addRow(self.json_auto)
+        self.json_entry = QLineEdit()
+        self.json_browse_button = self._browse_button()
+        self.json_preset_button = QToolButton(self)
+        self.json_preset_button.setText(self.tr("Presets"))
+        self.json_preset_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        presets = QMenu(self.json_preset_button)
+        for label, game, path in registry_choices():
+            presets.addAction(label).triggered.connect(
+                lambda _checked=False, p=path, g=game: self._use_registry_preset(p, g))
+        self.json_preset_button.setMenu(presets)
+        row = self._path_row(self.json_entry, self.json_browse_button)
+        row.insertWidget(1, self.json_preset_button)
+        add_row(game_form, self.tr("RSZ JSON Path:"), row)
+        self.game_version_combo.currentTextChanged.connect(self._show_registry)
+        self.json_auto.clicked.connect(self._toggle_registry)
+        self.json_entry.textEdited.connect(self._edit_registry)
+        self._show_registry(self.game_version_combo.currentText())
+        self.hunter_editor = QCheckBox(self.tr("Open Monster Hunter tools first for MOTLIST and Rise FSM"))
+        self.hunter_editor.setChecked(self.settings.get("hunter_motion_editor", False))
+        game_form.addRow(self.hunter_editor)
 
         self.wwise_label = QLabel()
-        general_layout.addWidget(self.wwise_label, 0, Qt.AlignBottom)
-        wwise_layout = QHBoxLayout()
-        wwise_layout.setContentsMargins(0, 0, 0, 0)
+        self.wwise_label.setWordWrap(True)
         self.wwise_entry = QLineEdit()
-        self.wwise_browse_button = QPushButton(self.tr("Browse..."))
-        wwise_layout.addWidget(self.wwise_entry)
-        wwise_layout.addWidget(self.wwise_browse_button)
-        general_layout.addLayout(wwise_layout)
+        self.wwise_browse_button = self._browse_button()
+        game_form.addRow(self.wwise_label, self._path_row(self.wwise_entry, self.wwise_browse_button))
         self._on_wwise_game_changed(self.game_version_combo.currentText())
 
-        translation_layout = QHBoxLayout()
-        translation_layout.setContentsMargins(0, 0, 0, 0)
-        translation_layout.addWidget(QLabel(self.tr("Translation Target Language:")))
-        self.translation_combo = QComboBox()
-        for code, name in self._TRANSLATION_LANGUAGES:
-            self.translation_combo.addItem(self.tr(name), code)
-        translation_index = self.translation_combo.findData(
-            self.settings.get("translation_target_language", "en")
+        projects_form = self._add_section(general_layout, self.tr("Projects"))
+        self.projects_entry = QLineEdit(self.settings["projects_dir"])
+        self.projects_entry.setPlaceholderText(str(default_projects_dir()))
+        self.projects_entry.setToolTip(self.tr("New projects are created here, in a folder per game"))
+        self.projects_browse_button = self._browse_button()
+        self.projects_browse_button.clicked.connect(self._browse_projects)
+        add_row(
+            projects_form, self.tr("Projects Folder:"),
+            self._path_row(self.projects_entry, self.projects_browse_button),
         )
-        if translation_index >= 0:
-            self.translation_combo.setCurrentIndex(translation_index)
-        translation_layout.addWidget(self.translation_combo)
-        general_layout.addLayout(translation_layout)
 
-        theme_color_layout = QHBoxLayout()
-        theme_color_layout.setContentsMargins(0, 0, 0, 0)
-        theme_color_layout.addWidget(QLabel(self.tr("Theme Color:")))
+        tools_form = self._add_section(general_layout, self.tr("Tools"))
+        self.blender_entry = QLineEdit(self.settings.get("blender_path", ""))
+        self.blender_entry.setPlaceholderText(self.tr("Found automatically when installed"))
+        self.blender_browse_button = self._browse_button()
+        add_row(
+            tools_form, self.tr("Blender Executable (.blend export/import):"),
+            self._path_row(self.blender_entry, self.blender_browse_button),
+        )
+
+        interface_form = self._add_section(general_layout, self.tr("Interface"))
         self.theme_color_button = QPushButton()
-        self.theme_color_button.setFixedWidth(140)
+        self.theme_color_button.setFixedSize(44, 22)
+        self.theme_color_button.setToolTip(self.tr("Select Theme Color"))
+        self.theme_color_button.setCursor(Qt.PointingHandCursor)
+        self._theme_color_text = styled_label(tone="muted", mono=True)
+        theme_color_row = QHBoxLayout()
+        theme_color_row.setContentsMargins(0, 0, 0, 0)
+        theme_color_row.setSpacing(8)
+        theme_color_row.addWidget(self.theme_color_button)
+        theme_color_row.addWidget(self._theme_color_text)
+        theme_color_row.addStretch()
         self._update_theme_color_button()
-        theme_color_layout.addWidget(self.theme_color_button)
-        theme_color_layout.addStretch()
-        general_layout.addLayout(theme_color_layout)
+        add_row(interface_form, self.tr("Theme Color:"), theme_color_row)
 
-        self.debug_box = QCheckBox(self.tr("Show Debug Console"))
-        self.debug_box.setChecked(self.settings.get("show_debug_console", False))
-        general_layout.addWidget(self.debug_box)
-
-        self.rsz_advanced_box = QCheckBox(
-            self.tr("Show advanced settings for RSZ files (Reload Required)")
-        )
-        self.rsz_advanced_box.setChecked(self.settings.get("show_rsz_advanced", True))
-        general_layout.addWidget(self.rsz_advanced_box)
-
-        self.backup_box = QCheckBox(self.tr("Create backup on save"))
-        self.backup_box.setChecked(self.settings.get("backup_on_save", True))
-        general_layout.addWidget(self.backup_box)
-
-        self.save_workspace_box = QCheckBox(self.tr("Remember workspace between sessions"))
-        self.save_workspace_box.setChecked(
-            self.settings.get("save_workspace_on_close", True)
-        )
-        general_layout.addWidget(self.save_workspace_box)
-
-        self.confirmation_prompt_box = QCheckBox(
-            self.tr("Show confirmation prompts for RSZ actions")
-        )
-        self.confirmation_prompt_box.setChecked(
-            self.settings.get("confirmation_prompt", True)
-        )
-        general_layout.addWidget(self.confirmation_prompt_box)
-
-        self.verify_rsz_crc_on_open_box = QCheckBox(
-            self.tr("Verify RSZ CRCs against registry when opening files")
-        )
-        self.verify_rsz_crc_on_open_box.setChecked(
-            self.settings.get("verify_rsz_crc_on_open", True)
-        )
-        general_layout.addWidget(self.verify_rsz_crc_on_open_box)
-
-        ui_language_layout = QHBoxLayout()
-        ui_language_layout.setContentsMargins(0, 0, 0, 0)
-        ui_language_layout.addWidget(QLabel(self.tr("UI Language (Restart Recommended):")))
         self.ui_language_combo = QComboBox()
         self.ui_language_combo.addItem(self.tr("System"), "system")
         for info in LanguageManager.instance().available_languages():
@@ -201,9 +186,84 @@ class SettingsDialog(QDialog):
         )
         if ui_language_index >= 0:
             self.ui_language_combo.setCurrentIndex(ui_language_index)
-        ui_language_layout.addWidget(self.ui_language_combo)
-        general_layout.addLayout(ui_language_layout)
+        add_row(
+            interface_form, self.tr("UI Language (Restart Recommended):"),
+            self._fixed_field(self.ui_language_combo),
+        )
+
+        self.translation_combo = QComboBox()
+        for code, name in self._TRANSLATION_LANGUAGES:
+            self.translation_combo.addItem(self.tr(name), code)
+        translation_index = self.translation_combo.findData(
+            self.settings.get("translation_target_language", "en")
+        )
+        if translation_index >= 0:
+            self.translation_combo.setCurrentIndex(translation_index)
+        add_row(
+            interface_form, self.tr("Translation Target Language:"),
+            self._fixed_field(self.translation_combo),
+        )
+
+        self.debug_box = QCheckBox(self.tr("Show Debug Console"))
+        self.debug_box.setChecked(self.settings.get("show_debug_console", False))
+        interface_form.addRow(self.debug_box)
+
+        self.discord_box = QCheckBox(self.tr("Show activity in Discord"))
+        self.discord_box.setChecked(self.settings["discord_presence"])
+        interface_form.addRow(self.discord_box)
+
+        editor_form = self._add_section(general_layout, self.tr("Editor"))
+        self.rsz_advanced_box = QCheckBox(
+            self.tr("Show advanced settings for RSZ files (Reload Required)")
+        )
+        self.rsz_advanced_box.setChecked(self.settings.get("show_rsz_advanced", True))
+        editor_form.addRow(self.rsz_advanced_box)
+
+        self.backup_box = QCheckBox(self.tr("Create backup on save"))
+        self.backup_box.setChecked(self.settings.get("backup_on_save", True))
+        editor_form.addRow(self.backup_box)
+
+        self.save_workspace_box = QCheckBox(self.tr("Remember workspace between sessions"))
+        self.save_workspace_box.setChecked(
+            self.settings.get("save_workspace_on_close", True)
+        )
+        editor_form.addRow(self.save_workspace_box)
+
+        self.confirmation_prompt_box = QCheckBox(
+            self.tr("Show confirmation prompts for RSZ actions")
+        )
+        self.confirmation_prompt_box.setChecked(
+            self.settings.get("confirmation_prompt", True)
+        )
+        editor_form.addRow(self.confirmation_prompt_box)
+
+        self.verify_rsz_crc_on_open_box = QCheckBox(
+            self.tr("Verify RSZ CRCs against registry when opening files")
+        )
+        self.verify_rsz_crc_on_open_box.setChecked(
+            self.settings.get("verify_rsz_crc_on_open", True)
+        )
+        editor_form.addRow(self.verify_rsz_crc_on_open_box)
+
+        self.shader_cache_spin = QSpinBox()
+        self.shader_cache_spin.setRange(0, 1 << 20)
+        self.shader_cache_spin.setSingleStep(256)
+        self.shader_cache_spin.setValue(self.settings["parsed_shader_cache_mb"])
+        shader_cache_label = add_row(
+            editor_form, self.tr("Parsed shader cache (MB):"), self._fixed_field(self.shader_cache_spin)
+        )
+        shader_cache_label.setToolTip(self.tr(
+            "Memory for parsed shader files no open view uses, kept for later views; the least recently used go "
+            "first. 0 keeps only what open views use."
+        ))
+        self.shader_cache_spin.setToolTip(shader_cache_label.toolTip())
         general_layout.addStretch()
+
+        # One label column width for every section, so the fields line up.
+        label_width = max(label.sizeHint().width() for label in row_labels)
+        for label in row_labels:
+            label.setMinimumWidth(label_width)
+        self.wwise_label.setFixedWidth(label_width)
 
         shortcuts_tab = create_shortcuts_tab()
         tab_widget.addTab(shortcuts_tab, self.tr("Keyboard Shortcuts"))
@@ -220,7 +280,7 @@ class SettingsDialog(QDialog):
             lambda: shortcuts_tab.reset_shortcut(self.shortcuts, self)
         )
         shortcuts_tab.shortcuts_list.itemDoubleClicked.connect(
-            lambda _item: shortcuts_tab.edit_shortcut(self.shortcuts, self)
+            lambda *_args: shortcuts_tab.edit_shortcut(self.shortcuts, self)
         )
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -229,24 +289,60 @@ class SettingsDialog(QDialog):
         buttons.accepted.connect(self._apply_and_accept)
         buttons.rejected.connect(self.reject)
         self.json_browse_button.clicked.connect(self._browse_json)
-        self.vgmstream_browse_button.clicked.connect(self._browse_vgmstream)
+        self.blender_browse_button.clicked.connect(self._browse_blender)
         self.wwise_browse_button.clicked.connect(self._browse_wwise)
         self.game_version_combo.currentTextChanged.connect(
             self._on_wwise_game_changed
         )
         self.theme_color_button.clicked.connect(self._choose_theme_color)
 
+    @staticmethod
+    def _add_section(layout, title):
+        card = QFrame()
+        card.setProperty("surface", "card")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(0, 0, 0, 0)
+        card_layout.setSpacing(0)
+        header = styled_label(title, surface="header", heading="section")
+        header.setContentsMargins(8, 5, 8, 5)
+        card_layout.addWidget(header)
+        form = QFormLayout()
+        form.setContentsMargins(10, 8, 10, 10)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(6)
+        form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
+        card_layout.addLayout(form)
+        layout.addWidget(card)
+        return form
+
+    def _browse_button(self):
+        button = QPushButton(self.tr("Browse..."))
+        button.setProperty("compact", True)
+        return button
+
+    @staticmethod
+    def _path_row(entry, button):
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
+        row.addWidget(entry, 1)
+        row.addWidget(button)
+        return row
+
+    @staticmethod
+    def _fixed_field(widget):
+        widget.setMinimumWidth(220)
+        return widget
+
     def _update_theme_color_button(self):
         color_value = self.selected_theme_color
-        self.theme_color_button.setText(color_value.upper())
-        color = QColor(color_value)
-        text_color = "#000000"
-        if color.isValid():
-            brightness = 0.299 * color.red() + 0.587 * color.green() + 0.114 * color.blue()
-            if brightness < 186:
-                text_color = "#ffffff"
+        self._theme_color_text.setText(color_value.upper())
+        colors = current_colors()
         self.theme_color_button.setStyleSheet(
-            f"background-color: {color_value}; border: 1px solid #555555; color: {text_color};"
+            f"QPushButton {{ background-color: {color_value}; border: 1px solid {colors['border_strong']};"
+            f" border-radius: 3px; padding: 0px; min-width: 0px; min-height: 0px; }}"
+            f" QPushButton:hover {{ border-color: {colors['text_muted']}; }}"
         )
 
     def _choose_theme_color(self):
@@ -259,6 +355,42 @@ class SettingsDialog(QDialog):
             self.selected_theme_color = color.name()
             self._update_theme_color_button()
 
+    def _project_choice(self, game):
+        if game == getattr(self.app_window, 'current_game', None):
+            return self.settings.get('_project_registry', '')
+        return ''
+
+    def _show_registry(self, game):
+        from ui.project_manager.rsz_jsons import DEFAULT_RSZ_JSONS
+        from utils.rsz_selection import PRESET
+        choice = self._registry_overrides.get(game, '')
+        self.json_auto.setChecked(not choice)
+        self.json_entry.setText(choice.removeprefix(PRESET))
+        default = self._project_choice(game) or DEFAULT_RSZ_JSONS.get(game, '')
+        self.json_entry.setPlaceholderText(default.removeprefix(PRESET))
+
+    def _toggle_registry(self, automatic):
+        if automatic:
+            game = self.game_version_combo.currentText()
+            self._registry_overrides.pop(game, None)
+            self._show_registry(game)
+        else:
+            self.json_entry.setFocus()
+
+    def _edit_registry(self, path):
+        game = self.game_version_combo.currentText()
+        if path.strip():
+            self._registry_overrides[game] = path.strip()
+        else:
+            self._registry_overrides.pop(game, None)
+        self.json_auto.setChecked(not path.strip())
+
+    def _use_registry_preset(self, path, game):
+        from utils.rsz_selection import PRESET
+        self._registry_overrides[game] = PRESET + path
+        self.game_version_combo.setCurrentText(game)
+        self._show_registry(game)
+
     def _browse_json(self):
         file_path, _ = QFileDialog.getOpenFileName(
             self,
@@ -268,20 +400,47 @@ class SettingsDialog(QDialog):
         )
         if file_path:
             self.json_entry.setText(file_path)
+            self._edit_registry(file_path)
 
-    def _use_registry_preset(self, path, game):
-        self.json_entry.setText(str(path))
-        self.game_version_combo.setCurrentText(game)
-
-    def _browse_vgmstream(self):
+    def _browse_blender(self):
         file_path, _ = QFileDialog.getOpenFileName(
             self,
-            self.tr("Select VGMStream CLI"),
-            os.path.dirname(self.vgmstream_entry.text()) if self.vgmstream_entry.text() else "",
+            self.tr("Select Blender"),
+            os.path.dirname(self.blender_entry.text()) if self.blender_entry.text() else "",
             self.tr("Executable Files (*)"),
         )
         if file_path:
-            self.vgmstream_entry.setText(file_path)
+            self.blender_entry.setText(file_path)
+
+    def _browse_projects(self):
+        folder = QFileDialog.getExistingDirectory(
+            self, self.tr("Select Projects Folder"),
+            self.projects_entry.text().strip() or str(default_projects_dir()), QFileDialog.Option.ShowDirsOnly)
+        if folder:
+            self.projects_entry.setText(os.path.normpath(folder))
+
+    def _apply_projects_folder(self) -> bool:
+        folder = self.projects_entry.text().strip()
+        folder = os.path.abspath(folder) if folder else ""
+        library = ProjectLibrary(self.settings)
+        key = ProjectSessionManager.key_for
+        if key(folder or default_projects_dir()) == key(library.root):
+            return True
+        kept = [entry.path for entry in library.entries() if not entry.external]
+        answer = QMessageBox.question(
+            self,
+            self.tr("Projects Folder"),
+            self.tr("Projects in the current folder:\n{}\n\nKeep them in the Project Library?").format(library.root),
+            QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel,
+            QMessageBox.Yes,
+        ) if kept else QMessageBox.No
+        if answer == QMessageBox.Cancel:
+            return False
+        self.settings["projects_dir"] = folder
+        if answer == QMessageBox.Yes:
+            for path in kept:
+                library.add(path)
+        return True
 
     def _remember_wwise_path(self):
         if not self.wwise_game:
@@ -353,38 +512,27 @@ class SettingsDialog(QDialog):
         self.wwise_entry.setText(str(installation.root))
 
     def _apply_and_accept(self):
-        new_json_path = self.json_entry.text().strip()
-        if new_json_path and os.path.exists(new_json_path):
+        from utils.rsz_selection import PRESET, preferences, select_registry
+        previous = preferences(self.settings)
+        for game, path in self._registry_overrides.items():
+            if path.startswith(PRESET) or previous.get(game) == path:
+                continue
             try:
-                with open(new_json_path, "r") as registry_file:
+                with open(path, "r", encoding="utf-8-sig") as registry_file:
                     data = json.load(registry_file)
-                if (
-                    not isinstance(data, dict)
-                    or not data
-                    or "fields" not in next(iter(data.values()))
-                ):
-                    QMessageBox.critical(
-                        self,
-                        self.tr("Error"),
-                        self.tr("Invalid RSZ type registry JSON file."),
-                    )
-                    return
-            except Exception:
-                QMessageBox.critical(
-                    self, self.tr("Error"), self.tr("Invalid JSON file.")
-                )
+                if not isinstance(data, dict) or not any(
+                        isinstance(v, dict) and "fields" in v for v in data.values()):
+                    raise ValueError(self.tr("Invalid RSZ type registry JSON file."))
+                del data
+            except (OSError, ValueError) as exc:
+                self.game_version_combo.setCurrentText(game)
+                QMessageBox.critical(self, self.tr("Error"), str(exc))
                 return
-        elif new_json_path:
-            QMessageBox.critical(
-                self,
-                self.tr("Error"),
-                self.tr("The specified JSON file does not exist."),
-            )
-            return
 
+        if not self._apply_projects_folder():
+            return
         app = self.app_window
-        app.set_rsz_json_path(new_json_path, save=False)
-        self.settings["vgmstream_cli_path"] = self.vgmstream_entry.text().strip()
+        self.settings["blender_path"] = self.blender_entry.text().strip()
         self._remember_wwise_path()
         for game, path in tuple(self._wwise_paths.items()):
             profile = wwise_profile_for_game(game)
@@ -404,14 +552,19 @@ class SettingsDialog(QDialog):
             game: path for game, path in self._wwise_paths.items() if path
         }
         self.settings["show_debug_console"] = self.debug_box.isChecked()
+        self.settings["discord_presence"] = self.discord_box.isChecked()
         self.settings["show_rsz_advanced"] = self.rsz_advanced_box.isChecked()
         self.settings["backup_on_save"] = self.backup_box.isChecked()
         self.settings["save_workspace_on_close"] = self.save_workspace_box.isChecked()
         self.settings["confirmation_prompt"] = self.confirmation_prompt_box.isChecked()
         self.settings["verify_rsz_crc_on_open"] = self.verify_rsz_crc_on_open_box.isChecked()
+        self.settings["parsed_shader_cache_mb"] = self.shader_cache_spin.value()
         self.settings["keyboard_shortcuts"] = self.shortcuts
         self.settings["tree_highlight_color"] = self.selected_theme_color
-        self.settings["game_version"] = self.game_version_combo.currentText()
+        game = self.game_version_combo.currentText()
+        self.settings["rsz_json_overrides"] = dict(self._registry_overrides)
+        select_registry(self.settings, game, self._project_choice(game))
+        self.settings["hunter_motion_editor"] = self.hunter_editor.isChecked()
 
         translation_index = self.translation_combo.currentIndex()
         if translation_index >= 0:

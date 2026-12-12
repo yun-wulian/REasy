@@ -63,6 +63,22 @@
 		{
 			"name": "Success",
 			"value": 0
+		},
+		{
+			"name": "NotSupported",
+			"value": -1
+		},
+		{
+			"name": "NotStarted",
+			"value": -2
+		},
+		{
+			"name": "InvalidDeviceHandle",
+			"value": -3
+		},
+		{
+			"name": "UnregisterDeviceFailed",
+			"value": -4
 		}
 	],
 	"via.dynamics.ShapeCastOption": [
@@ -479,6 +495,10 @@
 		{
 			"name": "OneActionLockonTarget",
 			"value": 4611686018427387904
+		},
+		{
+			"name": "IgnoreSpecialTerrain",
+			"value": 9223372036854775808
 		}
 	],
 	"app.fsm2.enemy.em5802.Em5802MeteoriteDeformAction.Phase": [
@@ -759,6 +779,10 @@
 	],
 	"app.Em5400.EnumRelayPoint": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "GrounsPenetrateOneRelayPoint",
 			"value": 0
 		},
@@ -955,16 +979,8 @@
 			"value": 2
 		},
 		{
-			"name": "CanThinkShotLaser",
-			"value": 3
-		},
-		{
 			"name": "CanRepair",
 			"value": 4
-		},
-		{
-			"name": "CanThinkRepair",
-			"value": 5
 		},
 		{
 			"name": "CanAllAction",
@@ -973,6 +989,14 @@
 		{
 			"name": "CanAll",
 			"value": 7
+		},
+		{
+			"name": "CanThinkShotLaser",
+			"value": 3
+		},
+		{
+			"name": "CanThinkRepair",
+			"value": 5
 		}
 	],
 	"via.uvsequence.UVTransform": [
@@ -1023,12 +1047,12 @@
 			"value": 2
 		},
 		{
-			"name": "RG",
-			"value": 3
-		},
-		{
 			"name": "White",
 			"value": 4
+		},
+		{
+			"name": "RG",
+			"value": 3
 		},
 		{
 			"name": "RW",
@@ -1055,16 +1079,20 @@
 	],
 	"via.Country": [
 		{
+			"name": "Unknown",
+			"value": -1
+		},
+		{
 			"name": "Afghanistan",
 			"value": 4
 		},
 		{
-			"name": "Albania",
-			"value": 8
+			"name": "AlandIslands",
+			"value": 248
 		},
 		{
-			"name": "AntArtica",
-			"value": 10
+			"name": "Albania",
+			"value": 8
 		},
 		{
 			"name": "Algeria",
@@ -1083,16 +1111,28 @@
 			"value": 24
 		},
 		{
+			"name": "Anguilla",
+			"value": 660
+		},
+		{
+			"name": "AntArtica",
+			"value": 10
+		},
+		{
 			"name": "AntiguaAndBarbuda",
 			"value": 28
 		},
 		{
-			"name": "Azerbaijan",
-			"value": 31
-		},
-		{
 			"name": "Argentina",
 			"value": 32
+		},
+		{
+			"name": "Armenia",
+			"value": 51
+		},
+		{
+			"name": "Aruba",
+			"value": 533
 		},
 		{
 			"name": "Australia",
@@ -1101,6 +1141,10 @@
 		{
 			"name": "Austria",
 			"value": 40
+		},
+		{
+			"name": "Azerbaijan",
+			"value": 31
 		},
 		{
 			"name": "Bahamas",
@@ -1115,16 +1159,24 @@
 			"value": 50
 		},
 		{
-			"name": "Armenia",
-			"value": 51
-		},
-		{
 			"name": "Barados",
 			"value": 52
 		},
 		{
+			"name": "Belarus",
+			"value": 112
+		},
+		{
 			"name": "Belgium",
 			"value": 56
+		},
+		{
+			"name": "Belize",
+			"value": 84
+		},
+		{
+			"name": "Benin",
+			"value": 204
 		},
 		{
 			"name": "Bermuda",
@@ -1137,6 +1189,10 @@
 		{
 			"name": "Bolivia",
 			"value": 68
+		},
+		{
+			"name": "Bonaire",
+			"value": 535
 		},
 		{
 			"name": "BosniaAndHerzegovina",
@@ -1155,20 +1211,8 @@
 			"value": 76
 		},
 		{
-			"name": "Belize",
-			"value": 84
-		},
-		{
 			"name": "BritishIndianOceanTerritory",
 			"value": 86
-		},
-		{
-			"name": "SolomonIslands",
-			"value": 90
-		},
-		{
-			"name": "VirginIslandsBritish",
-			"value": 92
 		},
 		{
 			"name": "BruneiDarussalam",
@@ -1179,16 +1223,16 @@
 			"value": 100
 		},
 		{
-			"name": "Myanmar",
-			"value": 104
+			"name": "BurkinaFaso",
+			"value": 854
 		},
 		{
 			"name": "Burundi",
 			"value": 108
 		},
 		{
-			"name": "Belarus",
-			"value": 112
+			"name": "CaboVerde",
+			"value": 132
 		},
 		{
 			"name": "Cambodia",
@@ -1203,20 +1247,12 @@
 			"value": 124
 		},
 		{
-			"name": "CaboVerde",
-			"value": 132
-		},
-		{
 			"name": "CaymanIslands",
 			"value": 136
 		},
 		{
 			"name": "CentralAfricanRepublic",
 			"value": 140
-		},
-		{
-			"name": "SriLanka",
-			"value": 144
 		},
 		{
 			"name": "Chad",
@@ -1229,14 +1265,6 @@
 		{
 			"name": "China",
 			"value": 156
-		},
-		{
-			"name": "Prchina",
-			"value": 156
-		},
-		{
-			"name": "Taiwan",
-			"value": 158
 		},
 		{
 			"name": "ChristmasIsland",
@@ -1255,10 +1283,6 @@
 			"value": 174
 		},
 		{
-			"name": "Mayotte",
-			"value": 175
-		},
-		{
 			"name": "Congo",
 			"value": 178
 		},
@@ -1275,12 +1299,20 @@
 			"value": 188
 		},
 		{
+			"name": "CotedDIVoire",
+			"value": 384
+		},
+		{
 			"name": "Croatia",
 			"value": 191
 		},
 		{
 			"name": "Cuba",
 			"value": 192
+		},
+		{
+			"name": "Curacao",
+			"value": 531
 		},
 		{
 			"name": "Cyprus",
@@ -1291,16 +1323,12 @@
 			"value": 203
 		},
 		{
-			"name": "Czech",
-			"value": 203
-		},
-		{
-			"name": "Benin",
-			"value": 204
-		},
-		{
 			"name": "Denmark",
 			"value": 208
+		},
+		{
+			"name": "Djibouti",
+			"value": 262
 		},
 		{
 			"name": "Dominica",
@@ -1315,16 +1343,16 @@
 			"value": 218
 		},
 		{
+			"name": "Egypt",
+			"value": 818
+		},
+		{
 			"name": "ElSalvador",
 			"value": 222
 		},
 		{
 			"name": "EquatorialGuinea",
 			"value": 226
-		},
-		{
-			"name": "Ethiopia",
-			"value": 231
 		},
 		{
 			"name": "Eritrea",
@@ -1335,16 +1363,16 @@
 			"value": 233
 		},
 		{
-			"name": "FaroeIslands",
-			"value": 234
+			"name": "Ethiopia",
+			"value": 231
 		},
 		{
 			"name": "FalkanIslands",
 			"value": 236
 		},
 		{
-			"name": "SouthGeorgiaAndTheSouthSandwichIslands",
-			"value": 239
+			"name": "FaroeIslands",
+			"value": 234
 		},
 		{
 			"name": "Fiji",
@@ -1353,10 +1381,6 @@
 		{
 			"name": "Finland",
 			"value": 246
-		},
-		{
-			"name": "AlandIslands",
-			"value": 248
 		},
 		{
 			"name": "France",
@@ -1375,24 +1399,16 @@
 			"value": 260
 		},
 		{
-			"name": "Djibouti",
-			"value": 262
-		},
-		{
 			"name": "Gabon",
 			"value": 266
-		},
-		{
-			"name": "Georgia",
-			"value": 268
 		},
 		{
 			"name": "Gambia",
 			"value": 270
 		},
 		{
-			"name": "Palestine",
-			"value": 275
+			"name": "Georgia",
+			"value": 268
 		},
 		{
 			"name": "Germany",
@@ -1405,10 +1421,6 @@
 		{
 			"name": "Gibraltar",
 			"value": 292
-		},
-		{
-			"name": "Kiribati",
-			"value": 296
 		},
 		{
 			"name": "Greece",
@@ -1435,8 +1447,16 @@
 			"value": 320
 		},
 		{
+			"name": "Guernsey",
+			"value": 831
+		},
+		{
 			"name": "Guinea",
 			"value": 324
+		},
+		{
+			"name": "GuineaBissau",
+			"value": 624
 		},
 		{
 			"name": "Guyana",
@@ -1451,19 +1471,11 @@
 			"value": 334
 		},
 		{
-			"name": "VaticanCity",
-			"value": 336
-		},
-		{
 			"name": "Honduras",
 			"value": 340
 		},
 		{
 			"name": "HongKong",
-			"value": 344
-		},
-		{
-			"name": "Hong_kong",
 			"value": 344
 		},
 		{
@@ -1495,16 +1507,16 @@
 			"value": 372
 		},
 		{
+			"name": "IsleOfMan",
+			"value": 833
+		},
+		{
 			"name": "Israel",
 			"value": 376
 		},
 		{
 			"name": "Italy",
 			"value": 380
-		},
-		{
-			"name": "CotedDIVoire",
-			"value": 384
 		},
 		{
 			"name": "Jamaica",
@@ -1515,16 +1527,24 @@
 			"value": 392
 		},
 		{
-			"name": "Kazakhstan",
-			"value": 398
+			"name": "Jersey",
+			"value": 832
 		},
 		{
 			"name": "Jordan",
 			"value": 400
 		},
 		{
+			"name": "Kazakhstan",
+			"value": 398
+		},
+		{
 			"name": "Kenya",
 			"value": 404
+		},
+		{
+			"name": "Kiribati",
+			"value": 296
 		},
 		{
 			"name": "NorthKorea",
@@ -1532,10 +1552,6 @@
 		},
 		{
 			"name": "SouthKorea",
-			"value": 410
-		},
-		{
-			"name": "South_korea",
 			"value": 410
 		},
 		{
@@ -1551,16 +1567,16 @@
 			"value": 418
 		},
 		{
+			"name": "Latvia",
+			"value": 428
+		},
+		{
 			"name": "Lebanon",
 			"value": 422
 		},
 		{
 			"name": "Lesotho",
 			"value": 426
-		},
-		{
-			"name": "Latvia",
-			"value": 428
 		},
 		{
 			"name": "Liberia",
@@ -1587,6 +1603,10 @@
 			"value": 446
 		},
 		{
+			"name": "Macedonia",
+			"value": 807
+		},
+		{
 			"name": "Madagascar",
 			"value": 450
 		},
@@ -1611,6 +1631,10 @@
 			"value": 470
 		},
 		{
+			"name": "MarshallIslands",
+			"value": 584
+		},
+		{
 			"name": "Martinique",
 			"value": 474
 		},
@@ -1623,8 +1647,20 @@
 			"value": 480
 		},
 		{
+			"name": "Mayotte",
+			"value": 175
+		},
+		{
 			"name": "Mexico",
 			"value": 484
+		},
+		{
+			"name": "Micronesia",
+			"value": 583
+		},
+		{
+			"name": "Moldova",
+			"value": 498
 		},
 		{
 			"name": "Monaco",
@@ -1633,10 +1669,6 @@
 		{
 			"name": "Mongolia",
 			"value": 496
-		},
-		{
-			"name": "Moldova",
-			"value": 498
 		},
 		{
 			"name": "Montenegro",
@@ -1655,8 +1687,8 @@
 			"value": 508
 		},
 		{
-			"name": "Oman",
-			"value": 512
+			"name": "Myanmar",
+			"value": 104
 		},
 		{
 			"name": "Namibia",
@@ -1675,35 +1707,11 @@
 			"value": 528
 		},
 		{
-			"name": "Curacao",
-			"value": 531
-		},
-		{
-			"name": "Aruba",
-			"value": 533
-		},
-		{
-			"name": "SintMaarten",
-			"value": 534
-		},
-		{
-			"name": "Bonaire",
-			"value": 535
-		},
-		{
 			"name": "NewCaledonia",
 			"value": 540
 		},
 		{
-			"name": "Vanauatu",
-			"value": 548
-		},
-		{
 			"name": "NewZealand",
-			"value": 554
-		},
-		{
-			"name": "New_zealand",
 			"value": 554
 		},
 		{
@@ -1727,32 +1735,28 @@
 			"value": 574
 		},
 		{
-			"name": "Norway",
-			"value": 578
-		},
-		{
 			"name": "NorthernMarianaIsland",
 			"value": 580
 		},
 		{
-			"name": "UnitedStatesMinorOutlyingIslands",
-			"value": 581
+			"name": "Norway",
+			"value": 578
 		},
 		{
-			"name": "Micronesia",
-			"value": 583
+			"name": "Oman",
+			"value": 512
 		},
 		{
-			"name": "MarshallIslands",
-			"value": 584
+			"name": "Pakistan",
+			"value": 586
 		},
 		{
 			"name": "Palau",
 			"value": 585
 		},
 		{
-			"name": "Pakistan",
-			"value": 586
+			"name": "Palestine",
+			"value": 275
 		},
 		{
 			"name": "Panama",
@@ -1781,14 +1785,6 @@
 		{
 			"name": "Poland",
 			"value": 616
-		},
-		{
-			"name": "GuineaBissau",
-			"value": 624
-		},
-		{
-			"name": "TimorLeste",
-			"value": 626
 		},
 		{
 			"name": "Portugal",
@@ -1831,10 +1827,6 @@
 			"value": 659
 		},
 		{
-			"name": "Anguilla",
-			"value": 660
-		},
-		{
 			"name": "SaintLucia",
 			"value": 662
 		},
@@ -1849,6 +1841,10 @@
 		{
 			"name": "SaintVincentAndTheGrenadines",
 			"value": 670
+		},
+		{
+			"name": "Samoa",
+			"value": 882
 		},
 		{
 			"name": "SanMarino",
@@ -1883,16 +1879,20 @@
 			"value": 702
 		},
 		{
+			"name": "SintMaarten",
+			"value": 534
+		},
+		{
 			"name": "Slovakia",
 			"value": 703
 		},
 		{
-			"name": "VietNam",
-			"value": 704
-		},
-		{
 			"name": "Slovenia",
 			"value": 705
+		},
+		{
+			"name": "SolomonIslands",
+			"value": 90
 		},
 		{
 			"name": "Somalia",
@@ -1903,24 +1903,24 @@
 			"value": 710
 		},
 		{
-			"name": "Zimbabwe",
-			"value": 716
-		},
-		{
-			"name": "Spain",
-			"value": 724
+			"name": "SouthGeorgiaAndTheSouthSandwichIslands",
+			"value": 239
 		},
 		{
 			"name": "SouthSudan",
 			"value": 728
 		},
 		{
-			"name": "Sudan",
-			"value": 729
+			"name": "Spain",
+			"value": 724
 		},
 		{
-			"name": "WesternSahara",
-			"value": 732
+			"name": "SriLanka",
+			"value": 144
+		},
+		{
+			"name": "Sudan",
+			"value": 729
 		},
 		{
 			"name": "Suriname",
@@ -1931,12 +1931,12 @@
 			"value": 744
 		},
 		{
-			"name": "Sweden",
-			"value": 752
-		},
-		{
 			"name": "Swaziland",
 			"value": 756
+		},
+		{
+			"name": "Sweden",
+			"value": 752
 		},
 		{
 			"name": "Switzerland",
@@ -1947,12 +1947,24 @@
 			"value": 760
 		},
 		{
+			"name": "Taiwan",
+			"value": 158
+		},
+		{
 			"name": "Tajikistan",
 			"value": 762
 		},
 		{
+			"name": "Tanzania",
+			"value": 834
+		},
+		{
 			"name": "Thailand",
 			"value": 764
+		},
+		{
+			"name": "TimorLeste",
+			"value": 626
 		},
 		{
 			"name": "Togo",
@@ -1969,14 +1981,6 @@
 		{
 			"name": "TrinidadAndTobago",
 			"value": 780
-		},
-		{
-			"name": "UnitedArabEmirates",
-			"value": 784
-		},
-		{
-			"name": "Uae",
-			"value": 784
 		},
 		{
 			"name": "Tunisia",
@@ -2007,52 +2011,20 @@
 			"value": 804
 		},
 		{
-			"name": "Macedonia",
-			"value": 807
-		},
-		{
-			"name": "Egypt",
-			"value": 818
+			"name": "UnitedArabEmirates",
+			"value": 784
 		},
 		{
 			"name": "UnitedKingdom",
 			"value": 826
 		},
 		{
-			"name": "United_kingdom",
-			"value": 826
-		},
-		{
-			"name": "Guernsey",
-			"value": 831
-		},
-		{
-			"name": "Jersey",
-			"value": 832
-		},
-		{
-			"name": "IsleOfMan",
-			"value": 833
-		},
-		{
-			"name": "Tanzania",
-			"value": 834
+			"name": "UnitedStatesMinorOutlyingIslands",
+			"value": 581
 		},
 		{
 			"name": "UnitedStatesOfAmerica",
 			"value": 840
-		},
-		{
-			"name": "United_states",
-			"value": 840
-		},
-		{
-			"name": "VirginIslandsUS",
-			"value": 850
-		},
-		{
-			"name": "BurkinaFaso",
-			"value": 854
 		},
 		{
 			"name": "Uruguay",
@@ -2063,16 +2035,36 @@
 			"value": 860
 		},
 		{
+			"name": "Vanauatu",
+			"value": 548
+		},
+		{
+			"name": "VaticanCity",
+			"value": 336
+		},
+		{
 			"name": "Venezuela",
 			"value": 862
+		},
+		{
+			"name": "VietNam",
+			"value": 704
+		},
+		{
+			"name": "VirginIslandsBritish",
+			"value": 92
+		},
+		{
+			"name": "VirginIslandsUS",
+			"value": 850
 		},
 		{
 			"name": "WallisAndFutuna",
 			"value": 876
 		},
 		{
-			"name": "Samoa",
-			"value": 882
+			"name": "WesternSahara",
+			"value": 732
 		},
 		{
 			"name": "Yemen",
@@ -2081,6 +2073,42 @@
 		{
 			"name": "Zambia",
 			"value": 894
+		},
+		{
+			"name": "Zimbabwe",
+			"value": 716
+		},
+		{
+			"name": "Prchina",
+			"value": 156
+		},
+		{
+			"name": "Czech",
+			"value": 203
+		},
+		{
+			"name": "Hong_kong",
+			"value": 344
+		},
+		{
+			"name": "New_zealand",
+			"value": 554
+		},
+		{
+			"name": "South_korea",
+			"value": 410
+		},
+		{
+			"name": "United_states",
+			"value": 840
+		},
+		{
+			"name": "United_kingdom",
+			"value": 826
+		},
+		{
+			"name": "Uae",
+			"value": 784
 		}
 	],
 	"app.fsm2.player.pl0100.weapon.wp01_006.InterceptionApproachAction.ApproachType": [
@@ -2210,6 +2238,10 @@
 		}
 	],
 	"app.MenuSceneLoader.ResultScene": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Check0",
 			"value": 0
@@ -2553,16 +2585,16 @@
 			"value": 0
 		},
 		{
-			"name": "Default",
-			"value": 0
-		},
-		{
 			"name": "Develop",
 			"value": 1
 		},
 		{
 			"name": "KernelLand",
 			"value": 2
+		},
+		{
+			"name": "Default",
+			"value": 0
 		}
 	],
 	"app.fsm2.player.pl0120.Pl0120WarpAction.PhaseType": [
@@ -3611,6 +3643,10 @@
 	],
 	"app.PlayerVergilPL.LevelUpAction": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "YM_ComboB",
 			"value": 0
 		},
@@ -4365,6 +4401,10 @@
 	],
 	"app.Em5501_00.ColliderTypeEnum": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Charge",
 			"value": 0
 		},
@@ -4379,20 +4419,20 @@
 			"value": 0
 		},
 		{
-			"name": "ZIgnoreBegin",
-			"value": 0
-		},
-		{
 			"name": "PrepareRoughTransparent",
-			"value": 1
-		},
-		{
-			"name": "ZIgnorePrepassSolid",
 			"value": 1
 		},
 		{
 			"name": "DrawRoughTransparent",
 			"value": 2
+		},
+		{
+			"name": "ZIgnoreBegin",
+			"value": 0
+		},
+		{
+			"name": "ZIgnorePrepassSolid",
+			"value": 1
 		},
 		{
 			"name": "ZIgnorePrepassTwoSide",
@@ -4552,6 +4592,10 @@
 		}
 	],
 	"app.ui3206GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -4784,6 +4828,10 @@
 		}
 	],
 	"app.ui2026GUI.ShopType": [
+		{
+			"name": "Entrance",
+			"value": -1
+		},
 		{
 			"name": "Skill",
 			"value": 0
@@ -5111,6 +5159,10 @@
 	],
 	"app.ui7004GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -5143,10 +5195,6 @@
 	],
 	"app.GameModel.EventCategory": [
 		{
-			"name": "None",
-			"value": 0
-		},
-		{
 			"name": "Interaction",
 			"value": 1
 		},
@@ -5157,6 +5205,10 @@
 		{
 			"name": "Die",
 			"value": 4
+		},
+		{
+			"name": "None",
+			"value": 0
 		}
 	],
 	"app.StylishManager.NoRankDownType": [
@@ -5375,12 +5427,12 @@
 			"value": 1
 		},
 		{
-			"name": "Default",
-			"value": 1
-		},
-		{
 			"name": "Assert",
 			"value": 2
+		},
+		{
+			"name": "Default",
+			"value": 1
 		}
 	],
 	"via.hid.VibrationOutputNode": [
@@ -5969,10 +6021,6 @@
 	],
 	"via.hid.GamePadButton": [
 		{
-			"name": "None",
-			"value": 0
-		},
-		{
 			"name": "LUp",
 			"value": 1
 		},
@@ -6099,6 +6147,10 @@
 		{
 			"name": "RSR",
 			"value": 2147483648
+		},
+		{
+			"name": "None",
+			"value": 0
 		},
 		{
 			"name": "All",
@@ -6424,6 +6476,10 @@
 		}
 	],
 	"app.ui8000GUI.WarmUpState": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -7803,6 +7859,14 @@
 	],
 	"via.GameLiveStreamingStatus": [
 		{
+			"name": "Disable",
+			"value": -1
+		},
+		{
+			"name": "Failed",
+			"value": -2
+		},
+		{
 			"name": "Stop",
 			"value": 0
 		},
@@ -8026,6 +8090,10 @@
 		}
 	],
 	"app.menu.TutorialType": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Seals",
 			"value": 0
@@ -8641,10 +8709,6 @@
 			"value": 0
 		},
 		{
-			"name": "Min",
-			"value": 0
-		},
-		{
 			"name": "China",
 			"value": 1
 		},
@@ -8657,16 +8721,20 @@
 			"value": 3
 		},
 		{
-			"name": "Max",
-			"value": 3
-		},
-		{
 			"name": "Count",
 			"value": 4
 		},
 		{
 			"name": "Term",
 			"value": 4
+		},
+		{
+			"name": "Min",
+			"value": 0
+		},
+		{
+			"name": "Max",
+			"value": 3
 		}
 	],
 	"via.relib.playlog.JsonWriter.ValueType": [
@@ -8892,6 +8960,10 @@
 		}
 	],
 	"app.ui8014GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -9193,6 +9265,10 @@
 	],
 	"app.ui2030GUI.HistoryState": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -9216,6 +9292,10 @@
 		}
 	],
 	"app.ui7002GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -9693,6 +9773,10 @@
 	],
 	"app.PlayerDante.WeaponS_Balrog": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Punch",
 			"value": 0
 		},
@@ -9894,6 +9978,10 @@
 		}
 	],
 	"app.ui0002GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -10125,6 +10213,10 @@
 	],
 	"app.WwiseDamageController.AttackStateEnum": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "SlashLow",
 			"value": 0
 		},
@@ -10290,6 +10382,10 @@
 		}
 	],
 	"app.enemy.em5802.Em5802.AppearNoEnum": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "General",
 			"value": 0
@@ -10891,10 +10987,6 @@
 	],
 	"app.Em5500.TempGeryonStatus": [
 		{
-			"name": "NON",
-			"value": 0
-		},
-		{
 			"name": "RotateApproachSide",
 			"value": 1
 		},
@@ -11001,6 +11093,10 @@
 		{
 			"name": "DoNotApplyRotateRate",
 			"value": 67108864
+		},
+		{
+			"name": "NON",
+			"value": 0
 		}
 	],
 	"app.GalleryCutsceneData.GalleryCutScenePlayerID": [
@@ -11185,24 +11281,27 @@
 			"value": 1030
 		}
 	],
-	"System.Reflection.EventAttributes": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "SpecialName",
-			"value": 512
-		},
-		{
-			"name": "RTSpecialName",
-			"value": 1024
-		},
-		{
-			"name": "ReservedMask",
-			"value": 1024
-		}
-	],
+	"System.Reflection.EventAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "SpecialName",
+				"value": 512
+			},
+			{
+				"name": "RTSpecialName",
+				"value": 1024
+			},
+			{
+				"name": "ReservedMask",
+				"value": 1024
+			}
+		]
+	},
 	"app.PlayerCameraController.CameraMode": [
 		{
 			"name": "Normal",
@@ -11485,16 +11584,16 @@
 	],
 	"app.Em0800.MotionID": [
 		{
+			"name": "Wait",
+			"value": 3
+		},
+		{
 			"name": "FlightLoop",
 			"value": 1
 		},
 		{
 			"name": "FlightEnd",
 			"value": 2
-		},
-		{
-			"name": "Wait",
-			"value": 3
 		},
 		{
 			"name": "FallStart",
@@ -11596,6 +11695,10 @@
 		}
 	],
 	"app.ui7105GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Start",
 			"value": 0
@@ -11791,16 +11894,16 @@
 			"value": 16
 		},
 		{
-			"name": "IsManual",
-			"value": 22
-		},
-		{
 			"name": "Puppet",
 			"value": 32
 		},
 		{
 			"name": "IsMediation",
 			"value": 52
+		},
+		{
+			"name": "IsManual",
+			"value": 22
 		}
 	],
 	"app.SecretMissionMenuManager.StateID": [
@@ -12089,6 +12192,10 @@
 	],
 	"app.ui8000GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -12255,20 +12362,20 @@
 	],
 	"app.player.pl0100.weapon.EbonyIvoryActionTag": [
 		{
-			"name": "HoneycombFire",
-			"value": 850151708
-		},
-		{
-			"name": "BackStep",
-			"value": 2149372521
+			"name": "RainStorm",
+			"value": 4211714077
 		},
 		{
 			"name": "TwosomeTime",
 			"value": 3886831625
 		},
 		{
-			"name": "RainStorm",
-			"value": 4211714077
+			"name": "HoneycombFire",
+			"value": 850151708
+		},
+		{
+			"name": "BackStep",
+			"value": 2149372521
 		}
 	],
 	"via.gui.Memo.MemoRotationType": [
@@ -12380,6 +12487,10 @@
 		}
 	],
 	"app.ui3500GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -12733,15 +12844,7 @@
 			"value": 4
 		},
 		{
-			"name": "StaticShadowSolid",
-			"value": 4
-		},
-		{
 			"name": "ShadowTwoSide",
-			"value": 5
-		},
-		{
-			"name": "StaticShadowTwoSide",
 			"value": 5
 		},
 		{
@@ -12749,20 +12852,28 @@
 			"value": 6
 		},
 		{
-			"name": "StaticShadowTwoSideAlphaTest",
-			"value": 6
-		},
-		{
 			"name": "ShadowAlphaTest",
-			"value": 7
-		},
-		{
-			"name": "StaticShadowAlphaTest",
 			"value": 7
 		},
 		{
 			"name": "ShadowDitherCoverage",
 			"value": 8
+		},
+		{
+			"name": "StaticShadowSolid",
+			"value": 4
+		},
+		{
+			"name": "StaticShadowTwoSide",
+			"value": 5
+		},
+		{
+			"name": "StaticShadowTwoSideAlphaTest",
+			"value": 6
+		},
+		{
+			"name": "StaticShadowAlphaTest",
+			"value": 7
 		},
 		{
 			"name": "CacheCopy",
@@ -12951,24 +13062,24 @@
 			"value": 2
 		},
 		{
-			"name": "BothLegContact",
-			"value": 3
-		},
-		{
 			"name": "LeftLegStop",
 			"value": 4
-		},
-		{
-			"name": "LeftLegFix",
-			"value": 5
 		},
 		{
 			"name": "RightLegStop",
 			"value": 8
 		},
 		{
+			"name": "LeftLegFix",
+			"value": 5
+		},
+		{
 			"name": "RightLegFix",
 			"value": 10
+		},
+		{
+			"name": "BothLegContact",
+			"value": 3
 		},
 		{
 			"name": "BothLegFix",
@@ -12987,12 +13098,12 @@
 			"value": 64
 		},
 		{
-			"name": "LeftToeFix",
-			"value": 65
-		},
-		{
 			"name": "RightToeStop",
 			"value": 128
+		},
+		{
+			"name": "LeftToeFix",
+			"value": 65
 		},
 		{
 			"name": "RightToeFix",
@@ -13015,24 +13126,24 @@
 			"value": 512
 		},
 		{
-			"name": "BothHandContact",
-			"value": 768
-		},
-		{
 			"name": "LeftHandStop",
 			"value": 1024
-		},
-		{
-			"name": "LeftHandFix",
-			"value": 1280
 		},
 		{
 			"name": "RightHandStop",
 			"value": 2048
 		},
 		{
+			"name": "LeftHandFix",
+			"value": 1280
+		},
+		{
 			"name": "RightHandFix",
 			"value": 2560
+		},
+		{
+			"name": "BothHandContact",
+			"value": 768
 		},
 		{
 			"name": "BothHandFix",
@@ -13051,12 +13162,12 @@
 			"value": 16384
 		},
 		{
-			"name": "LeftHandTipFix",
-			"value": 16640
-		},
-		{
 			"name": "RightHandTipStop",
 			"value": 32768
+		},
+		{
+			"name": "LeftHandTipFix",
+			"value": 16640
 		},
 		{
 			"name": "RightHandTipFix",
@@ -13248,6 +13359,10 @@
 		}
 	],
 	"via.gui.Segment": [
+		{
+			"name": "Keep",
+			"value": -1
+		},
 		{
 			"name": "Segment00",
 			"value": 0
@@ -13625,10 +13740,6 @@
 	],
 	"app.Em0103.TempEm0103Status": [
 		{
-			"name": "NON",
-			"value": 0
-		},
-		{
 			"name": "AbsorbingOrb",
 			"value": 1
 		},
@@ -13651,6 +13762,10 @@
 		{
 			"name": "JumpLand",
 			"value": 32
+		},
+		{
+			"name": "NON",
+			"value": 0
 		}
 	],
 	"app.Em0601.TargetType": [
@@ -13921,6 +14036,10 @@
 	],
 	"app.ui8012GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -13946,6 +14065,10 @@
 		}
 	],
 	"app.MenuSceneLoader.ResultState": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Ready",
 			"value": 0
@@ -14138,6 +14261,10 @@
 		}
 	],
 	"app.AttackUserData.AttrPhysicsEnum": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Slash",
 			"value": 0
@@ -14340,6 +14467,10 @@
 		}
 	],
 	"app.PlayerDante.StyleType": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "TrickStar",
 			"value": 0
@@ -14777,6 +14908,10 @@
 	],
 	"app.PlayerDante.WeaponS_Cerberus": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Nunchaku",
 			"value": 0
 		},
@@ -14869,12 +15004,12 @@
 			"value": 1
 		},
 		{
-			"name": "Latest",
-			"value": 1
-		},
-		{
 			"name": "Next",
 			"value": 2
+		},
+		{
+			"name": "Latest",
+			"value": 1
 		}
 	],
 	"via.userdata.CalculateNode.Operation": [
@@ -14967,15 +15102,19 @@
 	],
 	"app.Em2100Tag": [
 		{
-			"name": "Em2100ShotEff",
-			"value": 189799139
-		},
-		{
 			"name": "Em2100ShotMaterial",
 			"value": 3381986299
+		},
+		{
+			"name": "Em2100ShotEff",
+			"value": 189799139
 		}
 	],
 	"app.fsm2.player.pl0120.Pl0120DemolitionAction.TriggerEvent": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Catch",
 			"value": 0
@@ -15001,40 +15140,43 @@
 			"value": 5
 		}
 	],
-	"System.Reflection.PropertyAttributes": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "SpecialName",
-			"value": 512
-		},
-		{
-			"name": "RTSpecialName",
-			"value": 1024
-		},
-		{
-			"name": "HasDefault",
-			"value": 4096
-		},
-		{
-			"name": "Reserved2",
-			"value": 8192
-		},
-		{
-			"name": "Reserved3",
-			"value": 16384
-		},
-		{
-			"name": "Reserved4",
-			"value": 32768
-		},
-		{
-			"name": "ReservedMask",
-			"value": 62464
-		}
-	],
+	"System.Reflection.PropertyAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "SpecialName",
+				"value": 512
+			},
+			{
+				"name": "RTSpecialName",
+				"value": 1024
+			},
+			{
+				"name": "HasDefault",
+				"value": 4096
+			},
+			{
+				"name": "Reserved2",
+				"value": 8192
+			},
+			{
+				"name": "Reserved3",
+				"value": 16384
+			},
+			{
+				"name": "Reserved4",
+				"value": 32768
+			},
+			{
+				"name": "ReservedMask",
+				"value": 62464
+			}
+		]
+	},
 	"app.Em5801ShadowBodyTrack.GradMaskType": [
 		{
 			"name": "FullBodyFromHead",
@@ -15201,6 +15343,10 @@
 	],
 	"app.PlayerVergilPL.WeaponS": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Yamato",
 			"value": 0
 		},
@@ -15214,6 +15360,10 @@
 		}
 	],
 	"app.ui4015GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -15539,44 +15689,47 @@
 			"value": 2
 		}
 	],
-	"System.Reflection.MemberTypes": [
-		{
-			"name": "Constructor",
-			"value": 1
-		},
-		{
-			"name": "Event",
-			"value": 2
-		},
-		{
-			"name": "Field",
-			"value": 4
-		},
-		{
-			"name": "Method",
-			"value": 8
-		},
-		{
-			"name": "Property",
-			"value": 16
-		},
-		{
-			"name": "TypeInfo",
-			"value": 32
-		},
-		{
-			"name": "Custom",
-			"value": 64
-		},
-		{
-			"name": "NestedType",
-			"value": 128
-		},
-		{
-			"name": "All",
-			"value": 191
-		}
-	],
+	"System.Reflection.MemberTypes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Constructor",
+				"value": 1
+			},
+			{
+				"name": "Event",
+				"value": 2
+			},
+			{
+				"name": "Field",
+				"value": 4
+			},
+			{
+				"name": "Method",
+				"value": 8
+			},
+			{
+				"name": "Property",
+				"value": 16
+			},
+			{
+				"name": "TypeInfo",
+				"value": 32
+			},
+			{
+				"name": "Custom",
+				"value": 64
+			},
+			{
+				"name": "NestedType",
+				"value": 128
+			},
+			{
+				"name": "All",
+				"value": 191
+			}
+		]
+	},
 	"app.DrillGauntlet.Level": [
 		{
 			"name": "Level1",
@@ -15673,15 +15826,7 @@
 			"value": 0
 		},
 		{
-			"name": "Always",
-			"value": 0
-		},
-		{
 			"name": "CP",
-			"value": 1
-		},
-		{
-			"name": "CancelPoint",
 			"value": 1
 		},
 		{
@@ -15689,12 +15834,20 @@
 			"value": 2
 		},
 		{
-			"name": "CancelPoint2",
-			"value": 2
-		},
-		{
 			"name": "AP",
 			"value": 3
+		},
+		{
+			"name": "Always",
+			"value": 0
+		},
+		{
+			"name": "CancelPoint",
+			"value": 1
+		},
+		{
+			"name": "CancelPoint2",
+			"value": 2
 		},
 		{
 			"name": "AttackPoint",
@@ -15817,24 +15970,40 @@
 	],
 	"app.player.pl0800.VergilPLTag": [
 		{
-			"name": "DeepStinger",
-			"value": 50445612
-		},
-		{
-			"name": "ForceReleaseTheDevil",
-			"value": 409916624
+			"name": "ConcentStop",
+			"value": 2895305273
 		},
 		{
 			"name": "JudgeMentCutOK",
 			"value": 992137452
 		},
 		{
+			"name": "IsExplosionSword",
+			"value": 2999872311
+		},
+		{
 			"name": "AfterImageAction",
 			"value": 1105998126
 		},
 		{
-			"name": "AirProvokeEnemyStepBanTimeSet",
-			"value": 1465841352
+			"name": "NormalEscape",
+			"value": 3005128978
+		},
+		{
+			"name": "TrickEscape",
+			"value": 2888438092
+		},
+		{
+			"name": "AirTrickEscape",
+			"value": 3692390584
+		},
+		{
+			"name": "ForceReleaseTheDevil",
+			"value": 409916624
+		},
+		{
+			"name": "DTActionSpeedUpOff",
+			"value": 3201931894
 		},
 		{
 			"name": "DoppelControlOff",
@@ -15845,56 +16014,40 @@
 			"value": 2247181734
 		},
 		{
-			"name": "MotionBlendJudgementCutOff",
-			"value": 2304840913
-		},
-		{
 			"name": "CurrentAttackHitReset",
 			"value": 2345012769
 		},
 		{
-			"name": "VMode",
-			"value": 2746357024
-		},
-		{
-			"name": "TrickEscape",
-			"value": 2888438092
-		},
-		{
-			"name": "ConcentStop",
-			"value": 2895305273
+			"name": "MotionBlendJudgementCutOff",
+			"value": 2304840913
 		},
 		{
 			"name": "NoMotionTransTheDevil",
 			"value": 2983839632
 		},
 		{
-			"name": "IsExplosionSword",
-			"value": 2999872311
+			"name": "DisableDoppelMode",
+			"value": 3610069107
 		},
 		{
-			"name": "NormalEscape",
-			"value": 3005128978
+			"name": "VMode",
+			"value": 2746357024
+		},
+		{
+			"name": "DeepStinger",
+			"value": 50445612
 		},
 		{
 			"name": "DisableAccumulate",
 			"value": 3133959054
 		},
 		{
+			"name": "AirProvokeEnemyStepBanTimeSet",
+			"value": 1465841352
+		},
+		{
 			"name": "ReverseSheath",
 			"value": 3179144126
-		},
-		{
-			"name": "DTActionSpeedUpOff",
-			"value": 3201931894
-		},
-		{
-			"name": "DisableDoppelMode",
-			"value": 3610069107
-		},
-		{
-			"name": "AirTrickEscape",
-			"value": 3692390584
 		},
 		{
 			"name": "GimmickCancelAction",
@@ -15963,12 +16116,12 @@
 	],
 	"app.player.pl0100.weapon.EmperorActionTag": [
 		{
-			"name": "StingerJump",
-			"value": 1453623496
-		},
-		{
 			"name": "Bike",
 			"value": 1787170344
+		},
+		{
+			"name": "StingerJump",
+			"value": 1453623496
 		}
 	],
 	"app.SequenceTrackObject.CharacterCommonTrack.DownDirEnum": [
@@ -15986,6 +16139,10 @@
 		}
 	],
 	"app.Em5400.EnumGroundPenetratePoint": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Point1",
 			"value": 0
@@ -17569,6 +17726,14 @@
 	],
 	"app.PressUserData.WeightEnum": [
 		{
+			"name": "None",
+			"value": -2
+		},
+		{
+			"name": "NoWeight",
+			"value": -1
+		},
+		{
 			"name": "Zero",
 			"value": 0
 		},
@@ -17803,6 +17968,10 @@
 	],
 	"app.CraneGimmick.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Ready",
 			"value": 0
 		},
@@ -17835,12 +18004,12 @@
 	],
 	"via.clr.MethodCodeFlag": [
 		{
-			"name": "TinyFormat",
-			"value": 2
-		},
-		{
 			"name": "FatFormat",
 			"value": 3
+		},
+		{
+			"name": "TinyFormat",
+			"value": 2
 		},
 		{
 			"name": "MoreSects",
@@ -17996,6 +18165,10 @@
 		}
 	],
 	"app.ui4016GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -18323,6 +18496,10 @@
 	],
 	"app.ui2050GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -18629,10 +18806,6 @@
 			"value": 0
 		},
 		{
-			"name": "Default_Head",
-			"value": 0
-		},
-		{
 			"name": "Default_1",
 			"value": 1
 		},
@@ -18669,27 +18842,11 @@
 			"value": 9
 		},
 		{
-			"name": "Default_Tail",
-			"value": 9
-		},
-		{
 			"name": "Temp_0",
 			"value": 10
 		},
 		{
-			"name": "Temp_Head",
-			"value": 10
-		},
-		{
-			"name": "Temp_Tail",
-			"value": 10
-		},
-		{
 			"name": "Telemetry_0",
-			"value": 11
-		},
-		{
-			"name": "Telemetry_Head",
 			"value": 11
 		},
 		{
@@ -18729,15 +18886,7 @@
 			"value": 20
 		},
 		{
-			"name": "Telemetry_Tail",
-			"value": 20
-		},
-		{
 			"name": "CacheStorage_0",
-			"value": 21
-		},
-		{
-			"name": "CacheStorage_Head",
 			"value": 21
 		},
 		{
@@ -18777,16 +18926,44 @@
 			"value": 30
 		},
 		{
-			"name": "CacheStorage_Tail",
-			"value": 30
-		},
-		{
 			"name": "OldFormat_0",
 			"value": 31
 		},
 		{
 			"name": "Max",
 			"value": 32
+		},
+		{
+			"name": "Default_Head",
+			"value": 0
+		},
+		{
+			"name": "Default_Tail",
+			"value": 9
+		},
+		{
+			"name": "Temp_Head",
+			"value": 10
+		},
+		{
+			"name": "Temp_Tail",
+			"value": 10
+		},
+		{
+			"name": "Telemetry_Head",
+			"value": 11
+		},
+		{
+			"name": "Telemetry_Tail",
+			"value": 20
+		},
+		{
+			"name": "CacheStorage_Head",
+			"value": 21
+		},
+		{
+			"name": "CacheStorage_Tail",
+			"value": 30
 		}
 	],
 	"via.physics.CastRayOption": [
@@ -19032,6 +19209,10 @@
 		}
 	],
 	"via.os.SocketError": [
+		{
+			"name": "Pending",
+			"value": -1
+		},
 		{
 			"name": "None",
 			"value": 0
@@ -19319,6 +19500,10 @@
 	],
 	"app.ui2100GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -19347,84 +19532,87 @@
 			"value": 6
 		}
 	],
-	"System.Reflection.FieldAttributes": [
-		{
-			"name": "PrivateScope",
-			"value": 0
-		},
-		{
-			"name": "Private",
-			"value": 1
-		},
-		{
-			"name": "FamANDAssem",
-			"value": 2
-		},
-		{
-			"name": "Assembly",
-			"value": 3
-		},
-		{
-			"name": "Family",
-			"value": 4
-		},
-		{
-			"name": "FamORAssem",
-			"value": 5
-		},
-		{
-			"name": "Public",
-			"value": 6
-		},
-		{
-			"name": "FieldAccessMask",
-			"value": 7
-		},
-		{
-			"name": "Static",
-			"value": 16
-		},
-		{
-			"name": "InitOnly",
-			"value": 32
-		},
-		{
-			"name": "Literal",
-			"value": 64
-		},
-		{
-			"name": "NotSerialized",
-			"value": 128
-		},
-		{
-			"name": "HasFieldRVA",
-			"value": 256
-		},
-		{
-			"name": "SpecialName",
-			"value": 512
-		},
-		{
-			"name": "RTSpecialName",
-			"value": 1024
-		},
-		{
-			"name": "HasFieldMarshal",
-			"value": 4096
-		},
-		{
-			"name": "PinvokeImpl",
-			"value": 8192
-		},
-		{
-			"name": "HasDefault",
-			"value": 32768
-		},
-		{
-			"name": "ReservedMask",
-			"value": 38144
-		}
-	],
+	"System.Reflection.FieldAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "FieldAccessMask",
+				"value": 7
+			},
+			{
+				"name": "PrivateScope",
+				"value": 0
+			},
+			{
+				"name": "Private",
+				"value": 1
+			},
+			{
+				"name": "FamANDAssem",
+				"value": 2
+			},
+			{
+				"name": "Assembly",
+				"value": 3
+			},
+			{
+				"name": "Family",
+				"value": 4
+			},
+			{
+				"name": "FamORAssem",
+				"value": 5
+			},
+			{
+				"name": "Public",
+				"value": 6
+			},
+			{
+				"name": "Static",
+				"value": 16
+			},
+			{
+				"name": "InitOnly",
+				"value": 32
+			},
+			{
+				"name": "Literal",
+				"value": 64
+			},
+			{
+				"name": "NotSerialized",
+				"value": 128
+			},
+			{
+				"name": "SpecialName",
+				"value": 512
+			},
+			{
+				"name": "PinvokeImpl",
+				"value": 8192
+			},
+			{
+				"name": "RTSpecialName",
+				"value": 1024
+			},
+			{
+				"name": "HasFieldMarshal",
+				"value": 4096
+			},
+			{
+				"name": "HasDefault",
+				"value": 32768
+			},
+			{
+				"name": "HasFieldRVA",
+				"value": 256
+			},
+			{
+				"name": "ReservedMask",
+				"value": 38144
+			}
+		]
+	},
 	"via.motion.IkSpineConformGround.ManageJoint.JOINT_TYPE": [
 		{
 			"name": "NON",
@@ -20155,6 +20343,10 @@
 	],
 	"app.menu.EquipChangeState": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "PL00_L1",
 			"value": 0
 		},
@@ -20432,6 +20624,10 @@
 	],
 	"app.ui2110GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -20668,6 +20864,10 @@
 		{
 			"name": "Max",
 			"value": 4
+		},
+		{
+			"name": "Unknown",
+			"value": -1
 		}
 	],
 	"app.LoginBonusManager.RequestResult": [
@@ -21328,6 +21528,10 @@
 		{
 			"name": "Max",
 			"value": 8
+		},
+		{
+			"name": "Retire",
+			"value": -1
 		}
 	],
 	"via.gui.CircleColorType": [
@@ -21512,10 +21716,6 @@
 	],
 	"app.character.Character.TempStatus2": [
 		{
-			"name": "NON",
-			"value": 0
-		},
-		{
 			"name": "NoLockOnUI",
 			"value": 1
 		},
@@ -21614,6 +21814,10 @@
 		{
 			"name": "UsePuppetTransScaling",
 			"value": 16777216
+		},
+		{
+			"name": "NON",
+			"value": 0
 		}
 	],
 	"via.render.ShallowWaterRenderingPriority": [
@@ -21832,16 +22036,16 @@
 	],
 	"app.EnemyTag": [
 		{
-			"name": "Blown",
-			"value": 397505636
-		},
-		{
 			"name": "Appear",
 			"value": 604542320
 		},
 		{
 			"name": "Attack",
 			"value": 3631387043
+		},
+		{
+			"name": "Blown",
+			"value": 397505636
 		}
 	],
 	"via.effect.lensflare.AxisType": [
@@ -22202,15 +22406,7 @@
 	],
 	"via.Rect3DXZ.VoronoiId": [
 		{
-			"name": "Internal",
-			"value": 0
-		},
-		{
 			"name": "L_Bit",
-			"value": 1
-		},
-		{
-			"name": "Edge_L_Bit",
 			"value": 1
 		},
 		{
@@ -22218,36 +22414,44 @@
 			"value": 2
 		},
 		{
-			"name": "Edge_R_Bit",
-			"value": 2
-		},
-		{
 			"name": "T_Bit",
 			"value": 4
-		},
-		{
-			"name": "Edge_T_Bit",
-			"value": 4
-		},
-		{
-			"name": "Vertex_LT_Bit",
-			"value": 5
-		},
-		{
-			"name": "Vertex_RT_Bit",
-			"value": 6
 		},
 		{
 			"name": "B_Bit",
 			"value": 8
 		},
 		{
+			"name": "Internal",
+			"value": 0
+		},
+		{
+			"name": "Edge_L_Bit",
+			"value": 1
+		},
+		{
+			"name": "Edge_R_Bit",
+			"value": 2
+		},
+		{
+			"name": "Edge_T_Bit",
+			"value": 4
+		},
+		{
 			"name": "Edge_B_Bit",
 			"value": 8
 		},
 		{
+			"name": "Vertex_LT_Bit",
+			"value": 5
+		},
+		{
 			"name": "Vertex_LB_Bit",
 			"value": 9
+		},
+		{
+			"name": "Vertex_RT_Bit",
+			"value": 6
 		},
 		{
 			"name": "Vertex_RB_Bit",
@@ -22416,6 +22620,10 @@
 			"value": 0
 		},
 		{
+			"name": "TargetMachine_Mask",
+			"value": 15
+		},
+		{
 			"name": "TargetMachine_PC",
 			"value": 1
 		},
@@ -22432,8 +22640,8 @@
 			"value": 4
 		},
 		{
-			"name": "TargetMachine_Mask",
-			"value": 15
+			"name": "TargetMachineDetail_Mask",
+			"value": 240
 		},
 		{
 			"name": "TargetMachineDetail_PS4Base",
@@ -22452,8 +22660,8 @@
 			"value": 64
 		},
 		{
-			"name": "TargetMachineDetail_Mask",
-			"value": 240
+			"name": "TargetOS_Mask",
+			"value": 3840
 		},
 		{
 			"name": "TargetOS_Windows",
@@ -22468,8 +22676,8 @@
 			"value": 768
 		},
 		{
-			"name": "TargetOS_Mask",
-			"value": 3840
+			"name": "TargetServicePlatform_Mask",
+			"value": 61440
 		},
 		{
 			"name": "TargetServicePlatform_Default",
@@ -22486,10 +22694,6 @@
 		{
 			"name": "TargetServicePlatform_WeGame",
 			"value": 16384
-		},
-		{
-			"name": "TargetServicePlatform_Mask",
-			"value": 61440
 		}
 	],
 	"app.camera.RailCameraSender.State": [
@@ -22602,10 +22806,6 @@
 			"value": 0
 		},
 		{
-			"name": "WwiseProjectNo_Default",
-			"value": 0
-		},
-		{
 			"name": "WwiseProjectNo_1",
 			"value": 1
 		},
@@ -22616,6 +22816,10 @@
 		{
 			"name": "WwiseProjectNo_3",
 			"value": 3
+		},
+		{
+			"name": "WwiseProjectNo_Default",
+			"value": 0
 		}
 	],
 	"app.fsm2.character.CharacterTempStatusCondition.CheckType": [
@@ -22820,6 +23024,10 @@
 	],
 	"app.ui6000GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -22906,15 +23114,7 @@
 			"value": 0
 		},
 		{
-			"name": "DMGACT_SNACHRELASE",
-			"value": 1
-		},
-		{
 			"name": "SHEL_HIT",
-			"value": 2
-		},
-		{
-			"name": "DMGACT_STRIGHTBLOWN",
 			"value": 2
 		},
 		{
@@ -22922,15 +23122,7 @@
 			"value": 4
 		},
 		{
-			"name": "DMGACT_TREMOR",
-			"value": 4
-		},
-		{
 			"name": "ELEMNTDAMAGE_VALUE",
-			"value": 8
-		},
-		{
-			"name": "DMGACT_INHALE",
 			"value": 8
 		},
 		{
@@ -22938,23 +23130,11 @@
 			"value": 16
 		},
 		{
-			"name": "PARY_COUNT_WIN",
-			"value": 16
-		},
-		{
 			"name": "REACTIONDAMAGE_VALUE",
 			"value": 32
 		},
 		{
-			"name": "PARY_COUNT_DRAW",
-			"value": 32
-		},
-		{
 			"name": "ACTION_COUNT",
-			"value": 64
-		},
-		{
-			"name": "PARY_COUNT_LOSE",
 			"value": 64
 		},
 		{
@@ -23052,6 +23232,38 @@
 		{
 			"name": "DMGACT_WINDL",
 			"value": 1073741824
+		},
+		{
+			"name": "DMGACT_WINDU",
+			"value": -2147483648
+		},
+		{
+			"name": "DMGACT_SNACHRELASE",
+			"value": 1
+		},
+		{
+			"name": "DMGACT_STRIGHTBLOWN",
+			"value": 2
+		},
+		{
+			"name": "DMGACT_TREMOR",
+			"value": 4
+		},
+		{
+			"name": "DMGACT_INHALE",
+			"value": 8
+		},
+		{
+			"name": "PARY_COUNT_WIN",
+			"value": 16
+		},
+		{
+			"name": "PARY_COUNT_DRAW",
+			"value": 32
+		},
+		{
+			"name": "PARY_COUNT_LOSE",
+			"value": 64
 		}
 	],
 	"app.ActionInfo.Type": [
@@ -23126,6 +23338,10 @@
 		{
 			"name": "Max",
 			"value": 13
+		},
+		{
+			"name": "None",
+			"value": -1
 		}
 	],
 	"app.SecretMissionOrbGetManager.DispTypeID": [
@@ -23317,6 +23533,10 @@
 		}
 	],
 	"via.graph.VertexIndex": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "From",
 			"value": 0
@@ -23518,6 +23738,10 @@
 	],
 	"app.Em5500.BGMMode": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "None",
 			"value": 0
 		},
@@ -23540,7 +23764,28 @@
 			"value": 1
 		}
 	],
-	"via.network.protocol.MemberIndex": [],
+	"via.network.protocol.MemberIndex": [
+		{
+			"name": "None",
+			"value": -1
+		},
+		{
+			"name": "All",
+			"value": -2
+		},
+		{
+			"name": "Other",
+			"value": -3
+		},
+		{
+			"name": "Self",
+			"value": -4
+		},
+		{
+			"name": "Host",
+			"value": -5
+		}
+	],
 	"via.effect.detail.FlipType": [
 		{
 			"name": "None",
@@ -23955,28 +24200,68 @@
 	],
 	"app.PlayerActionTag": [
 		{
-			"name": "DevilTrigger",
-			"value": 223309783
+			"name": "MoveStop",
+			"value": 964801681
 		},
 		{
-			"name": "DamageWindL",
-			"value": 252190843
+			"name": "Strafe",
+			"value": 3270412410
 		},
 		{
 			"name": "Sliding",
 			"value": 603250833
 		},
 		{
+			"name": "DevilTrigger",
+			"value": 223309783
+		},
+		{
+			"name": "ShortRangeAttack",
+			"value": 3909909426
+		},
+		{
 			"name": "LongRangeAttack",
 			"value": 724550678
+		},
+		{
+			"name": "Uppercut",
+			"value": 4222540935
+		},
+		{
+			"name": "GunAction",
+			"value": 2883669933
+		},
+		{
+			"name": "AutoAdjustPress",
+			"value": 1565521908
+		},
+		{
+			"name": "FootLock",
+			"value": 1922242059
 		},
 		{
 			"name": "Battou",
 			"value": 861255801
 		},
 		{
-			"name": "MoveStop",
-			"value": 964801681
+			"name": "ContinuousLockOnAttack",
+			"value": 1955903832
+		},
+		{
+			"name": "LockOff",
+			"value": 3817079371
+		},
+		{
+			"name": "DisableDevilTrigger",
+			"value": 4222715506
+		},
+		{
+			"name": "NoDTCalcRate",
+			"value": 3519297162
+		},
+		{
+			"name": "ReverseLeg",
+			"value": 3179737941
 		},
 		{
 			"name": "DamageIce",
@@ -23987,108 +24272,68 @@
 			"value": 1071571960
 		},
 		{
-			"name": "NetWaitInterpolation",
-			"value": 1153291399
+			"name": "DamageWindL",
+			"value": 252190843
 		},
 		{
-			"name": "AutoAdjustPress",
-			"value": 1565521908
+			"name": "DamageInhale",
+			"value": 4257684196
 		},
 		{
 			"name": "DamageInhaleAir",
 			"value": 1685695054
 		},
 		{
-			"name": "NormalEscape",
-			"value": 1868901149
-		},
-		{
-			"name": "FootLock",
-			"value": 1922242059
-		},
-		{
-			"name": "ContinuousLockOnAttack",
-			"value": 1955903832
-		},
-		{
-			"name": "Glide",
-			"value": 1965592311
-		},
-		{
-			"name": "UpperBodyBlend",
-			"value": 2580579545
-		},
-		{
 			"name": "DamageTremor",
 			"value": 2641555588
-		},
-		{
-			"name": "IsEasyAutomaticDisabled",
-			"value": 2641922965
-		},
-		{
-			"name": "GunAction",
-			"value": 2883669933
-		},
-		{
-			"name": "WindDamage",
-			"value": 3050862917
-		},
-		{
-			"name": "ReverseLeg",
-			"value": 3179737941
-		},
-		{
-			"name": "UsePadShakeHD",
-			"value": 3233264479
-		},
-		{
-			"name": "Strafe",
-			"value": 3270412410
-		},
-		{
-			"name": "MotionCharge",
-			"value": 3328431296
 		},
 		{
 			"name": "Event",
 			"value": 3364939013
 		},
 		{
-			"name": "NoDTCalcRate",
-			"value": 3519297162
+			"name": "Glide",
+			"value": 1965592311
 		},
 		{
-			"name": "Provoke",
-			"value": 3549399411
+			"name": "MotionCharge",
+			"value": 3328431296
 		},
 		{
 			"name": "IsDelayComboEnabled",
 			"value": 3571614020
 		},
 		{
-			"name": "LockOff",
-			"value": 3817079371
+			"name": "IsEasyAutomaticDisabled",
+			"value": 2641922965
+		},
+		{
+			"name": "NormalEscape",
+			"value": 1868901149
+		},
+		{
+			"name": "Provoke",
+			"value": 3549399411
+		},
+		{
+			"name": "UpperBodyBlend",
+			"value": 2580579545
 		},
 		{
 			"name": "Parry",
 			"value": 3884024081
 		},
 		{
-			"name": "ShortRangeAttack",
-			"value": 3909909426
+			"name": "WindDamage",
+			"value": 3050862917
 		},
 		{
-			"name": "Uppercut",
-			"value": 4222540935
+			"name": "NetWaitInterpolation",
+			"value": 1153291399
 		},
 		{
-			"name": "DisableDevilTrigger",
-			"value": 4222715506
-		},
-		{
-			"name": "DamageInhale",
-			"value": 4257684196
+			"name": "UsePadShakeHD",
+			"value": 3233264479
 		}
 	],
 	"via.effect.script.EPVDataBase.RotateBase": [
@@ -25425,12 +25670,12 @@
 			"value": 3
 		},
 		{
-			"name": "Default",
-			"value": 3
-		},
-		{
 			"name": "Assert",
 			"value": 4
+		},
+		{
+			"name": "Default",
+			"value": 3
 		}
 	],
 	"app.WwiseDMCTrailerBGMStateController.DMCTrailerSetState": [
@@ -25584,6 +25829,10 @@
 		}
 	],
 	"app.PlayerID": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Nero",
 			"value": 0
@@ -25851,10 +26100,6 @@
 			"value": 64
 		},
 		{
-			"name": "PC",
-			"value": 114
-		},
-		{
 			"name": "PS5Psn",
 			"value": 128
 		},
@@ -25865,6 +26110,10 @@
 		{
 			"name": "Release",
 			"value": 508
+		},
+		{
+			"name": "PC",
+			"value": 114
 		}
 	],
 	"app.Em0500.RegionEnum": [
@@ -26591,6 +26840,10 @@
 	],
 	"app.fsm2.player.pl0200.FlashFinish.TriggerType": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Finish",
 			"value": 0
 		}
@@ -26652,6 +26905,10 @@
 		}
 	],
 	"app.ui0041GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -26761,6 +27018,10 @@
 	],
 	"app.HitController.ParryLevelEnum": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Min",
 			"value": 0
 		},
@@ -26785,6 +27046,10 @@
 	],
 	"via.SystemServiceSkuFlag": [
 		{
+			"name": "Unknown",
+			"value": 65535
+		},
+		{
 			"name": "Default",
 			"value": 0
 		},
@@ -26795,10 +27060,6 @@
 		{
 			"name": "Full",
 			"value": 3
-		},
-		{
-			"name": "Unknown",
-			"value": 65535
 		}
 	],
 	"app.ui2032GUI.Mode": [
@@ -26917,15 +27178,7 @@
 	],
 	"via.Rect3D.VoronoiId": [
 		{
-			"name": "Internal",
-			"value": 0
-		},
-		{
 			"name": "L_Bit",
-			"value": 1
-		},
-		{
-			"name": "Edge_L_Bit",
 			"value": 1
 		},
 		{
@@ -26933,36 +27186,44 @@
 			"value": 2
 		},
 		{
-			"name": "Edge_R_Bit",
-			"value": 2
-		},
-		{
 			"name": "T_Bit",
 			"value": 4
-		},
-		{
-			"name": "Edge_T_Bit",
-			"value": 4
-		},
-		{
-			"name": "Vertex_LT_Bit",
-			"value": 5
-		},
-		{
-			"name": "Vertex_RT_Bit",
-			"value": 6
 		},
 		{
 			"name": "B_Bit",
 			"value": 8
 		},
 		{
+			"name": "Internal",
+			"value": 0
+		},
+		{
+			"name": "Edge_L_Bit",
+			"value": 1
+		},
+		{
+			"name": "Edge_R_Bit",
+			"value": 2
+		},
+		{
+			"name": "Edge_T_Bit",
+			"value": 4
+		},
+		{
 			"name": "Edge_B_Bit",
 			"value": 8
 		},
 		{
+			"name": "Vertex_LT_Bit",
+			"value": 5
+		},
+		{
 			"name": "Vertex_LB_Bit",
 			"value": 9
+		},
+		{
+			"name": "Vertex_RT_Bit",
+			"value": 6
 		},
 		{
 			"name": "Vertex_RB_Bit",
@@ -26996,6 +27257,10 @@
 		}
 	],
 	"app.DevilSwordSheathController.Action": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Wait",
 			"value": 0
@@ -27503,6 +27768,14 @@
 	],
 	"via.VideoRecordingStatus": [
 		{
+			"name": "Disable",
+			"value": -1
+		},
+		{
+			"name": "NotSupported",
+			"value": -2
+		},
+		{
 			"name": "None",
 			"value": 0
 		},
@@ -27520,6 +27793,10 @@
 		}
 	],
 	"app.ui2020GUI.ShopType": [
+		{
+			"name": "Entrance",
+			"value": -1
+		},
 		{
 			"name": "Skill",
 			"value": 0
@@ -27855,6 +28132,10 @@
 	],
 	"app.ui3210GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -27941,48 +28222,51 @@
 			"value": 2
 		}
 	],
-	"System.Threading.ThreadState": [
-		{
-			"name": "Running",
-			"value": 0
-		},
-		{
-			"name": "StopRequested",
-			"value": 1
-		},
-		{
-			"name": "SuspendRequested",
-			"value": 2
-		},
-		{
-			"name": "Background",
-			"value": 4
-		},
-		{
-			"name": "Unstarted",
-			"value": 8
-		},
-		{
-			"name": "Stopped",
-			"value": 16
-		},
-		{
-			"name": "WaitSleepJoin",
-			"value": 32
-		},
-		{
-			"name": "Suspended",
-			"value": 64
-		},
-		{
-			"name": "AbortRequested",
-			"value": 128
-		},
-		{
-			"name": "Aborted",
-			"value": 256
-		}
-	],
+	"System.Threading.ThreadState": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Running",
+				"value": 0
+			},
+			{
+				"name": "StopRequested",
+				"value": 1
+			},
+			{
+				"name": "SuspendRequested",
+				"value": 2
+			},
+			{
+				"name": "Background",
+				"value": 4
+			},
+			{
+				"name": "Unstarted",
+				"value": 8
+			},
+			{
+				"name": "Stopped",
+				"value": 16
+			},
+			{
+				"name": "WaitSleepJoin",
+				"value": 32
+			},
+			{
+				"name": "Suspended",
+				"value": 64
+			},
+			{
+				"name": "AbortRequested",
+				"value": 128
+			},
+			{
+				"name": "Aborted",
+				"value": 256
+			}
+		]
+	},
 	"app.MathEx.HermiteVec3CurveTest.Status": [
 		{
 			"name": "Wait",
@@ -28096,10 +28380,6 @@
 		}
 	],
 	"app.character.Character.TempStatus": [
-		{
-			"name": "NON",
-			"value": 0
-		},
 		{
 			"name": "Fall",
 			"value": 1
@@ -28343,6 +28623,14 @@
 		{
 			"name": "TerrainCorrectionFailed",
 			"value": 4611686018427387904
+		},
+		{
+			"name": "NoColliderReq",
+			"value": 9223372036854775808
+		},
+		{
+			"name": "NON",
+			"value": 0
 		}
 	],
 	"via.areamap.test.BasicDistance.Condition": [
@@ -28389,32 +28677,56 @@
 	],
 	"app.player.pl0100.DanteActionTag": [
 		{
-			"name": "StyleAction",
-			"value": 197106124
+			"name": "AirShot",
+			"value": 1414825461
 		},
 		{
-			"name": "PutAway",
-			"value": 316514511
+			"name": "WeaponS_Throw",
+			"value": 1428390723
+		},
+		{
+			"name": "WeaponL_Throw",
+			"value": 2986035800
+		},
+		{
+			"name": "CoyoteCombination",
+			"value": 3317948045
+		},
+		{
+			"name": "EbonyShot",
+			"value": 2709647208
+		},
+		{
+			"name": "IvoryShot",
+			"value": 3919513318
+		},
+		{
+			"name": "EI_StrafeBackTurn",
+			"value": 2226903392
+		},
+		{
+			"name": "NotMoveShot",
+			"value": 3188613787
+		},
+		{
+			"name": "StanceR",
+			"value": 2506694046
+		},
+		{
+			"name": "StanceL",
+			"value": 1947506030
+		},
+		{
+			"name": "StyleAction",
+			"value": 197106124
 		},
 		{
 			"name": "TrickStar",
 			"value": 497511119
 		},
 		{
-			"name": "ComboContinue",
-			"value": 546189275
-		},
-		{
-			"name": "WeaponHandInterp",
-			"value": 634848117
-		},
-		{
-			"name": "NotOverwrite",
-			"value": 769945461
-		},
-		{
-			"name": "LockOnStart",
-			"value": 957188560
+			"name": "SwordMaster",
+			"value": 3061410010
 		},
 		{
 			"name": "GunSlinger",
@@ -28425,60 +28737,36 @@
 			"value": 1203828839
 		},
 		{
-			"name": "AirShot",
-			"value": 1414825461
-		},
-		{
-			"name": "WeaponS_Throw",
-			"value": 1428390723
-		},
-		{
-			"name": "Holster",
-			"value": 1483224158
-		},
-		{
-			"name": "StanceL",
-			"value": 1947506030
+			"name": "PutAway",
+			"value": 316514511
 		},
 		{
 			"name": "TheDevilWingOpenBlend",
 			"value": 1956693923
 		},
 		{
-			"name": "EI_StrafeBackTurn",
-			"value": 2226903392
+			"name": "LockOnStart",
+			"value": 957188560
 		},
 		{
-			"name": "StanceR",
-			"value": 2506694046
-		},
-		{
-			"name": "EbonyShot",
-			"value": 2709647208
-		},
-		{
-			"name": "WeaponL_Throw",
-			"value": 2986035800
+			"name": "Holster",
+			"value": 1483224158
 		},
 		{
 			"name": "ShotStance",
 			"value": 3022352511
 		},
 		{
-			"name": "SwordMaster",
-			"value": 3061410010
+			"name": "ComboContinue",
+			"value": 546189275
 		},
 		{
-			"name": "NotMoveShot",
-			"value": 3188613787
+			"name": "NotOverwrite",
+			"value": 769945461
 		},
 		{
-			"name": "CoyoteCombination",
-			"value": 3317948045
-		},
-		{
-			"name": "IvoryShot",
-			"value": 3919513318
+			"name": "WeaponHandInterp",
+			"value": 634848117
 		}
 	],
 	"via.gui.LightGroupBit": [
@@ -28585,12 +28873,12 @@
 			"value": 4
 		},
 		{
-			"name": "VirtualGroundMask",
-			"value": 6
-		},
-		{
 			"name": "IgnoreSameGroupCollision",
 			"value": 8
+		},
+		{
+			"name": "VirtualGroundMask",
+			"value": 6
 		}
 	],
 	"via.gui.detail.SubFontNo": [
@@ -29575,24 +29863,24 @@
 			"value": 0
 		},
 		{
-			"name": "OnVrTrackerGpuSubmitFailed",
-			"value": 1
-		},
-		{
-			"name": "OnVrTrackerGpuWaitAndCpuProcessFailed",
-			"value": 2
-		},
-		{
-			"name": "OnLedTrackerProcessFailed",
-			"value": 3
+			"name": "Always",
+			"value": 2147483647
 		},
 		{
 			"name": "OnLedTrackerProcessSuccessful",
 			"value": 4
 		},
 		{
-			"name": "Always",
-			"value": 2147483647
+			"name": "OnLedTrackerProcessFailed",
+			"value": 3
+		},
+		{
+			"name": "OnVrTrackerGpuSubmitFailed",
+			"value": 1
+		},
+		{
+			"name": "OnVrTrackerGpuWaitAndCpuProcessFailed",
+			"value": 2
 		}
 	],
 	"app.network.session.NetworkSession.SessionOption": [
@@ -29676,6 +29964,10 @@
 		}
 	],
 	"app.Enemy.MoveType": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Walk",
 			"value": 0
@@ -29834,6 +30126,10 @@
 		}
 	],
 	"app.menu.InputIgnoreType": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Next",
 			"value": 0
@@ -30657,6 +30953,10 @@
 	],
 	"app.ui9500GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -30692,6 +30992,10 @@
 		}
 	],
 	"app.ui7005GUI.Phase": [
+		{
+			"name": "Enter",
+			"value": -1
+		},
 		{
 			"name": "LineUp",
 			"value": 0
@@ -31161,16 +31465,16 @@
 			"value": 8
 		},
 		{
-			"name": "IsDemoReplay",
-			"value": 8
-		},
-		{
 			"name": "Save",
 			"value": 16
 		},
 		{
 			"name": "IsDefaultReplay",
 			"value": 23
+		},
+		{
+			"name": "IsDemoReplay",
+			"value": 8
 		}
 	],
 	"app.ConfirmForm.Type": [
@@ -31340,6 +31644,10 @@
 		}
 	],
 	"app.config.KeyLink.ActionID": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Melee",
 			"value": 0
@@ -32141,6 +32449,10 @@
 	],
 	"app.fsm2.enemy.em5300.shell.Em5300GroundLaserShellAction.CollisionID": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "AttackWind",
 			"value": 10
 		},
@@ -32589,6 +32901,10 @@
 	],
 	"via.storage.SaveServiceWriteMode": [
 		{
+			"name": "SaveServiceWriteMode_Default",
+			"value": 131072
+		},
+		{
 			"name": "SaveServiceWriteMode_1_Byte",
 			"value": 1
 		},
@@ -32607,10 +32923,6 @@
 		{
 			"name": "SaveServiceWriteMode_64_KiloByte",
 			"value": 65536
-		},
-		{
-			"name": "SaveServiceWriteMode_Default",
-			"value": 131072
 		},
 		{
 			"name": "SaveServiceWriteMode_128_KiloByte",
@@ -32763,6 +33075,10 @@
 	],
 	"app.WeaponStick.ColliderSwitchType": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Wait",
 			"value": 0
 		},
@@ -32898,6 +33214,10 @@
 		}
 	],
 	"app.SoundCallSettingManager._BattleBGM": [
+		{
+			"name": "DEFAULT",
+			"value": -1
+		},
 		{
 			"name": "DevilTrigger",
 			"value": 0
@@ -33345,12 +33665,12 @@
 			"value": 3
 		},
 		{
-			"name": "M20_01",
-			"value": 11
-		},
-		{
 			"name": "M19_Die",
 			"value": 51
+		},
+		{
+			"name": "M20_01",
+			"value": 11
 		},
 		{
 			"name": "M20_Die",
@@ -33358,6 +33678,10 @@
 		}
 	],
 	"app.fsm2.player.pl0200.VBookAction.TriggerType": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Start",
 			"value": 0
@@ -33607,6 +33931,10 @@
 	],
 	"app.menu.MixerSign": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Cool",
 			"value": 0
 		},
@@ -33769,6 +34097,10 @@
 		{
 			"name": "No8",
 			"value": 256
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"app.PlayerVergilPL.StormSwordsController.RoutineNo": [
@@ -33957,6 +34289,10 @@
 	],
 	"via.storage.saveService.SaveDataType": [
 		{
+			"name": "Array",
+			"value": -1
+		},
+		{
 			"name": "Int32",
 			"value": 0
 		},
@@ -33999,16 +34335,32 @@
 			"value": 4
 		},
 		{
+			"name": "RearSide",
+			"value": 8
+		},
+		{
+			"name": "High",
+			"value": 32
+		},
+		{
+			"name": "Lower",
+			"value": 64
+		},
+		{
+			"name": "MaskLegs",
+			"value": 15
+		},
+		{
+			"name": "MaskHeight",
+			"value": 96
+		},
+		{
 			"name": "R_Arm",
 			"value": 5
 		},
 		{
 			"name": "L_Arm",
 			"value": 6
-		},
-		{
-			"name": "RearSide",
-			"value": 8
 		},
 		{
 			"name": "R_Leg",
@@ -34019,44 +34371,32 @@
 			"value": 10
 		},
 		{
-			"name": "MaskLegs",
-			"value": 15
-		},
-		{
-			"name": "High",
-			"value": 32
-		},
-		{
 			"name": "R_ArmHigh",
 			"value": 37
-		},
-		{
-			"name": "L_ArmHigh",
-			"value": 38
-		},
-		{
-			"name": "R_LegHigh",
-			"value": 41
-		},
-		{
-			"name": "L_LegHigh",
-			"value": 42
-		},
-		{
-			"name": "Lower",
-			"value": 64
 		},
 		{
 			"name": "R_ArmLow",
 			"value": 69
 		},
 		{
+			"name": "L_ArmHigh",
+			"value": 38
+		},
+		{
 			"name": "L_ArmLow",
 			"value": 70
 		},
 		{
+			"name": "R_LegHigh",
+			"value": 41
+		},
+		{
 			"name": "R_LegLow",
 			"value": 73
+		},
+		{
+			"name": "L_LegHigh",
+			"value": 42
 		},
 		{
 			"name": "L_LegLow",
@@ -34065,10 +34405,6 @@
 		{
 			"name": "RegionNum",
 			"value": 75
-		},
-		{
-			"name": "MaskHeight",
-			"value": 96
 		}
 	],
 	"app.Em0601.TempProtoStatus": [
@@ -34236,6 +34572,10 @@
 		}
 	],
 	"app.MenuSceneLoader.SceneType": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Shop",
 			"value": 0
@@ -34529,6 +34869,10 @@
 	],
 	"app.ui2027GUI.CustomState": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -34608,6 +34952,10 @@
 		}
 	],
 	"app.WwiseMissionNoComponent.MissionNo": [
+		{
+			"name": "MissionNo_None",
+			"value": -1
+		},
 		{
 			"name": "MissionNo_00",
 			"value": 0
@@ -35331,6 +35679,10 @@
 	],
 	"app.fsm2.enemy.em5802.Em5802LazerAction.TriggerPhase": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "ShootStart",
 			"value": 0
 		},
@@ -35385,6 +35737,10 @@
 	],
 	"app.Em0400.CollisionID": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "DamageBody",
 			"value": 5
 		},
@@ -35432,6 +35788,10 @@
 		}
 	],
 	"app.ui2032GUI.HistoryState": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -35677,6 +36037,10 @@
 	],
 	"app.ui2046GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -35748,6 +36112,10 @@
 		}
 	],
 	"app.ui6000GUI.InfoUnit.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -36603,6 +36971,10 @@
 	],
 	"app.PauseSupplier.PauseReadyState": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Load",
 			"value": 0
 		},
@@ -37177,6 +37549,10 @@
 	],
 	"app.menu.AnnounceType": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "BloodyPalace",
 			"value": 0
 		},
@@ -37204,6 +37580,10 @@
 		}
 	],
 	"app.Em5800ReplayData.ChargeState": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Start",
 			"value": 0
@@ -38019,6 +38399,10 @@
 	],
 	"app.enemy.em5800.Em5800.ActionOrderFromShadow": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Order1",
 			"value": 0
 		},
@@ -38535,6 +38919,10 @@
 	],
 	"app.fsm2.player.pl0200.VServantProvokeAction.TriggerPhase": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Summons",
 			"value": 0
 		},
@@ -38581,52 +38969,52 @@
 	],
 	"app.DevilArm": [
 		{
+			"name": "AttackEnable",
+			"value": 3510267110
+		},
+		{
 			"name": "UniqueBuster",
 			"value": 432639664
-		},
-		{
-			"name": "DoubleBuster",
-			"value": 648075747
-		},
-		{
-			"name": "BringerKnuckleEnabled",
-			"value": 740833117
-		},
-		{
-			"name": "SupportAttackDisabled",
-			"value": 1663961899
-		},
-		{
-			"name": "EnableCatch",
-			"value": 1770173530
-		},
-		{
-			"name": "VergilDoubleBuster",
-			"value": 1974766595
-		},
-		{
-			"name": "Nagara",
-			"value": 2408530965
-		},
-		{
-			"name": "DualSnatchEnabled",
-			"value": 2830958005
 		},
 		{
 			"name": "Hold",
 			"value": 2835673828
 		},
 		{
-			"name": "DisableBusterArmSmoothing",
-			"value": 2941925602
+			"name": "Nagara",
+			"value": 2408530965
 		},
 		{
-			"name": "AttackEnable",
-			"value": 3510267110
+			"name": "EnableCatch",
+			"value": 1770173530
+		},
+		{
+			"name": "DoubleBuster",
+			"value": 648075747
+		},
+		{
+			"name": "VergilDoubleBuster",
+			"value": 1974766595
 		},
 		{
 			"name": "NagaraCancelDisabled",
 			"value": 3654995834
+		},
+		{
+			"name": "BringerKnuckleEnabled",
+			"value": 740833117
+		},
+		{
+			"name": "DualSnatchEnabled",
+			"value": 2830958005
+		},
+		{
+			"name": "SupportAttackDisabled",
+			"value": 1663961899
+		},
+		{
+			"name": "DisableBusterArmSmoothing",
+			"value": 2941925602
 		}
 	],
 	"app.NeroReplayData.IllusionSwordType": [
@@ -38659,6 +39047,10 @@
 	],
 	"via.gui.AssetLanguage": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "No0",
 			"value": 0
 		},
@@ -38690,6 +39082,10 @@
 		}
 	],
 	"app.CraneGimmick.Unit.Phase": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Clockwise",
 			"value": 0
@@ -38827,19 +39223,11 @@
 			"value": 1
 		},
 		{
-			"name": "Coyote_ChargeStart",
-			"value": 1
-		},
-		{
 			"name": "Ebony_ChargeComplete",
 			"value": 2
 		},
 		{
 			"name": "Ivory_ChargeComplete",
-			"value": 3
-		},
-		{
-			"name": "Coyote_ChargeComplete",
 			"value": 3
 		},
 		{
@@ -38851,15 +39239,19 @@
 			"value": 5
 		},
 		{
+			"name": "Coyote_ChargeStart",
+			"value": 1
+		},
+		{
+			"name": "Coyote_ChargeComplete",
+			"value": 3
+		},
+		{
 			"name": "Coyote_ChargeRelease",
 			"value": 5
 		}
 	],
 	"app.Em5400.EnumCharacterGilgameshStatus": [
-		{
-			"name": "Invalid",
-			"value": 0
-		},
 		{
 			"name": "BusterOK",
 			"value": 1
@@ -38899,6 +39291,10 @@
 		{
 			"name": "ToBlockBodyPressRocketPunch",
 			"value": 512
+		},
+		{
+			"name": "Invalid",
+			"value": 0
 		}
 	],
 	"app.MissionSettingManager.StateExitBloodyPalace.ProcessStep": [
@@ -40731,6 +41127,10 @@
 		{
 			"name": "All",
 			"value": 128
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"app.Em0100PresetParam.SetTypeEnum": [
@@ -40766,6 +41166,10 @@
 		}
 	],
 	"app.ui9100GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -41591,16 +41995,16 @@
 	],
 	"app.Em2000Tag": [
 		{
+			"name": "Em2000GenerateWait",
+			"value": 3651812028
+		},
+		{
 			"name": "Em2000EmGenerate",
 			"value": 1589558156
 		},
 		{
 			"name": "Em2000StartUp",
 			"value": 3599879452
-		},
-		{
-			"name": "Em2000GenerateWait",
-			"value": 3651812028
 		}
 	],
 	"app.WwiseStylishRankStateManager.BattlePhase": [
@@ -41624,6 +42028,10 @@
 		}
 	],
 	"via.effect.script.CreatedEffectContainer.RequestCommand.Command": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "None",
 			"value": 0
@@ -41666,6 +42074,10 @@
 		}
 	],
 	"app.dlc.ContentsID": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Ent001",
 			"value": 0
@@ -41997,44 +42409,44 @@
 			"value": 0
 		},
 		{
-			"name": "CenterTop",
-			"value": 1
-		},
-		{
-			"name": "RightTop",
-			"value": 2
-		},
-		{
 			"name": "LeftCenter",
 			"value": 4
-		},
-		{
-			"name": "CenterCenter",
-			"value": 5
-		},
-		{
-			"name": "RightCenter",
-			"value": 6
 		},
 		{
 			"name": "LeftBottom",
 			"value": 8
 		},
 		{
-			"name": "CenterBottom",
-			"value": 9
-		},
-		{
-			"name": "RightBottom",
-			"value": 10
-		},
-		{
 			"name": "LeftBaseline",
 			"value": 12
 		},
 		{
+			"name": "CenterTop",
+			"value": 1
+		},
+		{
+			"name": "CenterCenter",
+			"value": 5
+		},
+		{
+			"name": "CenterBottom",
+			"value": 9
+		},
+		{
 			"name": "CenterBaseline",
 			"value": 13
+		},
+		{
+			"name": "RightTop",
+			"value": 2
+		},
+		{
+			"name": "RightCenter",
+			"value": 6
+		},
+		{
+			"name": "RightBottom",
+			"value": 10
 		},
 		{
 			"name": "RightBaseline",
@@ -42073,32 +42485,32 @@
 			"value": 2
 		},
 		{
-			"name": "MaskPlace",
-			"value": 3
-		},
-		{
 			"name": "TargetAimed",
 			"value": 16
-		},
-		{
-			"name": "GroundTarget",
-			"value": 17
-		},
-		{
-			"name": "CoreTarget",
-			"value": 18
 		},
 		{
 			"name": "TargetAround",
 			"value": 32
 		},
 		{
+			"name": "GroundTarget",
+			"value": 17
+		},
+		{
 			"name": "GroundAround",
 			"value": 33
 		},
 		{
+			"name": "CoreTarget",
+			"value": 18
+		},
+		{
 			"name": "CoreAround",
 			"value": 34
+		},
+		{
+			"name": "MaskPlace",
+			"value": 3
 		},
 		{
 			"name": "MaskTarget",
@@ -42261,6 +42673,10 @@
 	],
 	"app.WwiseDamageController.DamageStatus": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Damage",
 			"value": 0
 		},
@@ -42298,6 +42714,10 @@
 		}
 	],
 	"app.ui3003GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Wait",
 			"value": 0
@@ -42648,6 +43068,10 @@
 		}
 	],
 	"app.ui2030GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Load",
 			"value": 0
@@ -43059,6 +43483,10 @@
 	],
 	"app.DevilSwordSheathController.SupportType": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Chaser",
 			"value": 0
 		},
@@ -43146,6 +43574,10 @@
 		}
 	],
 	"app.config.Link.ActionID": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Melee",
 			"value": 0
@@ -43355,6 +43787,10 @@
 	],
 	"app.BootLoadGUI.PanelType": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Normal",
 			"value": 0
 		},
@@ -43471,7 +43907,28 @@
 			"value": 4
 		}
 	],
-	"app.MasterMaterialLoader.Type": [],
+	"app.MasterMaterialLoader.Type": [
+		{
+			"name": "Init",
+			"value": -1
+		},
+		{
+			"name": "Enemy",
+			"value": -2
+		},
+		{
+			"name": "Player",
+			"value": -3
+		},
+		{
+			"name": "UI",
+			"value": -4
+		},
+		{
+			"name": "SystemShader",
+			"value": -5
+		}
+	],
 	"app.QliphothStepBoxController.StepBoxStates": [
 		{
 			"name": "Close",
@@ -43694,6 +44151,10 @@
 	],
 	"app.ui2026GUI.CustomState": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -43726,10 +44187,6 @@
 			"value": 0
 		},
 		{
-			"name": "NonDamage",
-			"value": 0
-		},
-		{
 			"name": "RepairArm",
 			"value": 1
 		},
@@ -43742,24 +44199,28 @@
 			"value": 3
 		},
 		{
+			"name": "AttackDamaged",
+			"value": 65539
+		},
+		{
+			"name": "AttackDamageEnd",
+			"value": 131075
+		},
+		{
 			"name": "MaskModeValue",
 			"value": 65535
+		},
+		{
+			"name": "NonDamage",
+			"value": 0
 		},
 		{
 			"name": "Damaged",
 			"value": 65536
 		},
 		{
-			"name": "AttackDamaged",
-			"value": 65539
-		},
-		{
 			"name": "DamageEnd",
 			"value": 131072
-		},
-		{
-			"name": "AttackDamageEnd",
-			"value": 131075
 		},
 		{
 			"name": "MaskDamage",
@@ -44418,6 +44879,10 @@
 	],
 	"app.PlayerV.TriggerNo": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "PowerUpProvoke",
 			"value": 10
 		}
@@ -44454,42 +44919,6 @@
 	],
 	"app.ServantTag": [
 		{
-			"name": "Special",
-			"value": 80390508
-		},
-		{
-			"name": "WarpReturn",
-			"value": 284650009
-		},
-		{
-			"name": "Attack",
-			"value": 1085611024
-		},
-		{
-			"name": "BanRearCharge",
-			"value": 1244955425
-		},
-		{
-			"name": "StayMoveUpdate",
-			"value": 1476627265
-		},
-		{
-			"name": "WindRetreat",
-			"value": 1712456517
-		},
-		{
-			"name": "MotionCharge",
-			"value": 1715331427
-		},
-		{
-			"name": "StayAction",
-			"value": 2498148093
-		},
-		{
-			"name": "Retreat",
-			"value": 3073288264
-		},
-		{
 			"name": "Wait",
 			"value": 3177576127
 		},
@@ -44498,16 +44927,52 @@
 			"value": 3660216927
 		},
 		{
-			"name": "Tutorial",
-			"value": 3857273264
-		},
-		{
 			"name": "Move",
 			"value": 4127450862
 		},
 		{
+			"name": "Attack",
+			"value": 1085611024
+		},
+		{
+			"name": "Special",
+			"value": 80390508
+		},
+		{
+			"name": "Retreat",
+			"value": 3073288264
+		},
+		{
 			"name": "Support",
 			"value": 4238499426
+		},
+		{
+			"name": "Tutorial",
+			"value": 3857273264
+		},
+		{
+			"name": "MotionCharge",
+			"value": 1715331427
+		},
+		{
+			"name": "WarpReturn",
+			"value": 284650009
+		},
+		{
+			"name": "StayAction",
+			"value": 2498148093
+		},
+		{
+			"name": "StayMoveUpdate",
+			"value": 1476627265
+		},
+		{
+			"name": "BanRearCharge",
+			"value": 1244955425
+		},
+		{
+			"name": "WindRetreat",
+			"value": 1712456517
 		}
 	],
 	"app.GameManager.ShortCutRequest": [
@@ -45183,6 +45648,10 @@
 		}
 	],
 	"app.HitController.ParryResultEnum": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Win",
 			"value": 0
@@ -46122,48 +46591,51 @@
 			"value": 5
 		}
 	],
-	"System.Globalization.DateTimeStyles": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "AllowLeadingWhite",
-			"value": 1
-		},
-		{
-			"name": "AllowTrailingWhite",
-			"value": 2
-		},
-		{
-			"name": "AllowInnerWhite",
-			"value": 4
-		},
-		{
-			"name": "AllowWhiteSpaces",
-			"value": 7
-		},
-		{
-			"name": "NoCurrentDateDefault",
-			"value": 8
-		},
-		{
-			"name": "AdjustToUniversal",
-			"value": 16
-		},
-		{
-			"name": "AssumeLocal",
-			"value": 32
-		},
-		{
-			"name": "AssumeUniversal",
-			"value": 64
-		},
-		{
-			"name": "RoundtripKind",
-			"value": 128
-		}
-	],
+	"System.Globalization.DateTimeStyles": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "AllowLeadingWhite",
+				"value": 1
+			},
+			{
+				"name": "AllowTrailingWhite",
+				"value": 2
+			},
+			{
+				"name": "AllowInnerWhite",
+				"value": 4
+			},
+			{
+				"name": "AllowWhiteSpaces",
+				"value": 7
+			},
+			{
+				"name": "NoCurrentDateDefault",
+				"value": 8
+			},
+			{
+				"name": "AdjustToUniversal",
+				"value": 16
+			},
+			{
+				"name": "AssumeLocal",
+				"value": 32
+			},
+			{
+				"name": "AssumeUniversal",
+				"value": 64
+			},
+			{
+				"name": "RoundtripKind",
+				"value": 128
+			}
+		]
+	},
 	"via.render.SupportRenderMode": [
 		{
 			"name": "DeferredAndForward",
@@ -46265,6 +46737,10 @@
 		}
 	],
 	"app.ui3120GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Init",
 			"value": 0
@@ -46394,6 +46870,10 @@
 	],
 	"app.RuntimeEnvironment.Service": [
 		{
+			"name": "Unknown",
+			"value": -1
+		},
+		{
 			"name": "Default",
 			"value": 0
 		},
@@ -46449,6 +46929,10 @@
 		}
 	],
 	"app.ui7006GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -46558,12 +47042,12 @@
 			"value": 1261
 		},
 		{
-			"name": "Meteo",
-			"value": 1262
-		},
-		{
 			"name": "Funnel",
 			"value": 1263
+		},
+		{
+			"name": "Meteo",
+			"value": 1262
 		}
 	],
 	"via.mixer.MixerManager.MixerConnectionState": [
@@ -46818,6 +47302,10 @@
 	],
 	"app.AttackUserData.AttackDirEnum": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Front",
 			"value": 0
 		},
@@ -46928,6 +47416,10 @@
 	],
 	"via.wwise.FreeArea.FreeArea0to7": [
 		{
+			"name": "FreeArea0to7_None",
+			"value": 4294967295
+		},
+		{
 			"name": "FreeArea0to7_0",
 			"value": 0
 		},
@@ -46958,10 +47450,6 @@
 		{
 			"name": "FreeArea0to7_7",
 			"value": 7
-		},
-		{
-			"name": "FreeArea0to7_None",
-			"value": 4294967295
 		}
 	],
 	"app.NetworkTotalization.State": [
@@ -47013,6 +47501,10 @@
 		}
 	],
 	"app.ui8007GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -47074,16 +47566,8 @@
 	],
 	"app.character.ActionTag": [
 		{
-			"name": "Die",
-			"value": 557561081
-		},
-		{
-			"name": "DamageBlown",
-			"value": 580701043
-		},
-		{
-			"name": "Move",
-			"value": 638349975
+			"name": "Wait",
+			"value": 2478944836
 		},
 		{
 			"name": "Damage",
@@ -47094,8 +47578,40 @@
 			"value": 928932554
 		},
 		{
-			"name": "FallStop",
-			"value": 981933069
+			"name": "Stun",
+			"value": 4124487269
+		},
+		{
+			"name": "Landing",
+			"value": 2612617134
+		},
+		{
+			"name": "Move",
+			"value": 638349975
+		},
+		{
+			"name": "Avoidance",
+			"value": 3903811957
+		},
+		{
+			"name": "Die",
+			"value": 557561081
+		},
+		{
+			"name": "DamageBlown",
+			"value": 580701043
+		},
+		{
+			"name": "DamageUpper",
+			"value": 2346028790
+		},
+		{
+			"name": "CharacterControllerNotJump",
+			"value": 3556013923
+		},
+		{
+			"name": "NoSend",
+			"value": 2286971728
 		},
 		{
 			"name": "NoIntegrity",
@@ -47106,32 +47622,8 @@
 			"value": 2151605108
 		},
 		{
-			"name": "NoSend",
-			"value": 2286971728
-		},
-		{
-			"name": "DamageUpper",
-			"value": 2346028790
-		},
-		{
-			"name": "Wait",
-			"value": 2478944836
-		},
-		{
-			"name": "Landing",
-			"value": 2612617134
-		},
-		{
-			"name": "CharacterControllerNotJump",
-			"value": 3556013923
-		},
-		{
-			"name": "Avoidance",
-			"value": 3903811957
-		},
-		{
-			"name": "Stun",
-			"value": 4124487269
+			"name": "FallStop",
+			"value": 981933069
 		}
 	],
 	"app.MathEx.RotationOrder": [
@@ -47161,6 +47653,10 @@
 		}
 	],
 	"app.Enemy.ActionEnum": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Wait",
 			"value": 0
@@ -51622,6 +52118,10 @@
 	],
 	"app.ui2120GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -51708,6 +52208,10 @@
 	],
 	"app.PlayerDante.WeaponL": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Ebony_Ivory",
 			"value": 0
 		},
@@ -51747,6 +52251,10 @@
 		}
 	],
 	"app.FearParameter.CalcTypeEnum": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "DownStun",
 			"value": 0
@@ -52172,12 +52680,8 @@
 			"value": 9
 		},
 		{
-			"name": "SuctionLeft2Right",
-			"value": 18
-		},
-		{
-			"name": "EndSuctionLeft2Right",
-			"value": 24
+			"name": "JumpAttackFrontInChurch",
+			"value": 102
 		},
 		{
 			"name": "GrabCar",
@@ -52236,6 +52740,10 @@
 			"value": 44
 		},
 		{
+			"name": "GrabPillar",
+			"value": 56
+		},
+		{
 			"name": "ThrowFront",
 			"value": 50
 		},
@@ -52256,8 +52764,12 @@
 			"value": 54
 		},
 		{
-			"name": "GrabPillar",
-			"value": 56
+			"name": "SuctionLeft2Right",
+			"value": 18
+		},
+		{
+			"name": "EndSuctionLeft2Right",
+			"value": 24
 		},
 		{
 			"name": "SuctionRight2Left",
@@ -52266,10 +52778,6 @@
 		{
 			"name": "EndSuctionRight2Left",
 			"value": 101
-		},
-		{
-			"name": "JumpAttackFrontInChurch",
-			"value": 102
 		},
 		{
 			"name": "BackStepInChurch",
@@ -52788,12 +53296,12 @@
 			"value": 4
 		},
 		{
-			"name": "EnableRGB",
-			"value": 7
-		},
-		{
 			"name": "EnableAlpha",
 			"value": 8
+		},
+		{
+			"name": "EnableRGB",
+			"value": 7
 		},
 		{
 			"name": "EnableAll",
@@ -53450,6 +53958,10 @@
 	],
 	"app.ui4010GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -53478,36 +53990,24 @@
 	],
 	"app.Em0600Tag": [
 		{
-			"name": "Back",
-			"value": 73390125
-		},
-		{
-			"name": "Right",
-			"value": 219960428
-		},
-		{
-			"name": "Guard",
-			"value": 299431148
-		},
-		{
-			"name": "Run",
-			"value": 304042326
-		},
-		{
-			"name": "Start",
-			"value": 364152675
-		},
-		{
-			"name": "Turn",
-			"value": 403483473
+			"name": "Locomotion",
+			"value": 4079653743
 		},
 		{
 			"name": "Wait",
 			"value": 417671321
 		},
 		{
-			"name": "LocomotionFormation",
-			"value": 1569958208
+			"name": "Walk",
+			"value": 2381404822
+		},
+		{
+			"name": "Run",
+			"value": 304042326
+		},
+		{
+			"name": "Turn",
+			"value": 403483473
 		},
 		{
 			"name": "Front",
@@ -53518,23 +54018,39 @@
 			"value": 1895612726
 		},
 		{
-			"name": "Walk",
-			"value": 2381404822
+			"name": "Right",
+			"value": 219960428
 		},
 		{
-			"name": "Stop",
-			"value": 2563740933
+			"name": "Back",
+			"value": 73390125
+		},
+		{
+			"name": "LocomotionFormation",
+			"value": 1569958208
+		},
+		{
+			"name": "Start",
+			"value": 364152675
 		},
 		{
 			"name": "Loop",
 			"value": 3625549615
 		},
 		{
-			"name": "Locomotion",
-			"value": 4079653743
+			"name": "Stop",
+			"value": 2563740933
+		},
+		{
+			"name": "Guard",
+			"value": 299431148
 		}
 	],
 	"app.ui2052GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -53621,6 +54137,10 @@
 		}
 	],
 	"app.GalleryCostumeSelect.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -53759,6 +54279,10 @@
 		}
 	],
 	"app.AttackUserData.HitEffTypeEnum": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "SlashLow",
 			"value": 0
@@ -54000,10 +54524,6 @@
 			"value": 0
 		},
 		{
-			"name": "VendorUnkown",
-			"value": 0
-		},
-		{
 			"name": "HMD",
 			"value": 1
 		},
@@ -54017,10 +54537,6 @@
 		},
 		{
 			"name": "AsyncCompute",
-			"value": 8
-		},
-		{
-			"name": "UavOverlapSupported",
 			"value": 8
 		},
 		{
@@ -54040,10 +54556,6 @@
 			"value": 128
 		},
 		{
-			"name": "DefaultCBRSetting",
-			"value": 128
-		},
-		{
 			"name": "HardwareCBRIDBuffer",
 			"value": 256
 		},
@@ -54052,32 +54564,40 @@
 			"value": 512
 		},
 		{
-			"name": "HighQualityCBRSetting",
-			"value": 640
+			"name": "LateCBRResolve",
+			"value": 1024
 		},
 		{
 			"name": "UseIDBuffer",
 			"value": 768
 		},
 		{
-			"name": "LateCBRResolve",
-			"value": 1024
+			"name": "UseCheckerBoard",
+			"value": 2048
 		},
 		{
 			"name": "FastCBRSetting",
 			"value": 1152
 		},
 		{
+			"name": "DefaultCBRSetting",
+			"value": 128
+		},
+		{
+			"name": "HighQualityCBRSetting",
+			"value": 640
+		},
+		{
 			"name": "PS4ProtCBRSetting",
 			"value": 1408
 		},
 		{
-			"name": "UseCheckerBoard",
-			"value": 2048
-		},
-		{
 			"name": "NotSupportedPredicateRenderingOnBuffer",
 			"value": 4096
+		},
+		{
+			"name": "UavOverlapSupported",
+			"value": 8
 		},
 		{
 			"name": "VendorAMD",
@@ -54092,8 +54612,8 @@
 			"value": 67108864
 		},
 		{
-			"name": "GL_Family",
-			"value": 134217728
+			"name": "VendorUnkown",
+			"value": 0
 		},
 		{
 			"name": "Gen2",
@@ -54106,6 +54626,10 @@
 		{
 			"name": "Gen4",
 			"value": 1073741824
+		},
+		{
+			"name": "GL_Family",
+			"value": 134217728
 		}
 	],
 	"via.areamap.AreaConnectionObject.ConnectionState": [
@@ -54172,6 +54696,10 @@
 			"value": 0
 		},
 		{
+			"name": "All",
+			"value": 255
+		},
+		{
 			"name": "SceneBeauty",
 			"value": 1
 		},
@@ -54186,10 +54714,6 @@
 		{
 			"name": "MaskIgnoreDepthMesh",
 			"value": 8
-		},
-		{
-			"name": "All",
-			"value": 255
 		}
 	],
 	"app.ReplayCompress.Step": [
@@ -54211,6 +54735,10 @@
 		}
 	],
 	"app.ui2027GUI.PowerUpState": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -54393,6 +54921,10 @@
 		}
 	],
 	"app.Em5400.EnumDistanceFromType": [
+		{
+			"name": "Root",
+			"value": -1
+		},
 		{
 			"name": "RArm",
 			"value": 0
@@ -54613,6 +55145,10 @@
 		}
 	],
 	"app.ui6100GUI.Grid.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Hit",
 			"value": 0
@@ -55359,24 +55895,24 @@
 	],
 	"app.WeaponFaustHat.HatAttackIDs": [
 		{
-			"name": "Gatling",
-			"value": 1261
-		},
-		{
-			"name": "Meteo",
-			"value": 1262
-		},
-		{
-			"name": "Funnel",
-			"value": 1263
-		},
-		{
 			"name": "HatBoomerang",
 			"value": 1264
 		},
 		{
 			"name": "HatSizer",
 			"value": 1265
+		},
+		{
+			"name": "Gatling",
+			"value": 1261
+		},
+		{
+			"name": "Funnel",
+			"value": 1263
+		},
+		{
+			"name": "Meteo",
+			"value": 1262
 		},
 		{
 			"name": "DrainOrb",
@@ -56471,6 +57007,10 @@
 	],
 	"app.ui8010GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -56644,6 +57184,10 @@
 		}
 	],
 	"app.ui7000GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -57871,6 +58415,10 @@
 	],
 	"app.ui8032GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -58039,12 +58587,20 @@
 	],
 	"app.character.Character.BGMModeEnum": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Blank",
 			"value": 0
 		},
 		{
 			"name": "Start",
 			"value": 1
+		},
+		{
+			"name": "End",
+			"value": 99
 		},
 		{
 			"name": "Em5501Charge",
@@ -58055,23 +58611,7 @@
 			"value": 2
 		},
 		{
-			"name": "Em5400CutSceneStart",
-			"value": 2
-		},
-		{
-			"name": "Em5802Return",
-			"value": 2
-		},
-		{
 			"name": "Em5300GroundLaserLaunch",
-			"value": 3
-		},
-		{
-			"name": "Em5400CutSceneEnd",
-			"value": 3
-		},
-		{
-			"name": "Em5802AppearSign",
 			"value": 3
 		},
 		{
@@ -58079,23 +58619,39 @@
 			"value": 4
 		},
 		{
-			"name": "Em5400Rush",
-			"value": 4
-		},
-		{
-			"name": "Em5802Appear",
-			"value": 4
-		},
-		{
 			"name": "Em5300GroundLaserCancel",
 			"value": 5
 		},
 		{
-			"name": "End",
-			"value": 99
+			"name": "Em5400CutSceneStart",
+			"value": 2
+		},
+		{
+			"name": "Em5400CutSceneEnd",
+			"value": 3
+		},
+		{
+			"name": "Em5400Rush",
+			"value": 4
+		},
+		{
+			"name": "Em5802Return",
+			"value": 2
+		},
+		{
+			"name": "Em5802AppearSign",
+			"value": 3
+		},
+		{
+			"name": "Em5802Appear",
+			"value": 4
 		}
 	],
 	"app.Em5801ReplayData.ChargeState": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Start",
 			"value": 0
@@ -58141,6 +58697,14 @@
 		{
 			"name": "None",
 			"value": 0
+		},
+		{
+			"name": "Critical",
+			"value": -1
+		},
+		{
+			"name": "NoMemory",
+			"value": -2
 		},
 		{
 			"name": "Forceword",
@@ -58633,6 +59197,10 @@
 	],
 	"app.ui7105GUI_Vergil.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Start",
 			"value": 0
 		},
@@ -58944,6 +59512,10 @@
 		}
 	],
 	"app.MenuManager.GenericWindowState": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Open",
 			"value": 0
@@ -59289,6 +59861,10 @@
 	],
 	"app.fsm2.player.pl0100.DanteBalrogKillerBeeAction.TriggerType": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Start",
 			"value": 0
 		},
@@ -59354,6 +59930,10 @@
 		}
 	],
 	"app.WorkRateSystem.TypePriority": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Lowest",
 			"value": 0
@@ -59469,68 +60049,71 @@
 			"value": 1
 		}
 	],
-	"System.AttributeTargets": [
-		{
-			"name": "Assembly",
-			"value": 1
-		},
-		{
-			"name": "Module",
-			"value": 2
-		},
-		{
-			"name": "Class",
-			"value": 4
-		},
-		{
-			"name": "Struct",
-			"value": 8
-		},
-		{
-			"name": "Enum",
-			"value": 16
-		},
-		{
-			"name": "Constructor",
-			"value": 32
-		},
-		{
-			"name": "Method",
-			"value": 64
-		},
-		{
-			"name": "Property",
-			"value": 128
-		},
-		{
-			"name": "Field",
-			"value": 256
-		},
-		{
-			"name": "Event",
-			"value": 512
-		},
-		{
-			"name": "Interface",
-			"value": 1024
-		},
-		{
-			"name": "Parameter",
-			"value": 2048
-		},
-		{
-			"name": "Delegate",
-			"value": 4096
-		},
-		{
-			"name": "ReturnValue",
-			"value": 8192
-		},
-		{
-			"name": "All",
-			"value": 16383
-		}
-	],
+	"System.AttributeTargets": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Assembly",
+				"value": 1
+			},
+			{
+				"name": "Module",
+				"value": 2
+			},
+			{
+				"name": "Class",
+				"value": 4
+			},
+			{
+				"name": "Struct",
+				"value": 8
+			},
+			{
+				"name": "Enum",
+				"value": 16
+			},
+			{
+				"name": "Constructor",
+				"value": 32
+			},
+			{
+				"name": "Method",
+				"value": 64
+			},
+			{
+				"name": "Property",
+				"value": 128
+			},
+			{
+				"name": "Field",
+				"value": 256
+			},
+			{
+				"name": "Event",
+				"value": 512
+			},
+			{
+				"name": "Interface",
+				"value": 1024
+			},
+			{
+				"name": "Parameter",
+				"value": 2048
+			},
+			{
+				"name": "Delegate",
+				"value": 4096
+			},
+			{
+				"name": "ReturnValue",
+				"value": 8192
+			},
+			{
+				"name": "All",
+				"value": 16383
+			}
+		]
+	},
 	"app.fsm2.enemy.em5902.Em5902ComboAttack.ComboStartPatternEnum": [
 		{
 			"name": "Punch",
@@ -59965,6 +60548,10 @@
 	],
 	"app.ui0002SelectGUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -60018,6 +60605,10 @@
 		}
 	],
 	"app.WwiseManagerApp.MissionNo": [
+		{
+			"name": "MissionNo_None",
+			"value": -1
+		},
 		{
 			"name": "MissionNo_00",
 			"value": 0
@@ -60924,6 +61515,10 @@
 		}
 	],
 	"app.ui3106GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Open",
 			"value": 0
@@ -62277,6 +62872,10 @@
 	],
 	"app.ConfirmForm.Result": [
 		{
+			"name": "Unselected",
+			"value": -1
+		},
+		{
 			"name": "Decide",
 			"value": 0
 		},
@@ -62591,6 +63190,10 @@
 	],
 	"app.ui8002GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Wait",
 			"value": 0
 		},
@@ -62678,6 +63281,10 @@
 		}
 	],
 	"app.ui8007GUI.StageType": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "A",
 			"value": 0
@@ -62953,29 +63560,36 @@
 			"value": 2
 		}
 	],
-	"System.Reflection.CallingConventions": [
-		{
-			"name": "Standard",
-			"value": 1
-		},
-		{
-			"name": "VarArgs",
-			"value": 2
-		},
-		{
-			"name": "Any",
-			"value": 3
-		},
-		{
-			"name": "HasThis",
-			"value": 32
-		},
-		{
-			"name": "ExplicitThis",
-			"value": 64
-		}
-	],
+	"System.Reflection.CallingConventions": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Standard",
+				"value": 1
+			},
+			{
+				"name": "VarArgs",
+				"value": 2
+			},
+			{
+				"name": "Any",
+				"value": 3
+			},
+			{
+				"name": "HasThis",
+				"value": 32
+			},
+			{
+				"name": "ExplicitThis",
+				"value": 64
+			}
+		]
+	},
 	"app.Enemy.EraseTypeEnum": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "OutOfArea",
 			"value": 0
@@ -63391,6 +64005,10 @@
 	],
 	"app.ui3110GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -63462,6 +64080,10 @@
 		}
 	],
 	"app.ui2027GUI.PowerUpType": [
+		{
+			"name": "NONE",
+			"value": -1
+		},
 		{
 			"name": "HP",
 			"value": 0
@@ -63629,6 +64251,30 @@
 	],
 	"app.WwiseWeaponTriggerTracks.WeaponId": [
 		{
+			"name": "AnySword",
+			"value": 99
+		},
+		{
+			"name": "AnyGun",
+			"value": 100
+		},
+		{
+			"name": "AnyGauntlet",
+			"value": 109
+		},
+		{
+			"name": "AnyServant",
+			"value": 199
+		},
+		{
+			"name": "AnySheath",
+			"value": 1099
+		},
+		{
+			"name": "AnyYamato",
+			"value": 10099
+		},
+		{
 			"name": "BlueRose",
 			"value": 0
 		},
@@ -63667,22 +64313,6 @@
 		{
 			"name": "Gauntlet8",
 			"value": 17
-		},
-		{
-			"name": "AnySword",
-			"value": 99
-		},
-		{
-			"name": "AnyGun",
-			"value": 100
-		},
-		{
-			"name": "AnyGauntlet",
-			"value": 109
-		},
-		{
-			"name": "AnyServant",
-			"value": 199
 		},
 		{
 			"name": "Rebellion",
@@ -63731,10 +64361,6 @@
 		{
 			"name": "EmperorBike",
 			"value": 1042
-		},
-		{
-			"name": "AnySheath",
-			"value": 1099
 		},
 		{
 			"name": "Ebony",
@@ -63793,8 +64419,8 @@
 			"value": 3001
 		},
 		{
-			"name": "AnyYamato",
-			"value": 10099
+			"name": "None",
+			"value": -1
 		}
 	],
 	"via.clr.SystemMethod": [
@@ -64673,6 +65299,10 @@
 			"value": 86
 		},
 		{
+			"name": "KalinaAnn\u2161",
+			"value": 87
+		},
+		{
 			"name": "DoubleKalinaAnn",
 			"value": 88
 		},
@@ -64859,6 +65489,10 @@
 		{
 			"name": "MirageEdge",
 			"value": 143
+		},
+		{
+			"name": "None",
+			"value": -1
 		}
 	],
 	"via.motion.IkLeg.Lean": [
@@ -65003,6 +65637,10 @@
 	],
 	"app.ui7005GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -65030,6 +65668,10 @@
 		}
 	],
 	"app.ui2044GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -65060,6 +65702,10 @@
 		}
 	],
 	"app.ui3108GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -65112,6 +65758,10 @@
 		}
 	],
 	"app.PlayerDante.WeaponS": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Rebellion",
 			"value": 0
@@ -67009,6 +67659,10 @@
 	],
 	"app.menu.LoadingSituation": [
 		{
+			"name": "Temporary",
+			"value": -1
+		},
+		{
 			"name": "Standard",
 			"value": 0
 		},
@@ -67174,6 +67828,10 @@
 		}
 	],
 	"app.Enemy.BlownLandTypeEnum": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "FaceUp",
 			"value": 0
@@ -67357,7 +68015,96 @@
 			"value": 2
 		}
 	],
-	"via.effect.script.UpdateOrder": [],
+	"via.effect.script.UpdateOrder": [
+		{
+			"name": "BaseOrder",
+			"value": -1000
+		},
+		{
+			"name": "Provider",
+			"value": -999
+		},
+		{
+			"name": "ObjectEffectManager",
+			"value": -998
+		},
+		{
+			"name": "EnvEffectManager",
+			"value": -997
+		},
+		{
+			"name": "EffectParentChecker",
+			"value": -996
+		},
+		{
+			"name": "EffectTimelineChecker",
+			"value": -995
+		},
+		{
+			"name": "EPVStandardCameraFollowerLate",
+			"value": -994
+		},
+		{
+			"name": "EPVExpertCommon",
+			"value": -993
+		},
+		{
+			"name": "EPVExpertAuto",
+			"value": -992
+		},
+		{
+			"name": "EPVExpertDestruction",
+			"value": -991
+		},
+		{
+			"name": "EPVExpertExplosion",
+			"value": -990
+		},
+		{
+			"name": "EPVExpertFootLanding",
+			"value": -989
+		},
+		{
+			"name": "EPVExpertGunSmoke",
+			"value": -988
+		},
+		{
+			"name": "EPVExpertObjectLanding",
+			"value": -987
+		},
+		{
+			"name": "EPVExpertMuzzleFlash",
+			"value": -986
+		},
+		{
+			"name": "LoadZone",
+			"value": -985
+		},
+		{
+			"name": "EmitZoneGroup",
+			"value": -984
+		},
+		{
+			"name": "EmitZone",
+			"value": -983
+		},
+		{
+			"name": "CullingZoneGroup",
+			"value": -982
+		},
+		{
+			"name": "CullingZone",
+			"value": -981
+		},
+		{
+			"name": "EffectManager",
+			"value": -980
+		},
+		{
+			"name": "EffectContainer",
+			"value": -979
+		}
+	],
 	"app.WeaponDevilSword.Actions": [
 		{
 			"name": "Release",
@@ -67427,6 +68174,10 @@
 		}
 	],
 	"app.AttackUserData.DamageActTypeEnum": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Minimum",
 			"value": 0
@@ -67750,6 +68501,10 @@
 	],
 	"app.Em5300_00.CollisionID": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Damage",
 			"value": 5
 		},
@@ -67842,136 +68597,139 @@
 			"value": 14
 		}
 	],
-	"System.Reflection.TypeAttributes": [
-		{
-			"name": "NotPublic",
-			"value": 0
-		},
-		{
-			"name": "AutoLayout",
-			"value": 0
-		},
-		{
-			"name": "AnsiClass",
-			"value": 0
-		},
-		{
-			"name": "Class",
-			"value": 0
-		},
-		{
-			"name": "Public",
-			"value": 1
-		},
-		{
-			"name": "NestedPublic",
-			"value": 2
-		},
-		{
-			"name": "NestedPrivate",
-			"value": 3
-		},
-		{
-			"name": "NestedFamily",
-			"value": 4
-		},
-		{
-			"name": "NestedAssembly",
-			"value": 5
-		},
-		{
-			"name": "NestedFamANDAssem",
-			"value": 6
-		},
-		{
-			"name": "NestedFamORAssem",
-			"value": 7
-		},
-		{
-			"name": "VisibilityMask",
-			"value": 7
-		},
-		{
-			"name": "SequentialLayout",
-			"value": 8
-		},
-		{
-			"name": "ExplicitLayout",
-			"value": 16
-		},
-		{
-			"name": "LayoutMask",
-			"value": 24
-		},
-		{
-			"name": "Interface",
-			"value": 32
-		},
-		{
-			"name": "ClassSemanticsMask",
-			"value": 32
-		},
-		{
-			"name": "Abstract",
-			"value": 128
-		},
-		{
-			"name": "Sealed",
-			"value": 256
-		},
-		{
-			"name": "SpecialName",
-			"value": 1024
-		},
-		{
-			"name": "RTSpecialName",
-			"value": 2048
-		},
-		{
-			"name": "Import",
-			"value": 4096
-		},
-		{
-			"name": "Serializable",
-			"value": 8192
-		},
-		{
-			"name": "WindowsRuntime",
-			"value": 16384
-		},
-		{
-			"name": "UnicodeClass",
-			"value": 65536
-		},
-		{
-			"name": "AutoClass",
-			"value": 131072
-		},
-		{
-			"name": "CustomFormatClass",
-			"value": 196608
-		},
-		{
-			"name": "StringFormatMask",
-			"value": 196608
-		},
-		{
-			"name": "HasSecurity",
-			"value": 262144
-		},
-		{
-			"name": "ReservedMask",
-			"value": 264192
-		},
-		{
-			"name": "BeforeFieldInit",
-			"value": 1048576
-		},
-		{
-			"name": "CustomFormatMask",
-			"value": 12582912
-		}
-	],
+	"System.Reflection.TypeAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "NotPublic",
+				"value": 0
+			},
+			{
+				"name": "AutoLayout",
+				"value": 0
+			},
+			{
+				"name": "AnsiClass",
+				"value": 0
+			},
+			{
+				"name": "Class",
+				"value": 0
+			},
+			{
+				"name": "Public",
+				"value": 1
+			},
+			{
+				"name": "NestedPublic",
+				"value": 2
+			},
+			{
+				"name": "NestedPrivate",
+				"value": 3
+			},
+			{
+				"name": "NestedFamily",
+				"value": 4
+			},
+			{
+				"name": "NestedAssembly",
+				"value": 5
+			},
+			{
+				"name": "NestedFamANDAssem",
+				"value": 6
+			},
+			{
+				"name": "NestedFamORAssem",
+				"value": 7
+			},
+			{
+				"name": "VisibilityMask",
+				"value": 7
+			},
+			{
+				"name": "SequentialLayout",
+				"value": 8
+			},
+			{
+				"name": "ExplicitLayout",
+				"value": 16
+			},
+			{
+				"name": "LayoutMask",
+				"value": 24
+			},
+			{
+				"name": "Interface",
+				"value": 32
+			},
+			{
+				"name": "ClassSemanticsMask",
+				"value": 32
+			},
+			{
+				"name": "Abstract",
+				"value": 128
+			},
+			{
+				"name": "Sealed",
+				"value": 256
+			},
+			{
+				"name": "SpecialName",
+				"value": 1024
+			},
+			{
+				"name": "Import",
+				"value": 4096
+			},
+			{
+				"name": "Serializable",
+				"value": 8192
+			},
+			{
+				"name": "WindowsRuntime",
+				"value": 16384
+			},
+			{
+				"name": "UnicodeClass",
+				"value": 65536
+			},
+			{
+				"name": "AutoClass",
+				"value": 131072
+			},
+			{
+				"name": "CustomFormatClass",
+				"value": 196608
+			},
+			{
+				"name": "CustomFormatMask",
+				"value": 12582912
+			},
+			{
+				"name": "StringFormatMask",
+				"value": 196608
+			},
+			{
+				"name": "BeforeFieldInit",
+				"value": 1048576
+			},
+			{
+				"name": "RTSpecialName",
+				"value": 2048
+			},
+			{
+				"name": "HasSecurity",
+				"value": 262144
+			},
+			{
+				"name": "ReservedMask",
+				"value": 264192
+			}
+		]
+	},
 	"app.fsm2.gamemodel.SyncParentMotionAction.SyncType": [
 		{
 			"name": "Start",
@@ -68168,6 +68926,10 @@
 	],
 	"app.ui2020GUI.CustomState": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Select",
 			"value": 0
 		},
@@ -68284,6 +69046,10 @@
 	],
 	"app.fsm2.player.pl0100.PadInputGunBlend.TriggerPhase": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Check",
 			"value": 0
 		},
@@ -68318,6 +69084,34 @@
 		{
 			"name": "Success",
 			"value": 0
+		},
+		{
+			"name": "NotSupported",
+			"value": -1
+		},
+		{
+			"name": "AlreadyStarted",
+			"value": -2
+		},
+		{
+			"name": "InvalidUserIndex",
+			"value": -3
+		},
+		{
+			"name": "InvalidDeviceHandle",
+			"value": -4
+		},
+		{
+			"name": "RegisterDeviceFailed",
+			"value": -5
+		},
+		{
+			"name": "UserMismatched",
+			"value": -6
+		},
+		{
+			"name": "DeviceNotConnected",
+			"value": -7
 		}
 	],
 	"app.PlayerV.ConditionallyActions": [
@@ -68758,6 +69552,10 @@
 	],
 	"app.ui2201GUI_Vergil.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Start",
 			"value": 0
 		},
@@ -68904,6 +69702,10 @@
 	],
 	"app.Em5600.CombiAttackEnum": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "CombiAttack_0",
 			"value": 0
 		},
@@ -69004,6 +69806,10 @@
 	],
 	"app.ui2032GUI.NetState": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Init",
 			"value": 0
 		},
@@ -69026,32 +69832,32 @@
 	],
 	"app.SheathAction": [
 		{
-			"name": "Avoidance",
-			"value": 109694733
-		},
-		{
-			"name": "Block",
-			"value": 2214330880
+			"name": "Pursuit",
+			"value": 2361220204
 		},
 		{
 			"name": "Interception",
 			"value": 2357291466
 		},
 		{
-			"name": "Pursuit",
-			"value": 2361220204
+			"name": "Avoidance",
+			"value": 109694733
 		},
 		{
 			"name": "Defense",
 			"value": 3206716790
 		},
 		{
-			"name": "Close",
-			"value": 3537297650
-		},
-		{
 			"name": "StyleAction",
 			"value": 3980712594
+		},
+		{
+			"name": "Block",
+			"value": 2214330880
+		},
+		{
+			"name": "Close",
+			"value": 3537297650
 		}
 	],
 	"app.MathEx.EaseType": [
@@ -69844,19 +70650,11 @@
 	],
 	"via.clr.TypeFlag": [
 		{
+			"name": "VisibilityMask",
+			"value": 7
+		},
+		{
 			"name": "NotPublic",
-			"value": 0
-		},
-		{
-			"name": "AutoLayout",
-			"value": 0
-		},
-		{
-			"name": "Class",
-			"value": 0
-		},
-		{
-			"name": "AnsiClass",
 			"value": 0
 		},
 		{
@@ -69884,12 +70682,16 @@
 			"value": 6
 		},
 		{
-			"name": "VisibilityMask",
+			"name": "NestedFamorAssem",
 			"value": 7
 		},
 		{
-			"name": "NestedFamorAssem",
-			"value": 7
+			"name": "LayoutMask",
+			"value": 24
+		},
+		{
+			"name": "AutoLayout",
+			"value": 0
 		},
 		{
 			"name": "SequentialLayout",
@@ -69900,12 +70702,12 @@
 			"value": 16
 		},
 		{
-			"name": "LayoutMask",
-			"value": 24
-		},
-		{
 			"name": "ClassSemanticsMask",
 			"value": 32
+		},
+		{
+			"name": "Class",
+			"value": 0
 		},
 		{
 			"name": "Interface",
@@ -69924,10 +70726,6 @@
 			"value": 1024
 		},
 		{
-			"name": "RTSpecialName",
-			"value": 2048
-		},
-		{
 			"name": "Import",
 			"value": 4096
 		},
@@ -69940,6 +70738,14 @@
 			"value": 16384
 		},
 		{
+			"name": "StringFormatMask",
+			"value": 196608
+		},
+		{
+			"name": "AnsiClass",
+			"value": 0
+		},
+		{
 			"name": "UnicodeClass",
 			"value": 65536
 		},
@@ -69948,12 +70754,20 @@
 			"value": 131072
 		},
 		{
-			"name": "StringFormatMask",
+			"name": "CustomFormatClass",
 			"value": 196608
 		},
 		{
-			"name": "CustomFormatClass",
-			"value": 196608
+			"name": "CustomFormatMask",
+			"value": 12582912
+		},
+		{
+			"name": "BeforeFieldInit",
+			"value": 1048576
+		},
+		{
+			"name": "RTSpecialName",
+			"value": 2048
 		},
 		{
 			"name": "HasSecurity",
@@ -69962,14 +70776,6 @@
 		{
 			"name": "ReservedMask",
 			"value": 264192
-		},
-		{
-			"name": "BeforeFieldInit",
-			"value": 1048576
-		},
-		{
-			"name": "CustomFormatMask",
-			"value": 12582912
 		},
 		{
 			"name": "LocalHeap",
@@ -70290,6 +71096,10 @@
 	],
 	"app.PhotoModeGUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -70497,6 +71307,10 @@
 		}
 	],
 	"app.fsm2.enemy.em5800.Em5800RushApproachRunAction.PhaseType": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "TakeDistance",
 			"value": 0
@@ -71456,42 +72270,6 @@
 	],
 	"app.Player.PadShakeID": [
 		{
-			"name": "NormalLL",
-			"value": 0
-		},
-		{
-			"name": "BlownL",
-			"value": 0
-		},
-		{
-			"name": "WindL",
-			"value": 0
-		},
-		{
-			"name": "Stun",
-			"value": 0
-		},
-		{
-			"name": "Caught",
-			"value": 0
-		},
-		{
-			"name": "NormalL",
-			"value": 2
-		},
-		{
-			"name": "BlownM",
-			"value": 2
-		},
-		{
-			"name": "Slam",
-			"value": 2
-		},
-		{
-			"name": "Element",
-			"value": 2
-		},
-		{
 			"name": "JointShake",
 			"value": 4
 		},
@@ -71500,20 +72278,36 @@
 			"value": 4
 		},
 		{
+			"name": "NormalL",
+			"value": 2
+		},
+		{
+			"name": "NormalLL",
+			"value": 0
+		},
+		{
 			"name": "BlownS",
 			"value": 4
+		},
+		{
+			"name": "BlownM",
+			"value": 2
+		},
+		{
+			"name": "BlownL",
+			"value": 0
 		},
 		{
 			"name": "WindS",
 			"value": 4
 		},
 		{
-			"name": "Fire",
-			"value": 10
+			"name": "WindL",
+			"value": 0
 		},
 		{
-			"name": "Die",
-			"value": 11
+			"name": "Slam",
+			"value": 2
 		},
 		{
 			"name": "Collapse",
@@ -71526,6 +72320,26 @@
 		{
 			"name": "Inhale",
 			"value": 12
+		},
+		{
+			"name": "Die",
+			"value": 11
+		},
+		{
+			"name": "Stun",
+			"value": 0
+		},
+		{
+			"name": "Caught",
+			"value": 0
+		},
+		{
+			"name": "Element",
+			"value": 2
+		},
+		{
+			"name": "Fire",
+			"value": 10
 		}
 	],
 	"app.StaffRollParameter.SKUType": [
@@ -72008,6 +72822,10 @@
 	],
 	"app.character.CharacterThinkCondition.CheckTypeEnum": [
 		{
+			"name": "NoCheck",
+			"value": -1
+		},
+		{
 			"name": "Check",
 			"value": 0
 		},
@@ -72017,6 +72835,10 @@
 		}
 	],
 	"app.Enemy.AppearNoEnum": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "General0",
 			"value": 0
@@ -72280,6 +73102,10 @@
 	],
 	"app.Em5400.EnumShipOverRoute": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Route1",
 			"value": 0
 		},
@@ -72442,6 +73268,10 @@
 	],
 	"via.storage.saveService.SaveServiceMode": [
 		{
+			"name": "SaveServiceMode_Default",
+			"value": 131072
+		},
+		{
 			"name": "SaveServiceMode_1_Byte",
 			"value": 1
 		},
@@ -72460,10 +73290,6 @@
 		{
 			"name": "SaveServiceMode_64_KiloByte",
 			"value": 65536
-		},
-		{
-			"name": "SaveServiceMode_Default",
-			"value": 131072
 		},
 		{
 			"name": "SaveServiceMode_128_KiloByte",
@@ -72525,6 +73351,10 @@
 		}
 	],
 	"app.DevilWingID": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Closed",
 			"value": 0
@@ -72606,15 +73436,7 @@
 	],
 	"via.AABB.VoronoiId": [
 		{
-			"name": "Internal",
-			"value": 0
-		},
-		{
 			"name": "X_MinBit",
-			"value": 1
-		},
-		{
-			"name": "P_YZX0",
 			"value": 1
 		},
 		{
@@ -72622,16 +73444,80 @@
 			"value": 2
 		},
 		{
-			"name": "P_YZX1",
-			"value": 2
-		},
-		{
 			"name": "Y_MinBit",
 			"value": 4
 		},
 		{
+			"name": "Y_MaxBit",
+			"value": 8
+		},
+		{
+			"name": "Z_MinBit",
+			"value": 16
+		},
+		{
+			"name": "Z_MaxBit",
+			"value": 32
+		},
+		{
+			"name": "Internal",
+			"value": 0
+		},
+		{
+			"name": "P_YZX0",
+			"value": 1
+		},
+		{
+			"name": "P_YZX1",
+			"value": 2
+		},
+		{
 			"name": "P_ZXY0",
 			"value": 4
+		},
+		{
+			"name": "P_ZXY1",
+			"value": 8
+		},
+		{
+			"name": "P_XYZ0",
+			"value": 16
+		},
+		{
+			"name": "P_XYZ1",
+			"value": 32
+		},
+		{
+			"name": "E_XY0Z0",
+			"value": 20
+		},
+		{
+			"name": "E_XY1Z0",
+			"value": 24
+		},
+		{
+			"name": "E_XY0Z1",
+			"value": 36
+		},
+		{
+			"name": "E_XY1Z1",
+			"value": 40
+		},
+		{
+			"name": "E_YZ0X0",
+			"value": 17
+		},
+		{
+			"name": "E_YZ1X0",
+			"value": 33
+		},
+		{
+			"name": "E_YZ0X1",
+			"value": 18
+		},
+		{
+			"name": "E_YZ1X1",
+			"value": 34
 		},
 		{
 			"name": "E_ZX0Y0",
@@ -72642,40 +73528,12 @@
 			"value": 6
 		},
 		{
-			"name": "Y_MaxBit",
-			"value": 8
-		},
-		{
-			"name": "P_ZXY1",
-			"value": 8
-		},
-		{
 			"name": "E_ZX0Y1",
 			"value": 9
 		},
 		{
 			"name": "E_ZX1Y1",
 			"value": 10
-		},
-		{
-			"name": "Z_MinBit",
-			"value": 16
-		},
-		{
-			"name": "P_XYZ0",
-			"value": 16
-		},
-		{
-			"name": "E_YZ0X0",
-			"value": 17
-		},
-		{
-			"name": "E_YZ0X1",
-			"value": 18
-		},
-		{
-			"name": "E_XY0Z0",
-			"value": 20
 		},
 		{
 			"name": "V_X0Y0Z0",
@@ -72686,10 +73544,6 @@
 			"value": 22
 		},
 		{
-			"name": "E_XY1Z0",
-			"value": 24
-		},
-		{
 			"name": "V_X0Y1Z0",
 			"value": 25
 		},
@@ -72698,36 +73552,12 @@
 			"value": 26
 		},
 		{
-			"name": "Z_MaxBit",
-			"value": 32
-		},
-		{
-			"name": "P_XYZ1",
-			"value": 32
-		},
-		{
-			"name": "E_YZ1X0",
-			"value": 33
-		},
-		{
-			"name": "E_YZ1X1",
-			"value": 34
-		},
-		{
-			"name": "E_XY0Z1",
-			"value": 36
-		},
-		{
 			"name": "V_X0Y0Z1",
 			"value": 37
 		},
 		{
 			"name": "V_X1Y0Z1",
 			"value": 38
-		},
-		{
-			"name": "E_XY1Z1",
-			"value": 40
 		},
 		{
 			"name": "V_X0Y1Z1",
@@ -72919,6 +73749,10 @@
 		}
 	],
 	"app.AttackUserData.AttrElementEnum": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Fire",
 			"value": 0
@@ -74538,6 +75372,10 @@
 	],
 	"app.ui3300GUI.CharacterType": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Npc",
 			"value": 0
 		},
@@ -75258,6 +76096,10 @@
 	],
 	"app.menu.WindowType": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Normal",
 			"value": 0
 		},
@@ -75387,6 +76229,10 @@
 		}
 	],
 	"app.ui8021GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -75526,6 +76372,10 @@
 	],
 	"app.ui2032GUI.CostumeState": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Load",
 			"value": 0
 		},
@@ -75552,10 +76402,6 @@
 			"value": 0
 		},
 		{
-			"name": "Native",
-			"value": 0
-		},
-		{
 			"name": "BE",
 			"value": 1
 		},
@@ -75566,6 +76412,10 @@
 		{
 			"name": "BE_BOM",
 			"value": 3
+		},
+		{
+			"name": "Native",
+			"value": 0
 		}
 	],
 	"via.os.SemaphoreError": [
@@ -75579,6 +76429,10 @@
 		}
 	],
 	"app.ui2030GUI.NetState": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Init",
 			"value": 0
@@ -75875,6 +76729,10 @@
 		}
 	],
 	"app.ui0040GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Load",
 			"value": 0
@@ -76486,10 +77344,6 @@
 			"value": 191
 		},
 		{
-			"name": "Slash",
-			"value": 191
-		},
-		{
 			"name": "OEM_3",
 			"value": 192
 		},
@@ -76499,10 +77353,6 @@
 		},
 		{
 			"name": "OEM_5",
-			"value": 220
-		},
-		{
-			"name": "BackSlash",
 			"value": 220
 		},
 		{
@@ -76520,6 +77370,14 @@
 		{
 			"name": "OEM_102",
 			"value": 226
+		},
+		{
+			"name": "Slash",
+			"value": 191
+		},
+		{
+			"name": "BackSlash",
+			"value": 220
 		}
 	],
 	"via.network.Codec.Mode": [
@@ -76788,7 +77646,16 @@
 			"value": 2
 		}
 	],
-	"via.relib.render.UpdateOrder": [],
+	"via.relib.render.UpdateOrder": [
+		{
+			"name": "BaseOrder",
+			"value": -2000
+		},
+		{
+			"name": "MeshMaterialController",
+			"value": -1999
+		}
+	],
 	"via.AccountPickerResult": [
 		{
 			"name": "Disabled",
@@ -76956,6 +77823,10 @@
 		}
 	],
 	"app.ui6010GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -77254,6 +78125,10 @@
 		}
 	],
 	"app.RpcChargeState": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Start",
 			"value": 0
@@ -77710,6 +78585,14 @@
 		}
 	],
 	"via.network.wrangler.PopulationSample": [
+		{
+			"name": "UseProviderPopulationSample",
+			"value": -2
+		},
+		{
+			"name": "UseSystemPopulationSample",
+			"value": -1
+		},
 		{
 			"name": "Undefined",
 			"value": 0
@@ -78469,6 +79352,14 @@
 	],
 	"via.os.http_client.Error": [
 		{
+			"name": "Unavailable",
+			"value": -2
+		},
+		{
+			"name": "Pending",
+			"value": -1
+		},
+		{
 			"name": "None",
 			"value": 0
 		}
@@ -78488,6 +79379,10 @@
 		}
 	],
 	"app.ui4000GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -78621,52 +79516,52 @@
 	],
 	"app.GUIPriorityOrder": [
 		{
-			"name": "Hud",
-			"value": 32
-		},
-		{
-			"name": "Event",
-			"value": 34
-		},
-		{
-			"name": "FadeInGame",
-			"value": 36
-		},
-		{
-			"name": "Subtitle",
-			"value": 38
-		},
-		{
-			"name": "Pause",
-			"value": 40
-		},
-		{
-			"name": "Menu",
-			"value": 42
-		},
-		{
-			"name": "Option",
-			"value": 44
-		},
-		{
-			"name": "GuideIcon",
-			"value": 46
-		},
-		{
-			"name": "Fade",
-			"value": 48
-		},
-		{
-			"name": "Loading",
-			"value": 50
+			"name": "SaveIcon",
+			"value": 54
 		},
 		{
 			"name": "Warning",
 			"value": 52
 		},
 		{
-			"name": "SaveIcon",
-			"value": 54
+			"name": "Loading",
+			"value": 50
+		},
+		{
+			"name": "Fade",
+			"value": 48
+		},
+		{
+			"name": "GuideIcon",
+			"value": 46
+		},
+		{
+			"name": "Option",
+			"value": 44
+		},
+		{
+			"name": "Menu",
+			"value": 42
+		},
+		{
+			"name": "Pause",
+			"value": 40
+		},
+		{
+			"name": "Subtitle",
+			"value": 38
+		},
+		{
+			"name": "FadeInGame",
+			"value": 36
+		},
+		{
+			"name": "Event",
+			"value": 34
+		},
+		{
+			"name": "Hud",
+			"value": 32
 		}
 	],
 	"app.menu.SkillOpenType": [
@@ -79165,6 +80060,10 @@
 	],
 	"app.ui8040GUI.CostumeState": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Load",
 			"value": 0
 		},
@@ -79388,6 +80287,10 @@
 		}
 	],
 	"app.RuntimeEnvironment.Platform": [
+		{
+			"name": "Unknown",
+			"value": -1
+		},
 		{
 			"name": "PS4",
 			"value": 0
@@ -80121,6 +81024,10 @@
 	],
 	"app.Em5400.RegionEnum": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Root",
 			"value": 0
 		},
@@ -80186,6 +81093,10 @@
 		}
 	],
 	"app.MenuSceneLoader.ShopAction": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Start",
 			"value": 0
@@ -80312,16 +81223,16 @@
 	],
 	"app.player.pl0100.TrickStarActionTag": [
 		{
+			"name": "Dash",
+			"value": 3034211412
+		},
+		{
 			"name": "AirTrick",
 			"value": 650468604
 		},
 		{
 			"name": "SkyStar",
 			"value": 1459497657
-		},
-		{
-			"name": "Dash",
-			"value": 3034211412
 		}
 	],
 	"via.render.VolumeDecal.OpacityFlag": [
@@ -80338,12 +81249,12 @@
 			"value": 2
 		},
 		{
-			"name": "BaseColorAndNormal",
-			"value": 3
-		},
-		{
 			"name": "Emissive",
 			"value": 8
+		},
+		{
+			"name": "BaseColorAndNormal",
+			"value": 3
 		},
 		{
 			"name": "BaseColorAndEmissive",
@@ -80519,6 +81430,10 @@
 		}
 	],
 	"app.ui8020GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -81024,11 +81939,11 @@
 	],
 	"via.clr.MethodImplFlag": [
 		{
-			"name": "IL",
-			"value": 0
+			"name": "CodeTypeMask",
+			"value": 3
 		},
 		{
-			"name": "Managed",
+			"name": "IL",
 			"value": 0
 		},
 		{
@@ -81038,10 +81953,6 @@
 		{
 			"name": "OPTIL",
 			"value": 2
-		},
-		{
-			"name": "CodeTypeMask",
-			"value": 3
 		},
 		{
 			"name": "Runtime",
@@ -81056,28 +81967,36 @@
 			"value": 4
 		},
 		{
-			"name": "NoInlining",
-			"value": 8
+			"name": "Managed",
+			"value": 0
 		},
 		{
 			"name": "ForwardRef",
 			"value": 16
 		},
 		{
-			"name": "Synchronized",
-			"value": 32
-		},
-		{
-			"name": "NoOptimization",
-			"value": 64
-		},
-		{
 			"name": "PreserveSig",
 			"value": 128
 		},
 		{
+			"name": "InternalCall",
+			"value": 4096
+		},
+		{
+			"name": "Synchronized",
+			"value": 32
+		},
+		{
+			"name": "NoInlining",
+			"value": 8
+		},
+		{
 			"name": "AggressiveInlining",
 			"value": 256
+		},
+		{
+			"name": "NoOptimization",
+			"value": 64
 		},
 		{
 			"name": "HasRetVal",
@@ -81090,10 +82009,6 @@
 		{
 			"name": "EmptyCtor",
 			"value": 2048
-		},
-		{
-			"name": "InternalCall",
-			"value": 4096
 		},
 		{
 			"name": "ContainsGenericParameters",
@@ -82186,72 +83101,75 @@
 			"value": 65
 		}
 	],
-	"System.Reflection.MethodImplAttributes": [
-		{
-			"name": "IL",
-			"value": 0
-		},
-		{
-			"name": "Managed",
-			"value": 0
-		},
-		{
-			"name": "Native",
-			"value": 1
-		},
-		{
-			"name": "OPTIL",
-			"value": 2
-		},
-		{
-			"name": "CodeTypeMask",
-			"value": 3
-		},
-		{
-			"name": "Runtime",
-			"value": 3
-		},
-		{
-			"name": "ManagedMask",
-			"value": 4
-		},
-		{
-			"name": "Unmanaged",
-			"value": 4
-		},
-		{
-			"name": "NoInlining",
-			"value": 8
-		},
-		{
-			"name": "ForwardRef",
-			"value": 16
-		},
-		{
-			"name": "Synchronized",
-			"value": 32
-		},
-		{
-			"name": "NoOptimization",
-			"value": 64
-		},
-		{
-			"name": "PreserveSig",
-			"value": 128
-		},
-		{
-			"name": "AggressiveInlining",
-			"value": 256
-		},
-		{
-			"name": "InternalCall",
-			"value": 4096
-		},
-		{
-			"name": "MaxMethodImplVal",
-			"value": 65535
-		}
-	],
+	"System.Reflection.MethodImplAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "CodeTypeMask",
+				"value": 3
+			},
+			{
+				"name": "IL",
+				"value": 0
+			},
+			{
+				"name": "Native",
+				"value": 1
+			},
+			{
+				"name": "OPTIL",
+				"value": 2
+			},
+			{
+				"name": "Runtime",
+				"value": 3
+			},
+			{
+				"name": "ManagedMask",
+				"value": 4
+			},
+			{
+				"name": "Unmanaged",
+				"value": 4
+			},
+			{
+				"name": "Managed",
+				"value": 0
+			},
+			{
+				"name": "ForwardRef",
+				"value": 16
+			},
+			{
+				"name": "PreserveSig",
+				"value": 128
+			},
+			{
+				"name": "InternalCall",
+				"value": 4096
+			},
+			{
+				"name": "Synchronized",
+				"value": 32
+			},
+			{
+				"name": "NoInlining",
+				"value": 8
+			},
+			{
+				"name": "AggressiveInlining",
+				"value": 256
+			},
+			{
+				"name": "NoOptimization",
+				"value": 64
+			},
+			{
+				"name": "MaxMethodImplVal",
+				"value": 65535
+			}
+		]
+	},
 	"app.fsm2.servant.ServantPowerUpCheckCondition.ShadowInfo.ItemType": [
 		{
 			"name": "ComboB",
@@ -82450,16 +83368,16 @@
 	],
 	"app.Em0002Tag": [
 		{
-			"name": "Em0002EnableFlyWarp",
-			"value": 73839894
-		},
-		{
 			"name": "Em0002Ranbu",
 			"value": 2156298113
 		},
 		{
 			"name": "Em0002HellGateSide",
 			"value": 3025467494
+		},
+		{
+			"name": "Em0002EnableFlyWarp",
+			"value": 73839894
 		}
 	],
 	"via.physics.System.DirtyType": [
@@ -83392,6 +84310,10 @@
 	],
 	"app.ui6100GUI.Wave.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Play",
 			"value": 0
 		},
@@ -83692,6 +84614,10 @@
 	],
 	"app.ui3130GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Wait",
 			"value": 0
 		},
@@ -83731,6 +84657,10 @@
 		}
 	],
 	"app.ui2027GUI.TryState": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -83841,6 +84771,10 @@
 		}
 	],
 	"app.menu.ConfirmResult": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Next",
 			"value": 0
@@ -84334,6 +85268,10 @@
 	],
 	"via.clr.FieldFlag": [
 		{
+			"name": "FieldAccessMask",
+			"value": 7
+		},
+		{
 			"name": "PrivateScope",
 			"value": 0
 		},
@@ -84360,10 +85298,6 @@
 		{
 			"name": "Public",
 			"value": 6
-		},
-		{
-			"name": "FieldAccessMask",
-			"value": 7
 		},
 		{
 			"name": "Static",
@@ -84798,10 +85732,6 @@
 			"value": 0
 		},
 		{
-			"name": "Default",
-			"value": 0
-		},
-		{
 			"name": "EdgeShort",
 			"value": 1
 		},
@@ -84828,6 +85758,10 @@
 		{
 			"name": "Assert",
 			"value": 7
+		},
+		{
+			"name": "Default",
+			"value": 0
 		}
 	],
 	"app.fsm2.player.pl0100.DanteBalrogDuckinbgCondition.InputDir": [
@@ -84912,9 +85846,17 @@
 		{
 			"name": "Calibrating",
 			"value": 3
+		},
+		{
+			"name": "ErrorGetResultDataFailed",
+			"value": -1
 		}
 	],
 	"app.fsm2.player.pl0200.FinishAttackHit.TriggerType": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "VergilFinish",
 			"value": 6000
@@ -84978,40 +85920,43 @@
 			"value": 2
 		}
 	],
-	"System.Reflection.GenericParameterAttributes": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "Covariant",
-			"value": 1
-		},
-		{
-			"name": "Contravariant",
-			"value": 2
-		},
-		{
-			"name": "VarianceMask",
-			"value": 3
-		},
-		{
-			"name": "ReferenceTypeConstraint",
-			"value": 4
-		},
-		{
-			"name": "NotNullableValueTypeConstraint",
-			"value": 8
-		},
-		{
-			"name": "DefaultConstructorConstraint",
-			"value": 16
-		},
-		{
-			"name": "SpecialConstraintMask",
-			"value": 28
-		}
-	],
+	"System.Reflection.GenericParameterAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "VarianceMask",
+				"value": 3
+			},
+			{
+				"name": "Covariant",
+				"value": 1
+			},
+			{
+				"name": "Contravariant",
+				"value": 2
+			},
+			{
+				"name": "SpecialConstraintMask",
+				"value": 28
+			},
+			{
+				"name": "ReferenceTypeConstraint",
+				"value": 4
+			},
+			{
+				"name": "NotNullableValueTypeConstraint",
+				"value": 8
+			},
+			{
+				"name": "DefaultConstructorConstraint",
+				"value": 16
+			}
+		]
+	},
 	"via.os.FileAttr": [
 		{
 			"name": "Read",
@@ -85180,12 +86125,12 @@
 	],
 	"app.fsm2.enemy.em5500.Em5500Wait.WaitMotionType": [
 		{
-			"name": "WaitA",
-			"value": 0
-		},
-		{
 			"name": "Wait",
 			"value": 1
+		},
+		{
+			"name": "WaitA",
+			"value": 0
 		},
 		{
 			"name": "WaitB",
@@ -85251,6 +86196,10 @@
 		}
 	],
 	"app.ui4000GUI.GDPRState": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Load",
 			"value": 0
@@ -85536,6 +86485,10 @@
 	],
 	"app.ui3006GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -85597,6 +86550,10 @@
 		}
 	],
 	"app.MissionRatingManager.Rating_Pl0200_Timer.StatusType": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Start",
 			"value": 0
@@ -85998,6 +86955,10 @@
 	],
 	"app.ui4000GUI.NetState": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Init",
 			"value": 0
 		}
@@ -86085,6 +87046,10 @@
 		}
 	],
 	"app.ui3111GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -86226,9 +87191,17 @@
 		{
 			"name": "Dummy30",
 			"value": 1073741824
+		},
+		{
+			"name": "Dummy31",
+			"value": -2147483648
 		}
 	],
 	"app.fsm2.enemy.em5801.Em5801SkewerAction.TriggerEvent": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Setup",
 			"value": 0
@@ -86343,6 +87316,10 @@
 		}
 	],
 	"app.OptionManager.ResetLanguageState": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Check",
 			"value": 0
@@ -92108,6 +93085,14 @@
 			"value": 1428
 		},
 		{
+			"name": "Vergil_MirageEdge_Beo_ComboA_05_\u30eb\u30fc\u30d71",
+			"value": 1429
+		},
+		{
+			"name": "Vergil_MirageEdge_Beo_ComboA_05_\u30eb\u30fc\u30d72",
+			"value": 1430
+		},
+		{
 			"name": "Vergil_MirageEdge_Beo_ComboA_06",
 			"value": 1431
 		},
@@ -92118,6 +93103,14 @@
 		{
 			"name": "Vergil_MirageEdge_Beo_ComboB_01",
 			"value": 1433
+		},
+		{
+			"name": "Vergil_MirageEdge_Beo_ComboB_02_\u30eb\u30fc\u30d71",
+			"value": 1434
+		},
+		{
+			"name": "Vergil_MirageEdge_Beo_ComboB_02_\u30eb\u30fc\u30d72",
+			"value": 1435
 		},
 		{
 			"name": "Vergil_MirageEdge_Beo_ComboB_03",
@@ -94094,6 +95087,10 @@
 	],
 	"app.menu.ArrowClickState": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Next",
 			"value": 0
 		},
@@ -94292,12 +95289,12 @@
 	],
 	"app.player.pl0100.weapon.FaustHatActionTag": [
 		{
-			"name": "Marking",
-			"value": 302110613
-		},
-		{
 			"name": "OrbConsuming",
 			"value": 4262839048
+		},
+		{
+			"name": "Marking",
+			"value": 302110613
 		}
 	],
 	"via.network.NetworkEntry.TraceLevelType": [
@@ -94384,19 +95381,11 @@
 	],
 	"via.hid.camera.PlayStationCameraAttr": [
 		{
+			"name": "Ignore",
+			"value": 4294967295
+		},
+		{
 			"name": "AecAgcEnable",
-			"value": 0
-		},
-		{
-			"name": "ExposureGainMode0",
-			"value": 0
-		},
-		{
-			"name": "WhiteBalanceAuto",
-			"value": 0
-		},
-		{
-			"name": "GammaControlOn",
 			"value": 0
 		},
 		{
@@ -94404,20 +95393,28 @@
 			"value": 1
 		},
 		{
+			"name": "ExposureGainMode0",
+			"value": 0
+		},
+		{
 			"name": "ExposureGainMode1",
 			"value": 1
+		},
+		{
+			"name": "WhiteBalanceAuto",
+			"value": 0
 		},
 		{
 			"name": "WhiteBalanceManual",
 			"value": 1
 		},
 		{
-			"name": "GammaControlOff",
-			"value": 1
+			"name": "GammaControlOn",
+			"value": 0
 		},
 		{
-			"name": "Ignore",
-			"value": 4294967295
+			"name": "GammaControlOff",
+			"value": 1
 		}
 	],
 	"via.hid.virtualKeyboard.nsw.InputFormMode": [
@@ -94440,15 +95437,7 @@
 			"value": 0
 		},
 		{
-			"name": "Active",
-			"value": 0
-		},
-		{
 			"name": "User1",
-			"value": 1
-		},
-		{
-			"name": "Sub",
 			"value": 1
 		},
 		{
@@ -94458,6 +95447,14 @@
 		{
 			"name": "Max",
 			"value": 3
+		},
+		{
+			"name": "Active",
+			"value": 0
+		},
+		{
+			"name": "Sub",
+			"value": 1
 		}
 	],
 	"app.Em5900Base.MpConsumptionType": [
@@ -94758,6 +95755,10 @@
 	],
 	"app.ui8000GUI.StageType": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "A",
 			"value": 0
 		},
@@ -94771,6 +95772,10 @@
 		}
 	],
 	"app.ui3204GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -94871,6 +95876,10 @@
 		}
 	],
 	"app.fsm2.player.pl0800.VergilPLBookAction.TriggerType": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Start",
 			"value": 0
@@ -95838,6 +96847,10 @@
 	],
 	"app.AttackUserData.HitSeTypeEnum": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "SlashLow",
 			"value": 0
 		},
@@ -96074,106 +97087,118 @@
 			"value": 7
 		}
 	],
-	"app.Em5200_01.CollisionID": [],
-	"System.Reflection.MethodAttributes": [
+	"app.Em5200_01.CollisionID": [
 		{
-			"name": "PrivateScope",
-			"value": 0
-		},
-		{
-			"name": "ReuseSlot",
-			"value": 0
-		},
-		{
-			"name": "Private",
-			"value": 1
-		},
-		{
-			"name": "FamANDAssem",
-			"value": 2
-		},
-		{
-			"name": "Assembly",
-			"value": 3
-		},
-		{
-			"name": "Family",
-			"value": 4
-		},
-		{
-			"name": "FamORAssem",
-			"value": 5
-		},
-		{
-			"name": "Public",
-			"value": 6
-		},
-		{
-			"name": "MemberAccessMask",
-			"value": 7
-		},
-		{
-			"name": "UnmanagedExport",
-			"value": 8
-		},
-		{
-			"name": "Static",
-			"value": 16
-		},
-		{
-			"name": "Final",
-			"value": 32
-		},
-		{
-			"name": "Virtual",
-			"value": 64
-		},
-		{
-			"name": "HideBySig",
-			"value": 128
-		},
-		{
-			"name": "VtableLayoutMask",
-			"value": 256
-		},
-		{
-			"name": "NewSlot",
-			"value": 256
-		},
-		{
-			"name": "CheckAccessOnOverride",
-			"value": 512
-		},
-		{
-			"name": "Abstract",
-			"value": 1024
-		},
-		{
-			"name": "SpecialName",
-			"value": 2048
-		},
-		{
-			"name": "RTSpecialName",
-			"value": 4096
-		},
-		{
-			"name": "PinvokeImpl",
-			"value": 8192
-		},
-		{
-			"name": "HasSecurity",
-			"value": 16384
-		},
-		{
-			"name": "RequireSecObject",
-			"value": 32768
-		},
-		{
-			"name": "ReservedMask",
-			"value": 53248
+			"name": "None",
+			"value": -1
 		}
 	],
+	"System.Reflection.MethodAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "MemberAccessMask",
+				"value": 7
+			},
+			{
+				"name": "PrivateScope",
+				"value": 0
+			},
+			{
+				"name": "Private",
+				"value": 1
+			},
+			{
+				"name": "FamANDAssem",
+				"value": 2
+			},
+			{
+				"name": "Assembly",
+				"value": 3
+			},
+			{
+				"name": "Family",
+				"value": 4
+			},
+			{
+				"name": "FamORAssem",
+				"value": 5
+			},
+			{
+				"name": "Public",
+				"value": 6
+			},
+			{
+				"name": "Static",
+				"value": 16
+			},
+			{
+				"name": "Final",
+				"value": 32
+			},
+			{
+				"name": "Virtual",
+				"value": 64
+			},
+			{
+				"name": "HideBySig",
+				"value": 128
+			},
+			{
+				"name": "CheckAccessOnOverride",
+				"value": 512
+			},
+			{
+				"name": "VtableLayoutMask",
+				"value": 256
+			},
+			{
+				"name": "ReuseSlot",
+				"value": 0
+			},
+			{
+				"name": "NewSlot",
+				"value": 256
+			},
+			{
+				"name": "Abstract",
+				"value": 1024
+			},
+			{
+				"name": "SpecialName",
+				"value": 2048
+			},
+			{
+				"name": "PinvokeImpl",
+				"value": 8192
+			},
+			{
+				"name": "UnmanagedExport",
+				"value": 8
+			},
+			{
+				"name": "RTSpecialName",
+				"value": 4096
+			},
+			{
+				"name": "HasSecurity",
+				"value": 16384
+			},
+			{
+				"name": "RequireSecObject",
+				"value": 32768
+			},
+			{
+				"name": "ReservedMask",
+				"value": 53248
+			}
+		]
+	},
 	"app.ui8040GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -96642,6 +97667,10 @@
 		}
 	],
 	"app.WwiseEPVGameParameter.MissionNo": [
+		{
+			"name": "MissionNo_None",
+			"value": -1
+		},
 		{
 			"name": "MissionNo_00",
 			"value": 0
@@ -100539,88 +101568,91 @@
 			"value": 5
 		}
 	],
-	"System.Reflection.BindingFlags": [
-		{
-			"name": "Default",
-			"value": 0
-		},
-		{
-			"name": "IgnoreCase",
-			"value": 1
-		},
-		{
-			"name": "DeclaredOnly",
-			"value": 2
-		},
-		{
-			"name": "Instance",
-			"value": 4
-		},
-		{
-			"name": "Static",
-			"value": 8
-		},
-		{
-			"name": "Public",
-			"value": 16
-		},
-		{
-			"name": "NonPublic",
-			"value": 32
-		},
-		{
-			"name": "FlattenHierarchy",
-			"value": 64
-		},
-		{
-			"name": "InvokeMethod",
-			"value": 256
-		},
-		{
-			"name": "CreateInstance",
-			"value": 512
-		},
-		{
-			"name": "GetField",
-			"value": 1024
-		},
-		{
-			"name": "SetField",
-			"value": 2048
-		},
-		{
-			"name": "GetProperty",
-			"value": 4096
-		},
-		{
-			"name": "SetProperty",
-			"value": 8192
-		},
-		{
-			"name": "PutDispProperty",
-			"value": 16384
-		},
-		{
-			"name": "PutRefDispProperty",
-			"value": 32768
-		},
-		{
-			"name": "ExactBinding",
-			"value": 65536
-		},
-		{
-			"name": "SuppressChangeType",
-			"value": 131072
-		},
-		{
-			"name": "OptionalParamBinding",
-			"value": 262144
-		},
-		{
-			"name": "IgnoreReturn",
-			"value": 16777216
-		}
-	],
+	"System.Reflection.BindingFlags": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Default",
+				"value": 0
+			},
+			{
+				"name": "IgnoreCase",
+				"value": 1
+			},
+			{
+				"name": "DeclaredOnly",
+				"value": 2
+			},
+			{
+				"name": "Instance",
+				"value": 4
+			},
+			{
+				"name": "Static",
+				"value": 8
+			},
+			{
+				"name": "Public",
+				"value": 16
+			},
+			{
+				"name": "NonPublic",
+				"value": 32
+			},
+			{
+				"name": "FlattenHierarchy",
+				"value": 64
+			},
+			{
+				"name": "InvokeMethod",
+				"value": 256
+			},
+			{
+				"name": "CreateInstance",
+				"value": 512
+			},
+			{
+				"name": "GetField",
+				"value": 1024
+			},
+			{
+				"name": "SetField",
+				"value": 2048
+			},
+			{
+				"name": "GetProperty",
+				"value": 4096
+			},
+			{
+				"name": "SetProperty",
+				"value": 8192
+			},
+			{
+				"name": "PutDispProperty",
+				"value": 16384
+			},
+			{
+				"name": "PutRefDispProperty",
+				"value": 32768
+			},
+			{
+				"name": "ExactBinding",
+				"value": 65536
+			},
+			{
+				"name": "SuppressChangeType",
+				"value": 131072
+			},
+			{
+				"name": "OptionalParamBinding",
+				"value": 262144
+			},
+			{
+				"name": "IgnoreReturn",
+				"value": 16777216
+			}
+		]
+	},
 	"app.em5500.Em5500Angelo_isHitQuickSilver.TargetType": [
 		{
 			"name": "Any",
@@ -100804,6 +101836,10 @@
 		}
 	],
 	"app.ui3007GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -101487,6 +102523,10 @@
 	],
 	"app.ui8002GUI.BonusState": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -101819,10 +102859,6 @@
 			"value": 1
 		},
 		{
-			"name": "CreateSST",
-			"value": 1
-		},
-		{
 			"name": "ImplicitStaticMesh",
 			"value": 2
 		},
@@ -101831,12 +102867,16 @@
 			"value": 4
 		},
 		{
+			"name": "Default",
+			"value": 7
+		},
+		{
 			"name": "UsingSST",
 			"value": 6
 		},
 		{
-			"name": "Default",
-			"value": 7
+			"name": "CreateSST",
+			"value": 1
 		}
 	],
 	"app.Em5400.MoveModeType": [
@@ -101957,24 +102997,48 @@
 	],
 	"app.player.pl0200.VActionTag": [
 		{
-			"name": "GriffonAvoidance",
-			"value": 421739531
+			"name": "BanSummons",
+			"value": 3284971089
 		},
 		{
-			"name": "SummonsShadow",
-			"value": 663455831
+			"name": "SpecialSummons",
+			"value": 3370925908
 		},
 		{
 			"name": "FinishCheck",
 			"value": 868480497
 		},
 		{
+			"name": "FinishAttack",
+			"value": 4263313826
+		},
+		{
+			"name": "ShadowDash",
+			"value": 3324565074
+		},
+		{
 			"name": "ShadowAvoid",
 			"value": 1178670326
 		},
 		{
+			"name": "GriffonAvoidance",
+			"value": 421739531
+		},
+		{
 			"name": "SummonsGriffon",
 			"value": 1737205308
+		},
+		{
+			"name": "SummonsShadow",
+			"value": 663455831
+		},
+		{
+			"name": "SummonsNightmare",
+			"value": 3547266865
+		},
+		{
+			"name": "LockOnInverseVector",
+			"value": 2924768660
 		},
 		{
 			"name": "Stagger",
@@ -101983,30 +103047,6 @@
 		{
 			"name": "GriffonSupport",
 			"value": 2917803908
-		},
-		{
-			"name": "LockOnInverseVector",
-			"value": 2924768660
-		},
-		{
-			"name": "BanSummons",
-			"value": 3284971089
-		},
-		{
-			"name": "ShadowDash",
-			"value": 3324565074
-		},
-		{
-			"name": "SpecialSummons",
-			"value": 3370925908
-		},
-		{
-			"name": "SummonsNightmare",
-			"value": 3547266865
-		},
-		{
-			"name": "FinishAttack",
-			"value": 4263313826
 		}
 	],
 	"app.fsm2.player.CommonJump.Routine": [
@@ -102131,10 +103171,6 @@
 			"value": 4
 		},
 		{
-			"name": "Integer",
-			"value": 7
-		},
-		{
 			"name": "AllowTrailingSign",
 			"value": 8
 		},
@@ -102151,20 +103187,32 @@
 			"value": 64
 		},
 		{
-			"name": "Number",
-			"value": 111
-		},
-		{
 			"name": "AllowExponent",
 			"value": 128
 		},
 		{
-			"name": "Float",
-			"value": 167
-		},
-		{
 			"name": "AllowCurrencySymbol",
 			"value": 256
+		},
+		{
+			"name": "AllowHexSpecifier",
+			"value": 512
+		},
+		{
+			"name": "Integer",
+			"value": 7
+		},
+		{
+			"name": "HexNumber",
+			"value": 515
+		},
+		{
+			"name": "Number",
+			"value": 111
+		},
+		{
+			"name": "Float",
+			"value": 167
 		},
 		{
 			"name": "Currency",
@@ -102173,14 +103221,6 @@
 		{
 			"name": "Any",
 			"value": 511
-		},
-		{
-			"name": "AllowHexSpecifier",
-			"value": 512
-		},
-		{
-			"name": "HexNumber",
-			"value": 515
 		}
 	],
 	"app.fsm2.player.LStickCheckCondition.StickDir": [
@@ -102213,124 +103253,124 @@
 	],
 	"app.NeroActionTag": [
 		{
-			"name": "ExceedWithNoMotion",
-			"value": 38201689
-		},
-		{
-			"name": "Exceed",
-			"value": 204763383
-		},
-		{
-			"name": "SnakeSwordAttack",
-			"value": 444791421
-		},
-		{
-			"name": "CheckHellBound",
-			"value": 463077139
-		},
-		{
-			"name": "DelayComboB",
-			"value": 492557998
-		},
-		{
-			"name": "SnatchBlend",
-			"value": 588406906
-		},
-		{
 			"name": "Reload",
 			"value": 807962652
-		},
-		{
-			"name": "RocketPunchRide",
-			"value": 885759177
-		},
-		{
-			"name": "DrillLevel3",
-			"value": 961774158
-		},
-		{
-			"name": "ExActReloading",
-			"value": 1492488879
-		},
-		{
-			"name": "Noutou",
-			"value": 1661243432
-		},
-		{
-			"name": "ExceedAction",
-			"value": 1904029260
-		},
-		{
-			"name": "GT_DMC4",
-			"value": 2085717298
-		},
-		{
-			"name": "DoubleBuster",
-			"value": 2106262990
-		},
-		{
-			"name": "Retrofit",
-			"value": 2179653081
-		},
-		{
-			"name": "BRGround",
-			"value": 2331232139
-		},
-		{
-			"name": "RPTrickEnabled",
-			"value": 2456331865
-		},
-		{
-			"name": "ForceDevilTriggerMotion",
-			"value": 2633319117
-		},
-		{
-			"name": "BusterStrike",
-			"value": 2861393707
-		},
-		{
-			"name": "DrillLevel2",
-			"value": 3110220298
-		},
-		{
-			"name": "RPReactionAttack",
-			"value": 3271645278
-		},
-		{
-			"name": "UniqueBuster",
-			"value": 3285285031
-		},
-		{
-			"name": "ExActLockOff",
-			"value": 3320877913
-		},
-		{
-			"name": "DelayComboD",
-			"value": 3332762084
-		},
-		{
-			"name": "WireAction",
-			"value": 3404782245
 		},
 		{
 			"name": "BRShotAir",
 			"value": 3412795942
 		},
 		{
-			"name": "GauntletAction",
-			"value": 3481949354
+			"name": "BRGround",
+			"value": 2331232139
 		},
 		{
-			"name": "DelayComboC",
-			"value": 3556747268
+			"name": "GT_DMC4",
+			"value": 2085717298
+		},
+		{
+			"name": "Exceed",
+			"value": 204763383
+		},
+		{
+			"name": "SnatchBlend",
+			"value": 588406906
+		},
+		{
+			"name": "ExActReloading",
+			"value": 1492488879
+		},
+		{
+			"name": "ExActLockOff",
+			"value": 3320877913
+		},
+		{
+			"name": "Noutou",
+			"value": 1661243432
 		},
 		{
 			"name": "GauntletAttack",
 			"value": 3612274609
 		},
 		{
+			"name": "DrillLevel2",
+			"value": 3110220298
+		},
+		{
+			"name": "DrillLevel3",
+			"value": 961774158
+		},
+		{
+			"name": "UniqueBuster",
+			"value": 3285285031
+		},
+		{
+			"name": "ExceedWithNoMotion",
+			"value": 38201689
+		},
+		{
+			"name": "ExceedAction",
+			"value": 1904029260
+		},
+		{
+			"name": "RocketPunchRide",
+			"value": 885759177
+		},
+		{
+			"name": "GauntletAction",
+			"value": 3481949354
+		},
+		{
 			"name": "BusterStart",
 			"value": 3740758856
+		},
+		{
+			"name": "DelayComboB",
+			"value": 492557998
+		},
+		{
+			"name": "DelayComboC",
+			"value": 3556747268
+		},
+		{
+			"name": "DelayComboD",
+			"value": 3332762084
+		},
+		{
+			"name": "Retrofit",
+			"value": 2179653081
+		},
+		{
+			"name": "CheckHellBound",
+			"value": 463077139
+		},
+		{
+			"name": "RPTrickEnabled",
+			"value": 2456331865
+		},
+		{
+			"name": "RPReactionAttack",
+			"value": 3271645278
+		},
+		{
+			"name": "WireAction",
+			"value": 3404782245
+		},
+		{
+			"name": "BusterStrike",
+			"value": 2861393707
+		},
+		{
+			"name": "SnakeSwordAttack",
+			"value": 444791421
+		},
+		{
+			"name": "DoubleBuster",
+			"value": 2106262990
+		},
+		{
+			"name": "ForceDevilTriggerMotion",
+			"value": 2633319117
 		}
 	],
 	"app.AttackUserData.AttackTypeEnum": [
@@ -102909,10 +103949,6 @@
 	],
 	"via.render.SparseShadowTreeResolution": [
 		{
-			"name": "SparseShadowTreeResolution_AUTO",
-			"value": 0
-		},
-		{
 			"name": "SparseShadowTreeResolution_4K",
 			"value": 4
 		},
@@ -102931,6 +103967,10 @@
 		{
 			"name": "SparseShadowTreeResolution_64K",
 			"value": 64
+		},
+		{
+			"name": "SparseShadowTreeResolution_AUTO",
+			"value": 0
 		}
 	],
 	"via.motion.IkDog.FootLockMode": [
@@ -103155,6 +104195,10 @@
 	],
 	"app.ui8040GUI.MissionState": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Loading",
 			"value": 0
 		},
@@ -103220,6 +104264,10 @@
 		}
 	],
 	"app.enemy.em5801.Em5801.AppearNoEnum": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Walk",
 			"value": 0
@@ -103379,12 +104427,12 @@
 			"value": 256
 		},
 		{
-			"name": "Default",
-			"value": 256
-		},
-		{
 			"name": "WC",
 			"value": 512
+		},
+		{
+			"name": "Default",
+			"value": 256
 		}
 	],
 	"app.ResourceCacheManager.MissionResourceCacheType": [
@@ -103461,6 +104509,10 @@
 	],
 	"app.fsm2.player.pl0100.wp01_008.DanteDoubleKalinaMegaCascadeAction.Phase": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Fire",
 			"value": 0
 		},
@@ -103493,12 +104545,12 @@
 			"value": 0
 		},
 		{
-			"name": "Default",
-			"value": 0
-		},
-		{
 			"name": "Raw",
 			"value": 1
+		},
+		{
+			"name": "Default",
+			"value": 0
 		}
 	],
 	"via.gui.MaterialParamType": [
@@ -103727,6 +104779,10 @@
 	],
 	"app.ui2020GUI.SkillState": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Category",
 			"value": 0
 		},
@@ -103945,6 +105001,10 @@
 	],
 	"app.ui2026GUI.SkillState": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Category",
 			"value": 0
 		},
@@ -104145,6 +105205,10 @@
 	],
 	"app.Em5200_02.CollisionID": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Damage",
 			"value": 6
 		},
@@ -104191,16 +105255,16 @@
 	],
 	"via.render.FenceState": [
 		{
-			"name": "UAVSync",
-			"value": 4294967293
+			"name": "Invalidate",
+			"value": 4294967295
 		},
 		{
 			"name": "DoNotWait",
 			"value": 4294967294
 		},
 		{
-			"name": "Invalidate",
-			"value": 4294967295
+			"name": "UAVSync",
+			"value": 4294967293
 		}
 	],
 	"app.MenuEnvSettingManager.MenuEnvItemTypeID": [
@@ -104425,6 +105489,10 @@
 		{
 			"name": "Dummy30",
 			"value": 1073741824
+		},
+		{
+			"name": "Dummy31",
+			"value": -2147483648
 		}
 	],
 	"via.render.HazeCompositorResolution": [
@@ -104583,6 +105651,10 @@
 	],
 	"app.ui4020GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -104643,10 +105715,6 @@
 			"value": 2
 		},
 		{
-			"name": "MaskPlace",
-			"value": 3
-		},
-		{
 			"name": "Core",
 			"value": 4
 		},
@@ -104655,88 +105723,36 @@
 			"value": 16
 		},
 		{
-			"name": "OnShipCenter",
-			"value": 18
-		},
-		{
 			"name": "Head",
 			"value": 32
-		},
-		{
-			"name": "OnShipHead",
-			"value": 34
-		},
-		{
-			"name": "MaskShip",
-			"value": 50
 		},
 		{
 			"name": "Left",
 			"value": 256
 		},
 		{
-			"name": "ShipSideLeft",
-			"value": 257
-		},
-		{
 			"name": "Right",
 			"value": 512
-		},
-		{
-			"name": "ShipSideRight",
-			"value": 513
-		},
-		{
-			"name": "MaskGround",
-			"value": 769
-		},
-		{
-			"name": "MaskStage",
-			"value": 819
 		},
 		{
 			"name": "Over",
 			"value": 1024
 		},
 		{
-			"name": "OverCore",
-			"value": 1028
-		},
-		{
 			"name": "Under",
 			"value": 2048
-		},
-		{
-			"name": "UnderCore",
-			"value": 2052
 		},
 		{
 			"name": "CoreLeft",
 			"value": 4096
 		},
 		{
-			"name": "OverCoreLeft",
-			"value": 5124
-		},
-		{
 			"name": "CoreRight",
 			"value": 8192
 		},
 		{
-			"name": "OverCoreRight",
-			"value": 9220
-		},
-		{
 			"name": "CoreTail",
 			"value": 16384
-		},
-		{
-			"name": "OverCoreTail",
-			"value": 17412
-		},
-		{
-			"name": "MaskCore",
-			"value": 31748
 		},
 		{
 			"name": "BodyPress",
@@ -104771,16 +105787,72 @@
 			"value": 134217728
 		},
 		{
-			"name": "MaskTentacle",
-			"value": 234881024
-		},
-		{
 			"name": "AroundShipHead",
 			"value": 268435456
 		},
 		{
+			"name": "MaskPlace",
+			"value": 3
+		},
+		{
+			"name": "MaskShip",
+			"value": 50
+		},
+		{
+			"name": "MaskGround",
+			"value": 769
+		},
+		{
+			"name": "MaskStage",
+			"value": 819
+		},
+		{
+			"name": "MaskCore",
+			"value": 31748
+		},
+		{
 			"name": "MaskSpecial",
 			"value": 300941312
+		},
+		{
+			"name": "MaskTentacle",
+			"value": 234881024
+		},
+		{
+			"name": "ShipSideLeft",
+			"value": 257
+		},
+		{
+			"name": "ShipSideRight",
+			"value": 513
+		},
+		{
+			"name": "OnShipCenter",
+			"value": 18
+		},
+		{
+			"name": "OnShipHead",
+			"value": 34
+		},
+		{
+			"name": "UnderCore",
+			"value": 2052
+		},
+		{
+			"name": "OverCore",
+			"value": 1028
+		},
+		{
+			"name": "OverCoreLeft",
+			"value": 5124
+		},
+		{
+			"name": "OverCoreRight",
+			"value": 9220
+		},
+		{
+			"name": "OverCoreTail",
+			"value": 17412
 		}
 	],
 	"via.behaviortree.ExecLine": [
@@ -105027,6 +106099,10 @@
 	],
 	"app.ui2065GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -105081,7 +106157,12 @@
 			"value": 3
 		}
 	],
-	"app.NetworkRpcPlayer.StylishRank": [],
+	"app.NetworkRpcPlayer.StylishRank": [
+		{
+			"name": "Battle",
+			"value": -2147483648
+		}
+	],
 	"app.ServantController.BattleMode": [
 		{
 			"name": "None",
@@ -105484,6 +106565,10 @@
 		{
 			"name": "All",
 			"value": 127
+		},
+		{
+			"name": "FalloffFromTwoside",
+			"value": -2147483648
 		}
 	],
 	"via.navigation.ObstacleFilterInfo.FilterType": [
@@ -105638,16 +106723,19 @@
 			"value": 2
 		}
 	],
-	"System.Base64FormattingOptions": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "InsertLineBreaks",
-			"value": 1
-		}
-	],
+	"System.Base64FormattingOptions": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "InsertLineBreaks",
+				"value": 1
+			}
+		]
+	},
 	"via.motion.RootPlayMode": [
 		{
 			"name": "None",
@@ -105725,6 +106813,10 @@
 		}
 	],
 	"app.ui8003GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -106065,6 +107157,10 @@
 		}
 	],
 	"app.ui8020GUI.MissionState": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Loading",
 			"value": 0
@@ -106480,6 +107576,10 @@
 	],
 	"app.ui7003GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -106683,6 +107783,10 @@
 		}
 	],
 	"app.enemy.em5800.Em5800.AppearNoEnum": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Flying",
 			"value": 0
@@ -106990,16 +108094,16 @@
 			"value": 4
 		},
 		{
-			"name": "LevelMax",
-			"value": 4
-		},
-		{
 			"name": "Level3",
 			"value": 8
 		},
 		{
 			"name": "All",
 			"value": 15
+		},
+		{
+			"name": "LevelMax",
+			"value": 4
 		}
 	],
 	"app.RecordManager.BugFixHistory": [
@@ -107147,6 +108251,10 @@
 		}
 	],
 	"app.ui8022GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -107498,6 +108606,10 @@
 	],
 	"app.ui3008GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -107838,6 +108950,10 @@
 	],
 	"app.WeaponID": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "BlueRose",
 			"value": 0
 		},
@@ -108084,6 +109200,18 @@
 	],
 	"via.SharePlayControllerMode": [
 		{
+			"name": "Disable",
+			"value": -1
+		},
+		{
+			"name": "Failed",
+			"value": -2
+		},
+		{
+			"name": "Invalid",
+			"value": -3
+		},
+		{
 			"name": "WatchingHostPlay",
 			"value": 0
 		},
@@ -108098,184 +109226,8 @@
 	],
 	"app.menu.Skill": [
 		{
-			"name": "Pl03Start",
-			"value": 0
-		},
-		{
-			"name": "Pl03_Speed",
-			"value": 1
-		},
-		{
-			"name": "Pl03_EnemyStep",
-			"value": 2
-		},
-		{
-			"name": "Pl03_AirHike",
-			"value": 3
-		},
-		{
-			"name": "Pl03_MoreOrbs",
-			"value": 4
-		},
-		{
-			"name": "Pl03_TriggerHeart",
-			"value": 5
-		},
-		{
-			"name": "Pl03_ExSence",
-			"value": 6
-		},
-		{
-			"name": "Pl03_PowerUpProvocation",
-			"value": 7
-		},
-		{
-			"name": "Pl03_BPProvocation",
-			"value": 8
-		},
-		{
-			"name": "YamatoComboB",
-			"value": 9
-		},
-		{
-			"name": "YamatoComboC",
-			"value": 10
-		},
-		{
-			"name": "AerialRaveB",
-			"value": 11
-		},
-		{
-			"name": "RapidSlash",
-			"value": 12
-		},
-		{
-			"name": "RisingStar",
-			"value": 13
-		},
-		{
-			"name": "UpperSlashLv2",
-			"value": 14
-		},
-		{
-			"name": "JudgementCutEnd",
-			"value": 15
-		},
-		{
-			"name": "AerialCleave",
-			"value": 16
-		},
-		{
-			"name": "SpaceSlash",
-			"value": 17
-		},
-		{
-			"name": "BeowulfComboB",
-			"value": 18
-		},
-		{
-			"name": "StarFallLv2",
-			"value": 19
-		},
-		{
-			"name": "LunarPhaseLv2",
-			"value": 20
-		},
-		{
-			"name": "BeastUpper",
-			"value": 21
-		},
-		{
-			"name": "RisingDragon",
-			"value": 22
-		},
-		{
-			"name": "DragonBreaker",
-			"value": 23
-		},
-		{
-			"name": "Flush_Vergil",
-			"value": 24
-		},
-		{
-			"name": "Kick13",
-			"value": 25
-		},
-		{
-			"name": "HellGeyser",
-			"value": 26
-		},
-		{
-			"name": "MirageEdgeComboB",
-			"value": 27
-		},
-		{
-			"name": "RoundTrip",
-			"value": 28
-		},
-		{
-			"name": "HelmBreakerLv2",
-			"value": 29
-		},
-		{
-			"name": "StingerLv2_Vergil",
-			"value": 30
-		},
-		{
-			"name": "MillionStab_Vergil",
-			"value": 31
-		},
-		{
-			"name": "Drive_Vergil",
-			"value": 32
-		},
-		{
-			"name": "OverDrive_Vergil",
-			"value": 33
-		},
-		{
-			"name": "MirageBlade",
-			"value": 34
-		},
-		{
-			"name": "MirageBladeLv2",
-			"value": 35
-		},
-		{
-			"name": "MirageBladeLv3",
-			"value": 36
-		},
-		{
-			"name": "SpiralSwords",
-			"value": 37
-		},
-		{
-			"name": "StormSwords",
-			"value": 38
-		},
-		{
-			"name": "BlisteringSwords",
-			"value": 39
-		},
-		{
-			"name": "HeavyrainSwords",
-			"value": 40
-		},
-		{
-			"name": "TrickEscape",
-			"value": 41
-		},
-		{
-			"name": "TrickDown",
-			"value": 42
-		},
-		{
-			"name": "ConcentGuard",
-			"value": 43
-		},
-		{
-			"name": "DeepStinger",
-			"value": 44
+			"name": "None",
+			"value": -1
 		},
 		{
 			"name": "Pl00Start",
@@ -108944,9 +109896,193 @@
 		{
 			"name": "Pl02End",
 			"value": 343
+		},
+		{
+			"name": "Pl03Start",
+			"value": 0
+		},
+		{
+			"name": "Pl03_Speed",
+			"value": 1
+		},
+		{
+			"name": "Pl03_EnemyStep",
+			"value": 2
+		},
+		{
+			"name": "Pl03_AirHike",
+			"value": 3
+		},
+		{
+			"name": "Pl03_MoreOrbs",
+			"value": 4
+		},
+		{
+			"name": "Pl03_TriggerHeart",
+			"value": 5
+		},
+		{
+			"name": "Pl03_ExSence",
+			"value": 6
+		},
+		{
+			"name": "Pl03_PowerUpProvocation",
+			"value": 7
+		},
+		{
+			"name": "Pl03_BPProvocation",
+			"value": 8
+		},
+		{
+			"name": "YamatoComboB",
+			"value": 9
+		},
+		{
+			"name": "YamatoComboC",
+			"value": 10
+		},
+		{
+			"name": "AerialRaveB",
+			"value": 11
+		},
+		{
+			"name": "RapidSlash",
+			"value": 12
+		},
+		{
+			"name": "RisingStar",
+			"value": 13
+		},
+		{
+			"name": "UpperSlashLv2",
+			"value": 14
+		},
+		{
+			"name": "JudgementCutEnd",
+			"value": 15
+		},
+		{
+			"name": "AerialCleave",
+			"value": 16
+		},
+		{
+			"name": "SpaceSlash",
+			"value": 17
+		},
+		{
+			"name": "BeowulfComboB",
+			"value": 18
+		},
+		{
+			"name": "StarFallLv2",
+			"value": 19
+		},
+		{
+			"name": "LunarPhaseLv2",
+			"value": 20
+		},
+		{
+			"name": "BeastUpper",
+			"value": 21
+		},
+		{
+			"name": "RisingDragon",
+			"value": 22
+		},
+		{
+			"name": "DragonBreaker",
+			"value": 23
+		},
+		{
+			"name": "Flush_Vergil",
+			"value": 24
+		},
+		{
+			"name": "Kick13",
+			"value": 25
+		},
+		{
+			"name": "HellGeyser",
+			"value": 26
+		},
+		{
+			"name": "MirageEdgeComboB",
+			"value": 27
+		},
+		{
+			"name": "RoundTrip",
+			"value": 28
+		},
+		{
+			"name": "HelmBreakerLv2",
+			"value": 29
+		},
+		{
+			"name": "StingerLv2_Vergil",
+			"value": 30
+		},
+		{
+			"name": "MillionStab_Vergil",
+			"value": 31
+		},
+		{
+			"name": "Drive_Vergil",
+			"value": 32
+		},
+		{
+			"name": "OverDrive_Vergil",
+			"value": 33
+		},
+		{
+			"name": "MirageBlade",
+			"value": 34
+		},
+		{
+			"name": "MirageBladeLv2",
+			"value": 35
+		},
+		{
+			"name": "MirageBladeLv3",
+			"value": 36
+		},
+		{
+			"name": "SpiralSwords",
+			"value": 37
+		},
+		{
+			"name": "StormSwords",
+			"value": 38
+		},
+		{
+			"name": "BlisteringSwords",
+			"value": 39
+		},
+		{
+			"name": "HeavyrainSwords",
+			"value": 40
+		},
+		{
+			"name": "TrickEscape",
+			"value": 41
+		},
+		{
+			"name": "TrickDown",
+			"value": 42
+		},
+		{
+			"name": "ConcentGuard",
+			"value": 43
+		},
+		{
+			"name": "DeepStinger",
+			"value": 44
 		}
 	],
 	"app.Shell.AttackNoticeTypeEnum": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "FastMove",
 			"value": 0
@@ -108994,32 +110130,32 @@
 			"value": 0
 		},
 		{
-			"name": "CenterTop",
-			"value": 1
-		},
-		{
-			"name": "RightTop",
-			"value": 2
-		},
-		{
 			"name": "LeftCenter",
 			"value": 4
-		},
-		{
-			"name": "CenterCenter",
-			"value": 5
-		},
-		{
-			"name": "RightCenter",
-			"value": 6
 		},
 		{
 			"name": "LeftBottom",
 			"value": 8
 		},
 		{
+			"name": "CenterTop",
+			"value": 1
+		},
+		{
+			"name": "CenterCenter",
+			"value": 5
+		},
+		{
 			"name": "CenterBottom",
 			"value": 9
+		},
+		{
+			"name": "RightTop",
+			"value": 2
+		},
+		{
+			"name": "RightCenter",
+			"value": 6
 		},
 		{
 			"name": "RightBottom",
@@ -109230,14 +110366,6 @@
 			"value": 32
 		},
 		{
-			"name": "MaskTarget",
-			"value": 37
-		},
-		{
-			"name": "MaskOrder",
-			"value": 45
-		},
-		{
 			"name": "HelpRequest",
 			"value": 64
 		},
@@ -109272,6 +110400,14 @@
 		{
 			"name": "RequestToBlockGroupAttackReactionDelay",
 			"value": 16384
+		},
+		{
+			"name": "MaskOrder",
+			"value": 45
+		},
+		{
+			"name": "MaskTarget",
+			"value": 37
 		}
 	],
 	"app.fsm2.mission.HellTreeAction.Action": [
@@ -110094,6 +111230,10 @@
 	],
 	"via.wwise.FreeArea.FreeArea8to11": [
 		{
+			"name": "FreeArea8to11_None",
+			"value": 4294967295
+		},
+		{
 			"name": "FreeArea8to11_8",
 			"value": 8
 		},
@@ -110108,10 +111248,6 @@
 		{
 			"name": "FreeArea8to11_11",
 			"value": 11
-		},
-		{
-			"name": "FreeArea8to11_None",
-			"value": 4294967295
 		}
 	],
 	"via.render.fluid.TextureResourceType": [
@@ -110338,8 +111474,8 @@
 	],
 	"via.render.Stamp.StampChannelMask": [
 		{
-			"name": "None",
-			"value": 0
+			"name": "All",
+			"value": 15
 		},
 		{
 			"name": "R",
@@ -110350,56 +111486,56 @@
 			"value": 2
 		},
 		{
-			"name": "RG",
-			"value": 3
-		},
-		{
 			"name": "B",
 			"value": 4
-		},
-		{
-			"name": "RB",
-			"value": 5
-		},
-		{
-			"name": "GB",
-			"value": 6
-		},
-		{
-			"name": "RGB",
-			"value": 7
 		},
 		{
 			"name": "A",
 			"value": 8
 		},
 		{
+			"name": "RG",
+			"value": 3
+		},
+		{
+			"name": "RB",
+			"value": 5
+		},
+		{
 			"name": "RA",
 			"value": 9
+		},
+		{
+			"name": "GB",
+			"value": 6
 		},
 		{
 			"name": "GA",
 			"value": 10
 		},
 		{
-			"name": "RGA",
-			"value": 11
-		},
-		{
 			"name": "BA",
 			"value": 12
+		},
+		{
+			"name": "RGB",
+			"value": 7
 		},
 		{
 			"name": "RBA",
 			"value": 13
 		},
 		{
+			"name": "RGA",
+			"value": 11
+		},
+		{
 			"name": "GBA",
 			"value": 14
 		},
 		{
-			"name": "All",
-			"value": 15
+			"name": "None",
+			"value": 0
 		}
 	],
 	"app.camera.AIMapController.MoveMode": [
@@ -110598,10 +111734,6 @@
 	],
 	"app.Em5400.EnumGilgameshTempStatus": [
 		{
-			"name": "Invalid",
-			"value": 0
-		},
-		{
 			"name": "ChangeThinkShellMode",
 			"value": 1
 		},
@@ -110644,6 +111776,10 @@
 		{
 			"name": "NoReaction",
 			"value": 1024
+		},
+		{
+			"name": "Invalid",
+			"value": 0
 		}
 	],
 	"app.Em5900.Em5900StatusTmp": [
@@ -111016,6 +112152,10 @@
 	],
 	"via.clr.MethodFlag": [
 		{
+			"name": "AccessibilityMask",
+			"value": 7
+		},
+		{
 			"name": "PrivateScope",
 			"value": 0
 		},
@@ -111042,14 +112182,6 @@
 		{
 			"name": "Public",
 			"value": 6
-		},
-		{
-			"name": "AccessibilityMask",
-			"value": 7
-		},
-		{
-			"name": "UnmanagedExp",
-			"value": 8
 		},
 		{
 			"name": "Static",
@@ -111080,12 +112212,16 @@
 			"value": 2048
 		},
 		{
-			"name": "RTSpecialName",
-			"value": 4096
-		},
-		{
 			"name": "PinvokeImpl",
 			"value": 8192
+		},
+		{
+			"name": "UnmanagedExp",
+			"value": 8
+		},
+		{
+			"name": "RTSpecialName",
+			"value": 4096
 		},
 		{
 			"name": "NoILAsmKeyword",
@@ -111140,6 +112276,10 @@
 	],
 	"via.wwise.FreeArea.FreeArea12to15": [
 		{
+			"name": "FreeArea12to15_None",
+			"value": 4294967295
+		},
+		{
 			"name": "FreeArea12to15_12",
 			"value": 12
 		},
@@ -111154,10 +112294,6 @@
 		{
 			"name": "FreeArea12to15_15",
 			"value": 15
-		},
-		{
-			"name": "FreeArea12to15_None",
-			"value": 4294967295
 		}
 	],
 	"app.Player.LockOnOrPad_SwitchState": [
@@ -111836,10 +112972,6 @@
 	],
 	"app.Em5501.EnumCharacterAngeloStatus": [
 		{
-			"name": "Invalid",
-			"value": 0
-		},
-		{
 			"name": "Charged",
 			"value": 1
 		},
@@ -111854,6 +112986,10 @@
 		{
 			"name": "WarpAttack",
 			"value": 8
+		},
+		{
+			"name": "Invalid",
+			"value": 0
 		}
 	],
 	"via.hid.camera.PlayStationCameraChannel": [
@@ -111912,6 +113048,10 @@
 	],
 	"app.ui7001GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -111947,6 +113087,10 @@
 		}
 	],
 	"app.RuntimeEnvironment.Detail": [
+		{
+			"name": "Unknown",
+			"value": -1
+		},
 		{
 			"name": "PS4",
 			"value": 0
@@ -112275,6 +113419,10 @@
 		}
 	],
 	"app.ui2027GUI.ShopType": [
+		{
+			"name": "Entrance",
+			"value": -1
+		},
 		{
 			"name": "Skill",
 			"value": 0
@@ -112964,6 +114112,10 @@
 	],
 	"app.ui3101GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Init",
 			"value": 0
 		},
@@ -112981,6 +114133,10 @@
 		}
 	],
 	"app.ui9200GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -113155,6 +114311,10 @@
 		}
 	],
 	"app.ui2032GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Load",
 			"value": 0
@@ -113499,6 +114659,10 @@
 		}
 	],
 	"app.ui2003GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -113976,12 +115140,12 @@
 			"value": 3
 		},
 		{
-			"name": "DELAYMASK",
-			"value": 127
-		},
-		{
 			"name": "DELAY",
 			"value": 128
+		},
+		{
+			"name": "DELAYMASK",
+			"value": 127
 		},
 		{
 			"name": "RTV_DELAY",
@@ -114247,6 +115411,10 @@
 		}
 	],
 	"app.ui8004GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -114796,6 +115964,10 @@
 	],
 	"app.fsm2.player.pl0200.VTrinityAction.TriggerType": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "DTEnd",
 			"value": 10
 		}
@@ -115106,12 +116278,12 @@
 			"value": 2
 		},
 		{
-			"name": "Weapon",
-			"value": 4
-		},
-		{
 			"name": "Item",
 			"value": 8
+		},
+		{
+			"name": "Weapon",
+			"value": 4
 		},
 		{
 			"name": "Prop",
@@ -115352,6 +116524,10 @@
 	],
 	"app.player.PlayerEventEndActionID": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Wait",
 			"value": 0
 		},
@@ -115409,6 +116585,10 @@
 		}
 	],
 	"app.AttackUserData.DamageTypeEnum": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "Minimum",
 			"value": 0
@@ -115578,9 +116758,33 @@
 		{
 			"name": "Nothing",
 			"value": 0
+		},
+		{
+			"name": "NotSupported",
+			"value": -1
+		},
+		{
+			"name": "InvalidParam",
+			"value": -2
+		},
+		{
+			"name": "InvalidState",
+			"value": -3
+		},
+		{
+			"name": "NotRunning",
+			"value": -4
+		},
+		{
+			"name": "UnexpectedFatal",
+			"value": -255
 		}
 	],
 	"app.ui2027GUI.SkillState": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Category",
 			"value": 0
@@ -116306,6 +117510,10 @@
 		}
 	],
 	"app.character.Character.MotionBankType": [
+		{
+			"name": "Unused",
+			"value": -1
+		},
 		{
 			"name": "DamageTransS",
 			"value": 90
@@ -117253,6 +118461,10 @@
 	],
 	"app.FlowManager.UnlockState": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Login",
 			"value": 0
 		},
@@ -117659,6 +118871,10 @@
 	],
 	"app.ui8020GUI.CostumeState": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Load",
 			"value": 0
 		},
@@ -117765,6 +118981,14 @@
 	],
 	"via.SharePlayConnectionStatus": [
 		{
+			"name": "Disable",
+			"value": -1
+		},
+		{
+			"name": "Failed",
+			"value": -2
+		},
+		{
 			"name": "Dormant",
 			"value": 0
 		},
@@ -117778,6 +119002,10 @@
 		}
 	],
 	"app.ui1022GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -118115,10 +119343,6 @@
 	],
 	"app.ui1014GUI._EqualizerParamType_": [
 		{
-			"name": "None",
-			"value": 0
-		},
-		{
 			"name": "Hi",
 			"value": 1
 		},
@@ -118129,6 +119353,10 @@
 		{
 			"name": "Low",
 			"value": 3
+		},
+		{
+			"name": "None",
+			"value": 0
 		}
 	],
 	"app.menu.SecretAnnounce": [
@@ -118155,32 +119383,32 @@
 			"value": 0
 		},
 		{
-			"name": "CenterTop",
-			"value": 1
-		},
-		{
-			"name": "RightTop",
-			"value": 2
-		},
-		{
 			"name": "LeftCenter",
 			"value": 4
-		},
-		{
-			"name": "CenterCenter",
-			"value": 5
-		},
-		{
-			"name": "RightCenter",
-			"value": 6
 		},
 		{
 			"name": "LeftBottom",
 			"value": 8
 		},
 		{
+			"name": "CenterTop",
+			"value": 1
+		},
+		{
+			"name": "CenterCenter",
+			"value": 5
+		},
+		{
 			"name": "CenterBottom",
 			"value": 9
+		},
+		{
+			"name": "RightTop",
+			"value": 2
+		},
+		{
+			"name": "RightCenter",
+			"value": 6
 		},
 		{
 			"name": "RightBottom",
@@ -118539,6 +119767,10 @@
 	],
 	"app.ui3107GUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Open",
 			"value": 0
 		},
@@ -118645,20 +119877,20 @@
 	],
 	"app.player.pl0100.weapon.BalrogActionTag": [
 		{
-			"name": "BurningModeReset",
-			"value": 110272647
+			"name": "RealImpactCheck",
+			"value": 1121108660
 		},
 		{
-			"name": "Performance",
-			"value": 495265579
+			"name": "BurningModeReset",
+			"value": 110272647
 		},
 		{
 			"name": "ResetPunchCount",
 			"value": 1038867864
 		},
 		{
-			"name": "RealImpactCheck",
-			"value": 1121108660
+			"name": "Performance",
+			"value": 495265579
 		}
 	],
 	"app.PlayerVergilPL.StrafeType": [
@@ -118913,6 +120145,14 @@
 			"value": 0
 		},
 		{
+			"name": "SystemMaxOffset",
+			"value": -128
+		},
+		{
+			"name": "System",
+			"value": -1
+		},
+		{
 			"name": "Slot",
 			"value": 1
 		},
@@ -118922,6 +120162,22 @@
 		}
 	],
 	"app.WeaponBalrog.Parts": [
+		{
+			"name": "R_Shoulder",
+			"value": 9
+		},
+		{
+			"name": "L_Shoulder",
+			"value": 10
+		},
+		{
+			"name": "R_Hand",
+			"value": 5
+		},
+		{
+			"name": "L_Hand",
+			"value": 6
+		},
 		{
 			"name": "R_Hand_Power",
 			"value": 1
@@ -118939,28 +120195,12 @@
 			"value": 4
 		},
 		{
-			"name": "R_Hand",
-			"value": 5
-		},
-		{
-			"name": "L_Hand",
-			"value": 6
-		},
-		{
 			"name": "R_Foot_Power",
 			"value": 7
 		},
 		{
 			"name": "L_Foot_Power",
 			"value": 8
-		},
-		{
-			"name": "R_Shoulder",
-			"value": 9
-		},
-		{
-			"name": "L_Shoulder",
-			"value": 10
 		}
 	],
 	"app.MissionSettingManager.CommandDeactivatePlayer.State": [
@@ -119567,52 +120807,55 @@
 			"value": 6
 		}
 	],
-	"System.Reflection.ParameterAttributes": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "In",
-			"value": 1
-		},
-		{
-			"name": "Out",
-			"value": 2
-		},
-		{
-			"name": "Lcid",
-			"value": 4
-		},
-		{
-			"name": "Retval",
-			"value": 8
-		},
-		{
-			"name": "Optional",
-			"value": 16
-		},
-		{
-			"name": "HasDefault",
-			"value": 4096
-		},
-		{
-			"name": "HasFieldMarshal",
-			"value": 8192
-		},
-		{
-			"name": "Reserved3",
-			"value": 16384
-		},
-		{
-			"name": "Reserved4",
-			"value": 32768
-		},
-		{
-			"name": "ReservedMask",
-			"value": 61440
-		}
-	],
+	"System.Reflection.ParameterAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "In",
+				"value": 1
+			},
+			{
+				"name": "Out",
+				"value": 2
+			},
+			{
+				"name": "Lcid",
+				"value": 4
+			},
+			{
+				"name": "Retval",
+				"value": 8
+			},
+			{
+				"name": "Optional",
+				"value": 16
+			},
+			{
+				"name": "HasDefault",
+				"value": 4096
+			},
+			{
+				"name": "HasFieldMarshal",
+				"value": 8192
+			},
+			{
+				"name": "Reserved3",
+				"value": 16384
+			},
+			{
+				"name": "Reserved4",
+				"value": 32768
+			},
+			{
+				"name": "ReservedMask",
+				"value": 61440
+			}
+		]
+	},
 	"via.render.Shadow.ShadowPriority": [
 		{
 			"name": "Low",
@@ -119648,6 +120891,10 @@
 		}
 	],
 	"app.ui8015GUI.State": [
+		{
+			"name": "Idle",
+			"value": -1
+		},
 		{
 			"name": "Enter",
 			"value": 0
@@ -120155,40 +121402,43 @@
 			"value": 121
 		}
 	],
-	"System.Runtime.CompilerServices.MethodImplOptions": [
-		{
-			"name": "Unmanaged",
-			"value": 4
-		},
-		{
-			"name": "NoInlining",
-			"value": 8
-		},
-		{
-			"name": "ForwardRef",
-			"value": 16
-		},
-		{
-			"name": "Synchronized",
-			"value": 32
-		},
-		{
-			"name": "NoOptimization",
-			"value": 64
-		},
-		{
-			"name": "PreserveSig",
-			"value": 128
-		},
-		{
-			"name": "AggressiveInlining",
-			"value": 256
-		},
-		{
-			"name": "InternalCall",
-			"value": 4096
-		}
-	],
+	"System.Runtime.CompilerServices.MethodImplOptions": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Unmanaged",
+				"value": 4
+			},
+			{
+				"name": "NoInlining",
+				"value": 8
+			},
+			{
+				"name": "ForwardRef",
+				"value": 16
+			},
+			{
+				"name": "Synchronized",
+				"value": 32
+			},
+			{
+				"name": "NoOptimization",
+				"value": 64
+			},
+			{
+				"name": "PreserveSig",
+				"value": 128
+			},
+			{
+				"name": "AggressiveInlining",
+				"value": 256
+			},
+			{
+				"name": "InternalCall",
+				"value": 4096
+			}
+		]
+	},
 	"via.nnfc.nfp.ErrorDialogCode": [
 		{
 			"name": "WirelessOff",
@@ -120573,6 +121823,10 @@
 	],
 	"app.ui2120NpcGUI.State": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Enter",
 			"value": 0
 		},
@@ -120777,6 +122031,10 @@
 	],
 	"app.menu.Store": [
 		{
+			"name": "Idle",
+			"value": -1
+		},
+		{
 			"name": "Confirm",
 			"value": 0
 		},
@@ -120933,6 +122191,10 @@
 	],
 	"app.player.pl0100.RoyalGuardActionTag": [
 		{
+			"name": "Block",
+			"value": 1957887693
+		},
+		{
 			"name": "BlockHit",
 			"value": 1285841414
 		},
@@ -120941,16 +122203,12 @@
 			"value": 1496550956
 		},
 		{
-			"name": "Block",
-			"value": 1957887693
+			"name": "Release",
+			"value": 4194918168
 		},
 		{
 			"name": "DevilCounter",
 			"value": 2452057427
-		},
-		{
-			"name": "Release",
-			"value": 4194918168
 		}
 	],
 	"via.motion.JointGroup": [
@@ -121067,7 +122325,16 @@
 			"value": 1
 		}
 	],
-	"app.network.session.NetworkSession.MemberOption": [],
+	"app.network.session.NetworkSession.MemberOption": [
+		{
+			"name": "Self",
+			"value": -4
+		},
+		{
+			"name": "Host",
+			"value": -5
+		}
+	],
 	"via.geometry.BrushType": [
 		{
 			"name": "Additive",
@@ -121256,6 +122523,10 @@
 	],
 	"via.UserState": [
 		{
+			"name": "Invalid",
+			"value": 65535
+		},
+		{
 			"name": "Login",
 			"value": 0
 		},
@@ -121266,10 +122537,6 @@
 		{
 			"name": "Max",
 			"value": 2
-		},
-		{
-			"name": "Invalid",
-			"value": 65535
 		}
 	],
 	"via.motion.IkLeg.RayCastSkipOption": [
@@ -121626,16 +122893,19 @@
 			"value": 8
 		}
 	],
-	"System.Globalization.TimeSpanStyles": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "AssumeNegative",
-			"value": 1
-		}
-	],
+	"System.Globalization.TimeSpanStyles": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "AssumeNegative",
+				"value": 1
+			}
+		]
+	},
 	"via.motion.script.FootEffectController.JointPartsType": [
 		{
 			"name": "Foot",
@@ -121656,16 +122926,16 @@
 			"value": 2
 		},
 		{
-			"name": "Default",
-			"value": 3
-		},
-		{
 			"name": "BossXZ",
 			"value": 4
 		},
 		{
 			"name": "PlayerXZ",
 			"value": 8
+		},
+		{
+			"name": "Default",
+			"value": 3
 		},
 		{
 			"name": "All",
@@ -121794,342 +123064,6 @@
 		{
 			"name": "Matrix",
 			"value": 19
-		}
-	],
-	"via.network.AutoMatchmaking.Phase": [
-		{
-			"name": "Idle",
-			"value": 0
-		},
-		{
-			"name": "Host_Init",
-			"value": 1
-		},
-		{
-			"name": "Host_SetRule",
-			"value": 2
-		},
-		{
-			"name": "Host_CreateSession",
-			"value": 3
-		},
-		{
-			"name": "Host_CreateWait",
-			"value": 4
-		},
-		{
-			"name": "Host_InGame",
-			"value": 5
-		},
-		{
-			"name": "Host_Timeout",
-			"value": 6
-		},
-		{
-			"name": "Guest_Init",
-			"value": 7
-		},
-		{
-			"name": "Guest_CreateSession",
-			"value": 8
-		},
-		{
-			"name": "Guest_CreateWait",
-			"value": 9
-		},
-		{
-			"name": "Guest_SetSearchRule",
-			"value": 10
-		},
-		{
-			"name": "Guest_SearchSession",
-			"value": 11
-		},
-		{
-			"name": "Guest_SearchWait",
-			"value": 12
-		},
-		{
-			"name": "Guest_ThinkRule",
-			"value": 13
-		},
-		{
-			"name": "Guest_GiveupSession",
-			"value": 14
-		},
-		{
-			"name": "Guest_GiveupWait",
-			"value": 15
-		},
-		{
-			"name": "Guest_JoinSession",
-			"value": 16
-		},
-		{
-			"name": "Guest_JoinWait",
-			"value": 17
-		},
-		{
-			"name": "Guest_InGame",
-			"value": 18
-		},
-		{
-			"name": "Guest_SearchInterval",
-			"value": 19
-		},
-		{
-			"name": "Guest_Timeout",
-			"value": 20
-		},
-		{
-			"name": "Guest_TimeoutWait",
-			"value": 21
-		},
-		{
-			"name": "Guest_XboxSmartMatch",
-			"value": 22
-		},
-		{
-			"name": "Guest_XboxSmartMatchWait",
-			"value": 23
-		},
-		{
-			"name": "Guest_XboxSmartMatchHoge",
-			"value": 24
-		}
-	],
-	"app.Collision.CollisionSystem.Material.Effect": [
-		{
-			"name": "EmSoilA",
-			"value": 0
-		},
-		{
-			"name": "EmGravelA",
-			"value": 1
-		},
-		{
-			"name": "EmSloughA",
-			"value": 2
-		},
-		{
-			"name": "EmStoneA",
-			"value": 3
-		},
-		{
-			"name": "EmRubbleA",
-			"value": 4
-		},
-		{
-			"name": "EmWoodA",
-			"value": 5
-		},
-		{
-			"name": "EmWoodB",
-			"value": 6
-		},
-		{
-			"name": "EmIronA",
-			"value": 7
-		},
-		{
-			"name": "EmIronNetA",
-			"value": 8
-		},
-		{
-			"name": "EmGlassPieceA",
-			"value": 9
-		},
-		{
-			"name": "EmClothA",
-			"value": 10
-		},
-		{
-			"name": "EmMeatA",
-			"value": 11
-		},
-		{
-			"name": "EmPaperA",
-			"value": 12
-		},
-		{
-			"name": "EmWaterA",
-			"value": 13
-		},
-		{
-			"name": "EmWaterB",
-			"value": 14
-		},
-		{
-			"name": "EmWaterC",
-			"value": 15
-		},
-		{
-			"name": "EmWaterDeepD",
-			"value": 16
-		},
-		{
-			"name": "EmNoneA",
-			"value": 17
-		}
-	],
-	"via.render.RenderConfig.LensDistortionSetting": [
-		{
-			"name": "ON",
-			"value": 0
-		},
-		{
-			"name": "DistortionOnly",
-			"value": 1
-		},
-		{
-			"name": "OFF",
-			"value": 2
-		}
-	],
-	"via.motion.IkSpineConformGround.ROT_TYPE": [
-		{
-			"name": "SPEED",
-			"value": 0
-		},
-		{
-			"name": "DAMPING",
-			"value": 1
-		}
-	],
-	"app.Collision.MotionDecalTrackRoot.AXIS_TYPE": [
-		{
-			"name": "Y_MINUS",
-			"value": 0
-		},
-		{
-			"name": "Y",
-			"value": 1
-		},
-		{
-			"name": "X_MINUS",
-			"value": 2
-		},
-		{
-			"name": "X",
-			"value": 3
-		},
-		{
-			"name": "Z_MINUS",
-			"value": 4
-		},
-		{
-			"name": "Z",
-			"value": 5
-		}
-	],
-	"app.assets.SectionRoot.Script.Character.Enemy.Em0000.Behavior.Em0000IntestineChainStarter.StatusType": [
-		{
-			"name": "Setup",
-			"value": 0
-		},
-		{
-			"name": "Active",
-			"value": 1
-		},
-		{
-			"name": "Sleep",
-			"value": 2
-		}
-	],
-	"app.Collision.CollisionSystem.AsyncCastRequestBase.CastType": [
-		{
-			"name": "Invalid",
-			"value": 0
-		},
-		{
-			"name": "Ray",
-			"value": 1
-		},
-		{
-			"name": "Sphere",
-			"value": 2
-		}
-	],
-	"via.effect.script.EPVExpertHitEffectData.DIRECTIONTYPE": [
-		{
-			"name": "DefenderCollisionNomal",
-			"value": 0
-		},
-		{
-			"name": "InverseDefenderCollisionNormal",
-			"value": 1
-		},
-		{
-			"name": "AttackDirection",
-			"value": 2
-		},
-		{
-			"name": "InverseAttackDirection",
-			"value": 3
-		}
-	],
-	"app.Collision.CollisionSystem.Material.Terrain": [
-		{
-			"name": "TmDefault",
-			"value": 0
-		}
-	],
-	"app.Collision.HitManager.Direction": [
-		{
-			"name": "Front",
-			"value": 0
-		},
-		{
-			"name": "Back",
-			"value": 1
-		},
-		{
-			"name": "Left",
-			"value": 2
-		},
-		{
-			"name": "Right",
-			"value": 3
-		},
-		{
-			"name": "FrontLeft",
-			"value": 4
-		},
-		{
-			"name": "FrontRight",
-			"value": 5
-		},
-		{
-			"name": "BackLeft",
-			"value": 6
-		},
-		{
-			"name": "BackRight",
-			"value": 7
-		}
-	],
-	"app.Collision.CollisionSystem.AsyncCastHandleBase.CastType": [
-		{
-			"name": "Invalid",
-			"value": 0
-		},
-		{
-			"name": "Ray",
-			"value": 1
-		},
-		{
-			"name": "Sphere",
-			"value": 2
-		}
-	],
-	"via.effect.script.EPVExpertHitEffectRecordData.DECALTOPDIRECTION": [
-		{
-			"name": "Random",
-			"value": 0
-		},
-		{
-			"name": "DirectionY",
-			"value": 1
 		}
 	]
 }

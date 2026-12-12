@@ -62,6 +62,37 @@ class PreviewCacheTests(unittest.TestCase):
 
 
 class PreviewReloadTests(unittest.TestCase):
+    def test_source_skeleton_uses_solid_geometry_and_viewport_time(self):
+        from file_handlers.motion.preview.widget import MotListPreviewWidget
+        directory = Path(os.environ.get('REASY_MHR_PLAYER_MOT', Path(__file__).parent / 'TESTFILE/natives/STM/player/mot'))
+        path = directory / 'plw_longsword_100.motlist.528'
+        if not path.is_file():
+            self.skipTest('MHR motion corpus unavailable')
+        handler = MotListHandler()
+        handler.app = SimpleNamespace(settings={'renderer_shading': 'game'})
+        handler.filepath = str(path)
+        handler.read(path.read_bytes())
+        preview = MotListPreviewWidget(handler)
+        try:
+            index = next(i for i, entry in enumerate(preview._motions) if entry.resolve_motion().end_frame > 20)
+            preview.motion_browser.animation_list.setCurrentRow(index)
+            viewport = preview.viewport
+            self.assertTrue(preview.controller.ready)
+            self.assertTrue(viewport.device_scene()[1])
+            self.assertNotEqual(viewport.lighting_mode, 'game')
+            self.assertEqual(handler.app.settings['renderer_shading'], 'game')
+            preview.playback.toggle()
+            viewport.step_frame(0.0)
+            self.assertEqual(preview.controller.current_frame, 0)
+            viewport.step_frame(0.1)
+            self.assertAlmostEqual(preview.controller.current_frame, preview.controller.frames_per_second * .1)
+            preview.playback.stop()
+            viewport.step_frame(0.1)
+            self.assertAlmostEqual(preview.controller.current_frame, preview.controller.frames_per_second * .1)
+        finally:
+            preview.cleanup()
+            preview.deleteLater()
+
     def test_reload_retains_motion_frame_filter_camera_and_editor(self):
         from file_handlers.motion.preview.mhr_editor import MhrMotListEditor
         path = Path(__file__).parent / 'TESTFILE/natives/STM/player/mot/plw_GunLance_100.motlist.528'

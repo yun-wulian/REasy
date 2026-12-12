@@ -1,7 +1,7 @@
 """Per-file editor tab and its handler/viewer lifecycle."""
 
 import os
-import tempfile
+from contextlib import suppress
 
 from PySide6.QtCore import QCoreApplication, QT_TRANSLATE_NOOP, Qt
 from PySide6.QtGui import QStandardItem, QStandardItemModel
@@ -16,23 +16,59 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from file_handlers.factory import get_handler_for_data, is_handler_type
-from services.backup_store import create_backup, find_backups
+lazy from file_handlers.factory import get_handler_for_data, is_handler_type
+lazy from file_handlers.rsz.scn_scene_preview import ScnScenePreviewWidget
 from services.file_change_monitor import FileChangeMonitor
 from services.motion_document_loader import MotionDocumentLoader
-from ui.better_find_dialog import BetterFindDialog
-from ui.highlight_delegate import HighlightDelegate
-from ui.highlight_manager import HighlightManager
-from ui.highlight_utils import model_index_row_path
-from utils.resource_file_utils import (
+lazy from services.backup_store import create_backup, find_backups
+lazy from services.file_io import write_files_atomically
+lazy from tools.shader_tools import ShaderToolDownloadCancelled
+lazy from ui.better_find_dialog import BetterFindDialog
+lazy from file_handlers.factory import hunter_editor_pair
+lazy from ui.hunter_editors import editor_bar, snapshot
+lazy from utils.resource_file_utils import (
     resolve_handler_resource_data,
     resource_context_for_app,
 )
 
 
+def registry_settings_for_app(app, data):
+    settings = getattr(app, "settings", None)
+    if not settings or not settings.get("rsz_json_auto") or getattr(app, "_rsz_type_registry_override", None):
+        return settings
+    from file_handlers.rsz.registry_selection import settings_for_data
+
+    def choose(labels):
+        label, ok = QInputDialog.getItem(app, app.tr("RSZ JSON"), app.tr("Matching registries:"),
+                                         labels, 0, False)
+        return label if ok else None
+
+    return settings_for_data(data, settings, choose)
+
+
 NO_FILE_LOADED_STR = QT_TRANSLATE_NOOP("FileTab", "No file loaded")
 UNSAVED_CHANGES_STR = QT_TRANSLATE_NOOP("FileTab", "Unsaved changes")
-_DEFAULT_LAYOUT_PRESERVE = object()
+_DEFAULT_LAYOUT_PRESERVE = sentinel("_DEFAULT_LAYOUT_PRESERVE")
+
+
+def tab_output_path(tab) -> str:
+    path = tab.filename
+    if tab.pak_source_path and tab.pak_project_dir:
+        path = os.path.join(tab.pak_project_dir, tab.pak_source_path.lstrip("/\\"))
+    return os.path.abspath(os.fspath(path)) if path else ""
+
+
+def open_tabs_for_paths(tabs, paths, exclude=None) -> list:
+    targets = {os.path.normcase(os.path.abspath(os.fspath(path))): os.path.abspath(os.fspath(path))
+               for path in paths if path}
+    matches = []
+    for tab in tabs:
+        if tab is exclude:
+            continue
+        target = targets.get(os.path.normcase(tab_output_path(tab)))
+        if target:
+            matches.append((tab, target))
+    return matches
 
 
 class FileTab:
@@ -41,20 +77,9 @@ class FileTab:
     def __init__(self, parent_notebook, filename=None, data=None, app=None, pak_source_path=None, pak_project_dir=None, handler=None):
         self.parent_notebook = parent_notebook
         self.notebook_widget = QWidget()
-        self.notebook_widget.parent_tab = self
-        self.filename = filename
-        self.handler = None
-        self.metadata_map = {}
-        self.modified = False
-        self.app = app
-        self.viewer = None
-        self._find_dialog = None
-        self._connected_model = None
-        self.pak_source_path: str | None = pak_source_path
-        self.pak_project_dir: str | None = pak_project_dir
-        self.pak_data_loader = None
         self.loading = False
         self._closed = False
+        self._transferred_edits = False
         self._external_data = None
         self._external_prompt_open = False
         self._local_source_path = os.path.abspath(filename) if filename and os.path.isfile(filename) else ''
@@ -63,6 +88,19 @@ class FileTab:
         self._file_monitor.failed.connect(self._monitor_failed)
         self._motion_loader = MotionDocumentLoader(
             self.notebook_widget, self._motion_document_ready, self._motion_document_failed)
+        self.notebook_widget.parent_tab = self
+        self.filename = filename
+        self.handler = None
+        self.metadata_map = {}
+        self.modified = False
+        self.app = app
+        self.viewer = None
+        self._scene_previews = []
+        self._find_dialog = None
+        self._connected_model = None
+        self.pak_source_path: str | None = pak_source_path
+        self.pak_project_dir: str | None = pak_project_dir
+        self.pak_data_loader = None
 
         layout = QVBoxLayout(self.notebook_widget)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -80,6 +118,9 @@ class FileTab:
                 margin: 0px;
                 padding: 0px;
             }
+            QTreeView::item {
+                height: 24px;
+            }
         """)
 
         self.tree.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed)
@@ -89,14 +130,8 @@ class FileTab:
         self.tree.doubleClicked.connect(
             self.on_double_click
         )
-        self.tree.clicked.connect(
-            self.on_tree_click
-        )
         self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
 
-        self.highlight_manager = HighlightManager()
-        self.highlight_delegate = HighlightDelegate(self.highlight_manager, self.tree)
-        self.tree.setItemDelegate(self.highlight_delegate)
         self.initial_load_complete = False
 
         if data is not None:
@@ -105,6 +140,14 @@ class FileTab:
     @staticmethod
     def tr(text: str) -> str:
         return QCoreApplication.translate("FileTab", text)
+
+    @property
+    def modified(self) -> bool:
+        return self._modified or any(preview.loader.user_documents for preview in self._scene_previews)
+
+    @modified.setter
+    def modified(self, value: bool) -> None:
+        self._modified = value
 
     def _invalidate_search_dialog_tree(self):
         dialogs = []
@@ -126,6 +169,8 @@ class FileTab:
                 pass
 
     def update_tab_title(self):
+        if self.parent_notebook is None:
+            return
         title_provider = getattr(self.app, "document_title_for_tab", None)
         if callable(title_provider):
             title = title_provider(self)
@@ -144,7 +189,6 @@ class FileTab:
             self.parent_notebook.setTabText(index, title)
 
     def _cleanup_layout(self, layout, preserve_widget=_DEFAULT_LAYOUT_PRESERVE):
-        """Clean up layout but preserve the tree widget"""
         if not layout:
             return
 
@@ -163,12 +207,14 @@ class FileTab:
 
         return preserved_widget
 
-    def _prepare_handler(self, data, handler=None):
+    def _prepare_handler(self, data, handler=None, settings=None):
         try:
-            handler = handler or get_handler_for_data(data, self.filename or "")
+            handler = handler or get_handler_for_data(data, self.filename or "", settings=settings)
+            if settings is not getattr(self.app, "settings", None):
+                handler.rsz_settings = settings
 
             if is_handler_type(handler, "RszHandler"):
-                handler.set_game_version(self.app.settings.get("game_version", "RE4"))
+                handler.set_game_version(settings.get("game_version", "RE4"))
                 handler.show_advanced = self.app.settings.get("show_rsz_advanced", True)
                 handler.confirmation_prompt = self.app.settings.get("confirmation_prompt", True)
 
@@ -182,7 +228,6 @@ class FileTab:
                     project_dir=self.pak_project_dir,
                     game=str(getattr(handler, "game_version", "") or ""),
                 )
-            handler.highlight_manager = self.highlight_manager
 
             if hasattr(handler, "setup_tree"):
                 handler.setup_tree(self.tree)
@@ -192,9 +237,26 @@ class FileTab:
         except Exception as e:
             raise ValueError(f"Handler setup failed: {e}")
 
-    def load_file(self, filename, data, *, replace_scene_document=False, handler=None, _motion_document=None):
-        if _motion_document is None and bytes(data[4:8]) == b'mlst':
-            handler = handler or get_handler_for_data(data, filename or '')
+    def switch_editor(self, handler_type):
+        if self.loading or self._closed or isinstance(self.handler, handler_type):
+            return False
+        if any(preview.loader.user_documents for preview in self._scene_previews):
+            QMessageBox.warning(self.notebook_widget, self.tr("Switch editor"),
+                                self.tr("Save the related files before switching editors."))
+            return False
+        try:
+            data = snapshot(self.handler)
+        except Exception as error:
+            QMessageBox.warning(self.notebook_widget, self.tr("Switch editor"), str(error))
+            return False
+        target = handler_type()
+        target.resource_context = self.handler.resource_context
+        target.rsz_settings = self.handler.rsz_settings
+        return self.load_file(self.filename, data, handler=target, _switch=True)
+
+    def load_file(self, filename, data, *, replace_scene_document=False, handler=None, _motion_document=None, _switch=False):
+        if not _switch and _motion_document is None and bytes(data[4:8]) == b'mlst':
+            handler = handler or get_handler_for_data(data, filename or '', settings=getattr(self.app, "settings", None))
             if is_handler_type(handler, 'MotListHandler'):
                 return self._queue_motion_load(filename, data, handler, replace_scene_document)
         if _motion_document is None and self.loading:
@@ -203,6 +265,12 @@ class FileTab:
             self.notebook_widget.setEnabled(True)
         layout = self.notebook_widget.layout()
         suppress_error_dialog = False
+        settings = getattr(handler, "rsz_settings", None) or registry_settings_for_app(self.app, data)
+        if settings is None and getattr(self.app, "settings", None) is not None:
+            return False
+        pair = hunter_editor_pair(data, settings)
+        dirty = _switch and (self.modified or self.handler.modified)
+        warning = ""
 
         try:
             old_handler = self.handler
@@ -213,7 +281,7 @@ class FileTab:
             self.handler = None
             self.viewer = None
 
-            self.handler = self._prepare_handler(data, handler)
+            self.handler = self._prepare_handler(data, handler, settings)
 
             try:
                 if is_handler_type(self.handler, "RszHandler"):
@@ -224,18 +292,36 @@ class FileTab:
                     self.handler.adopt_document(_motion_document, data)
                 else:
                     self.handler.read(data)
+                if pair and isinstance(self.handler, pair):
+                    if dirty and not self.handler.supports_editing():
+                        raise ValueError(self.tr("Save changes before switching to the read-only preview."))
+                    if (_switch or isinstance(self.handler, pair[0])) and snapshot(self.handler) != data:
+                        raise ValueError(self.tr("The selected editor cannot preserve this file byte for byte."))
+            except ShaderToolDownloadCancelled:
+                raise
             except Exception as e:
-                suppress_error_dialog = getattr(
-                    self.handler, "suppress_load_error_dialog", False
-                )
-                raise ValueError(f"Failed to read file data: {e}")
+                if not _switch and pair and isinstance(self.handler, pair[0]) and isinstance(e, ValueError):
+                    warning = str(e)
+                    alternate = pair[1]()
+                    alternate.resource_context = self.handler.resource_context
+                    self._dispose_handler(self.handler)
+                    self.handler = self._prepare_handler(data, alternate, settings)
+                    self.handler.read(data)
+                else:
+                    suppress_error_dialog = getattr(self.handler, "suppress_load_error_dialog", False)
+                    raise ValueError(f"Failed to read file data: {e}") from e
 
             new_viewer = None
             try:
                 new_viewer = self.handler.create_viewer()
+            except ShaderToolDownloadCancelled:
+                raise
             except Exception as e:
+                if pair:
+                    raise
                 print(f"Viewer creation failed: {e}")
 
+            strip = editor_bar(self, pair, warning) if new_viewer and pair and isinstance(self.handler, pair) else None
             if old_viewer:
                 self._cleanup_viewer(old_viewer, old_handler)
             self._cleanup_layout(layout)
@@ -243,11 +329,20 @@ class FileTab:
                 self._dispose_handler(old_handler)
 
             self.viewer = new_viewer
+            self._transferred_edits = bool(dirty)
             if self.viewer:
+                # The fallback tree stays parented to the page and would show behind the viewer.
+                self.tree.hide()
+                if strip:
+                    layout.addWidget(strip)
                 layout.addWidget(self.viewer)
                 self.viewer.modified_changed.connect(self._on_viewer_modified)
+                self._scene_previews = self.viewer.findChildren(ScnScenePreviewWidget)
+                for preview in self._scene_previews:
+                    preview.user_edits_changed.connect(self.update_tab_title)
             else:
                 layout.addWidget(self.tree)
+                self.tree.show()
                 if not is_handler_type(self.handler, "RszHandler"):
                     self.refresh_tree()
 
@@ -257,11 +352,17 @@ class FileTab:
                 )
 
             self.initial_load_complete = True
-            self._accept_disk_version(data)
+            if _switch:
+                self.modified = self._transferred_edits
+                self.update_tab_title()
+                if self.app and getattr(self.app, 'get_active_tab', lambda: None)() is self:
+                    self.app._on_active_page_changed(self.notebook_widget)
+            else:
+                self._accept_disk_version(data)
             return True
 
         except Exception as e:
-            self.initial_load_complete = False
+            self.initial_load_complete = old_handler is not None
             failed_handler = self.handler
             self.handler = old_handler
             self.viewer = old_viewer
@@ -269,7 +370,7 @@ class FileTab:
             if failed_handler and failed_handler is not old_handler:
                 self._dispose_handler(failed_handler)
 
-            if not suppress_error_dialog:
+            if not suppress_error_dialog and not isinstance(e, ShaderToolDownloadCancelled):
                 QMessageBox.critical(
                     None,
                     self.tr("Error"),
@@ -324,6 +425,7 @@ class FileTab:
                              self.tr('Failed to load file: {error}').format(error=message))
 
     def _accept_disk_version(self, data):
+        self._transferred_edits = False
         self._external_data = None
         if self.filename and (os.path.isfile(self.filename) or os.path.abspath(self.filename) == self._local_source_path):
             self._local_source_path = os.path.abspath(self.filename)
@@ -388,7 +490,7 @@ class FileTab:
             self.tree.setUpdatesEnabled(True)
 
     def _on_viewer_modified(self, modified):
-        self.modified = modified
+        self.modified = modified or self._transferred_edits
         self.update_tab_title()
 
     def _populate_tree_from_handler(self):
@@ -403,21 +505,6 @@ class FileTab:
                 self.tree.setModel(model)
             except Exception as e:
                 print(f"Error populating tree: {e}")
-
-    def on_tree_click(self, index):
-        if not self.highlight_manager.enabled:
-            return
-        if not index.isValid():
-            return
-
-        item_id = model_index_row_path(index)
-
-        if self.highlight_manager.is_item_highlighted(item_id):
-            self.highlight_manager.remove_highlighted_item(item_id)
-        else:
-            self.highlight_manager.add_highlighted_item(item_id)
-
-        self.tree.viewport().update()
 
     def on_double_click(self, index):
         if not self.tree or not self.handler or not self.handler.supports_tree_editing():
@@ -480,31 +567,9 @@ class FileTab:
             )
             item.setData(str(meta.get("original_value", "")), Qt.UserRole)
 
-    @staticmethod
-    def _path_key(path) -> str:
-        return os.path.normcase(os.path.abspath(os.fspath(path))) if path else ""
-
     def _open_output_tabs(self, output_paths):
-        targets = {
-            self._path_key(path): os.path.abspath(os.fspath(path))
-            for path in output_paths if path
-        }
-        if not self.app:
-            return []
-
-        matches = []
-        for tab in self.app.project_workspace.sessions.all_tabs():
-            if tab is self:
-                continue
-            candidate = tab.filename
-            if tab.pak_source_path and tab.pak_project_dir:
-                candidate = os.path.join(
-                    tab.pak_project_dir, tab.pak_source_path.lstrip("/\\")
-                )
-            target = targets.get(self._path_key(candidate))
-            if target:
-                matches.append((tab, target))
-        return matches
+        tabs = self.app.project_workspace.sessions.all_tabs() if self.app else ()
+        return open_tabs_for_paths(tabs, output_paths, exclude=self)
 
     def _confirm_open_output_tabs(self, matches):
         if not matches:
@@ -514,7 +579,7 @@ class FileTab:
             for tab, _target in matches
         )
         message = self.tr(
-            "This save will overwrite open related sound files:\n\n{files}\n\n"
+            "This save will overwrite open related files:\n\n{files}\n\n"
             "Close those tabs yourself and try again, or save now and reload them."
         ).format(files="\n".join(os.path.basename(path) for _tab, path in matches))
         if dirty:
@@ -524,7 +589,7 @@ class FileTab:
         save, cancel = QMessageBox.StandardButton.Save, QMessageBox.StandardButton.Cancel
         dialog = QMessageBox(
             QMessageBox.Icon.Warning,
-            self.tr("Related Sound Files Are Open"),
+            self.tr("Related Files Are Open"),
             message,
             save | cancel,
             self.notebook_widget,
@@ -534,10 +599,18 @@ class FileTab:
         return dialog.exec() == save
 
     def _reload_from_data(self, data: bytes, filename: str | None = None) -> bool:
-        if self.loading or is_handler_type(self.handler, 'MotListHandler') or bytes(data[4:8]) == b'mlst':
-            return self._queue_motion_load(filename or self.filename, data, clear_source=filename is not None)
+        settings = getattr(self.handler, 'rsz_settings', None) or getattr(self.app, "settings", None)
+        pair = hunter_editor_pair(data, settings)
+        handler = None
+        if pair and isinstance(self.handler, pair):
+            handler = type(self.handler)()
+            handler.resource_context = self.handler.resource_context
+        if data[4:8] == b'mlst' and (self.loading or is_handler_type(self.handler, 'MotListHandler')):
+            if handler is None and pair:
+                handler = pair[1]()
+            return self._queue_motion_load(filename or self.filename, data, handler, clear_source=filename is not None)
         if not self.load_file(
-            filename or self.filename, data, replace_scene_document=True
+            filename or self.filename, data, replace_scene_document=True, handler=handler
         ):
             return False
         if filename is not None:
@@ -557,7 +630,7 @@ class FileTab:
             self.modified or getattr(self.handler, "modified", False)
         )
         try:
-            if (self._file_monitor.path and self._path_key(file_path) == self._path_key(self._file_monitor.path)
+            if (self._file_monitor.path and os.path.normcase(os.path.abspath(file_path)) == os.path.normcase(os.path.abspath(self._file_monitor.path))
                     and self._file_monitor.differs_from_disk()):
                 answer = QMessageBox.question(
                     self.notebook_widget, self.tr('File changed on disk'),
@@ -565,10 +638,14 @@ class FileTab:
                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
                 if answer != QMessageBox.Yes:
                     return False
+            prepare_save = getattr(self.viewer, "prepare_save", None)
+            if callable(prepare_save) and prepare_save(file_path) is False:
+                return False
+
             related = {}
             related_outputs = getattr(self.handler, "related_output_targets", None)
             if callable(related_outputs):
-                related = related_outputs()
+                related = related_outputs(file_path)
             reload_tabs = self._open_output_tabs((file_path, *related)) if related else ()
             if not self._confirm_open_output_tabs(reload_tabs):
                 return False
@@ -590,24 +667,7 @@ class FileTab:
                     self.create_backup(path, blob)
 
             if related:
-                temporary = {}
-                try:
-                    for path, blob in outputs.items():
-                        directory = os.path.dirname(path) or os.curdir
-                        os.makedirs(directory, exist_ok=True)
-                        descriptor, temp_path = tempfile.mkstemp(prefix=".reasy-save-", dir=directory)
-                        temporary[path] = temp_path
-                        with os.fdopen(descriptor, "wb") as stream:
-                            stream.write(blob)
-                    for path, temp_path in temporary.items():
-                        os.replace(temp_path, path)
-                    temporary.clear()
-                finally:
-                    for temp_path in temporary.values():
-                        try:
-                            os.remove(temp_path)
-                        except OSError:
-                            pass
+                write_files_atomically(outputs)
             else:
                 with open(file_path, "wb") as stream:
                     stream.write(data)
@@ -620,10 +680,15 @@ class FileTab:
                 mark_saved()
 
             self.filename = file_path
+            self.handler.filepath = file_path
             self.pak_source_path = None
             self.pak_data_loader = None
             self.modified = False
             self._accept_disk_version(data)
+            count = len(outputs) + self._save_user_edits()
+            save_completed = getattr(self.viewer, "save_completed", None)
+            if callable(save_completed):
+                save_completed(file_path)
             self.update_tab_title()
             if self.app and hasattr(self.app, "scenes"):
                 self.app.scenes.document_store.clear_handler(self.handler)
@@ -634,16 +699,16 @@ class FileTab:
 
             if self.app and hasattr(self.app, "status_bar"):
                 self.app.status_bar.showMessage(
-                    self.tr("Saved {count} sound file(s). ").format(count=len(outputs))
+                    self.tr("Saved {count} file(s). ").format(count=count)
                     + self.tr("Primary: {path}").format(path=file_path)
-                    if len(outputs) > 1 else self.tr("Saved: {path}").format(path=file_path),
+                    if count > 1 else self.tr("Saved: {path}").format(path=file_path),
                     3000,
                 )
 
             return True
 
         except Exception as e:
-            pending = getattr(self.handler, "pending_related_outputs", lambda: {})()
+            pending = getattr(self.handler, "pending_related_outputs", dict)()
             if was_modified or pending:
                 self.modified = True
                 self.handler.modified = True
@@ -654,11 +719,14 @@ class FileTab:
             return False
 
     def discard_changes(self):
+        self._transferred_edits = False
         if self.app and hasattr(self.app, "scenes") and self.handler:
             self.app.scenes.document_store.discard_handler(self.handler)
         discard_related = getattr(self.handler, "discard_related_outputs", None)
         if callable(discard_related):
             discard_related()
+        for preview in self._scene_previews:
+            preview.discard_user_edits()
         self.modified = False
         if self.viewer and hasattr(self.viewer, "modified"):
             self.viewer.modified = False
@@ -676,10 +744,11 @@ class FileTab:
             print(f"Backup creation failed: {e}")
 
     def direct_save(self):
-        """Save directly to the current file without prompting"""
         if not self.handler:
             QMessageBox.critical(None, self.tr("Error"), self.tr(NO_FILE_LOADED_STR))
             return False
+        if self.modified and not self._modified:
+            return self._save_held_edits()
         session = self.app.project_workspace.sessions.session_for_tab(self)
         if self.pak_source_path and not self.app.proj_dock.prepare_pak_tab_direct_save(
             self, session.path if session else None
@@ -693,6 +762,8 @@ class FileTab:
         if not self.handler:
             QMessageBox.critical(None, self.tr("Error"), self.tr(NO_FILE_LOADED_STR))
             return False
+        if self.modified and not self._modified:
+            return self._save_held_edits()
 
         file_path, _ = QFileDialog.getSaveFileName(
             self.notebook_widget,
@@ -704,6 +775,19 @@ class FileTab:
         if file_path:
             return self.handle_file_save(file_path)
         return False
+
+    def _save_user_edits(self) -> int:
+        return sum(preview.save_user_edits() for preview in self._scene_previews)
+
+    def _save_held_edits(self) -> bool:
+        try:
+            count = self._save_user_edits()
+        except Exception as e:
+            QMessageBox.critical(None, self.tr("Save Error"), str(e))
+            return False
+        if self.app and hasattr(self.app, "status_bar"):
+            self.app.status_bar.showMessage(self.tr("Saved {count} file(s).").format(count=count), 3000)
+        return True
 
     def reload_file(self):
         if not self.filename:
@@ -766,7 +850,10 @@ class FileTab:
 
     def open_find_dialog(self):
         if is_handler_type(self.handler, "MsgHandler"):
-                QMessageBox.information(self.notebook_widget, self.tr("Search in MSG"), self.tr("MSG files have a built-in search at the top of the editor. Please use that search bar."))
+                QMessageBox.information(self.notebook_widget, self.tr("Search in MSG"), self.tr("MSG files have "
+                                                                                                "their own search "
+                                                                                                "bar at the top of "
+                                                                                                "the editor."))
                 return
         parent_window = self.notebook_widget.window()
         if isinstance(parent_window, QMainWindow) and parent_window.__class__.__name__ == 'FloatingTabWindow':
@@ -789,11 +876,9 @@ class FileTab:
                 self.app.open_find_dialog()
 
     def find_matching_backups(self):
-        """Find all backup files that match the current filename"""
         return find_backups(self.filename) if self.filename else []
 
     def restore_backup(self, backup_path):
-        """Restore the selected backup file"""
         try:
             with open(backup_path, "rb") as f:
                 data = f.read()
@@ -819,6 +904,10 @@ class FileTab:
         target = viewer if viewer is not None else self.viewer
         owner = handler if handler is not None else self.handler
         try:
+            for preview in self._scene_previews:
+                with suppress(TypeError, RuntimeError):
+                    preview.user_edits_changed.disconnect(self.update_tab_title)
+            self._scene_previews = []
             if target:
                 cleanup_fn = getattr(target, "cleanup", None)
                 if callable(cleanup_fn):
@@ -839,9 +928,6 @@ class FileTab:
                 for i in range(layout.count()):
                     item = layout.itemAt(i)
                     if item.widget() == target:
-                        # Keep Qt ownership until DeferredDelete destroys the viewer.
-                        # Detaching a Python-backed FSM workspace here races wrapper
-                        # collection against its native child/model destruction.
                         layout.removeWidget(target)
                         target.hide()
                         break
@@ -879,7 +965,6 @@ class FileTab:
                 self.handler = None
 
     def cleanup(self):
-        """Release resources held by this tab to avoid lingering memory use."""
         self._closed = True
         self._file_monitor.close()
         self._motion_loader.close()

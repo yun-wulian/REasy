@@ -1,16 +1,13 @@
-from typing import List, TYPE_CHECKING, Any
+from typing import List, Any
 import uuid
 
-if TYPE_CHECKING:
-    from .variable import Variable
-
 from .base_model import BaseModel, FileHandler
-from .header import HeaderStruct, HashData
-from .variable import Variable
-from .uvar_types import TypeKind
-from .uvar_expression import UvarExpression
-from .config import MAX_VARIABLES
-from utils.hash_util import murmur3_hash
+lazy from .header import HeaderStruct, HashData
+lazy from .variable import Variable
+lazy from .uvar_types import TypeKind
+lazy from .uvar_expression import UvarExpression
+lazy from .config import MAX_VARIABLES
+lazy from utils.hash_util import murmur3_hash
 
 class UVarFile(BaseModel):
     def __init__(self, handler: FileHandler | bytes | bytearray | None = None, is_embedded: bool = False):
@@ -139,10 +136,7 @@ class UVarFile(BaseModel):
                 self.embedded_uvars.append(embed_file)
 
     def _read_hash_data(self, handler: FileHandler):
-        if (
-            self.header.variable_count <= 0
-            or self.header.hash_info_offset <= 0
-        ):
+        if self.header.hash_info_offset <= 0:
             return
 
         handler.seek_relative(self.header.hash_info_offset)
@@ -166,6 +160,7 @@ class UVarFile(BaseModel):
     ):
         original_base = variable.value_offset
         if original_base not in group_start_by_base:
+            handler.align_write(4)
             group_start_by_base[original_base] = handler.tell
         if variable.type == TypeKind.Trigger:
             handler.write_at(
@@ -237,11 +232,11 @@ class UVarFile(BaseModel):
                 current_data_end_offset = handler.tell
 
     def _write_variables(self, handler: FileHandler):
+        handler.write_at(self.header.start_offset + 16, '<Q', handler.tell)
+        self.header.data_offset = handler.tell
         if not self.variables:
             return
 
-        handler.write_at(self.header.start_offset + 16, '<Q', handler.tell)
-        self.header.data_offset = handler.tell
         for variable in self.variables:
             variable.write(handler)
 
@@ -253,19 +248,20 @@ class UVarFile(BaseModel):
                 )
 
         self._write_variable_values(handler, base_counts)
-        handler.align_write(16)
         for variable in self.variables:
             variable.write_expression(handler)
 
     def _write_strings(self, handler: FileHandler):
-        self.header.strings_offset = 0 if self.header.name is None else handler.tell
-        handler.write_at(self.header.start_offset + 8, '<Q', self.header.strings_offset)
         if self.header.name is not None:
+            handler.align_write(16)
+            handler.write_at(self.header.start_offset + 8, '<Q', handler.tell)
+            self.header.strings_offset = handler.tell
             handler.write_wstring(self.header.name)
 
+        name_offsets = {}
         for variable in self.variables:
-            handler.write_at(variable.start_offset + 16, '<Q', handler.tell)
-            handler.write_wstring(variable.name or "")
+            handler.write_at(variable.start_offset + 16, '<Q', name_offsets.setdefault(variable.name, handler.tell))
+            handler.write_wstring(variable.name)
 
     def _write_embedded_uvars(self, handler: FileHandler):
         if not self.embedded_uvars:
@@ -313,7 +309,7 @@ class UVarFile(BaseModel):
         if not self.header.write(handler):
             raise ValueError("Failed to write header")
             
-        handler.align_write(16)
+        handler.write_bytes(bytes(16 - handler.position % 16 if self.header.version < 3 else -handler.position % 16))
 
         self._write_variables(handler)
         self._write_strings(handler)
@@ -333,14 +329,12 @@ class UVarFile(BaseModel):
         
     def update_strings(self):
         for var in self.variables:
-            var.name_hash = murmur3_hash((var.name or "").encode('utf-16le'))
+            var.name_hash = murmur3_hash((var.name or "").encode('utf-16le')) if self.hash_data.has_name_hashes else 0
             
         for embed in self.embedded_uvars:
             embed.update_strings()
             
     def add_variable(self, name: str, var_type: int | TypeKind, value: Any = None) -> Variable:
-        from .uvar_types import TypeKind
-        
         var = Variable()
         var.guid = uuid.uuid4()
         var.name = name

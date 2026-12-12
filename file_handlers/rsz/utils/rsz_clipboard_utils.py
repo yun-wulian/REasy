@@ -29,10 +29,7 @@ class RszClipboardUtils:
     
     @staticmethod
     def get_json_name(widget):
-        parent_getter = getattr(widget, 'parent', None)
-        parent = parent_getter() if callable(parent_getter) else None
-
-        for candidate in (parent, widget):
+        for candidate in (getattr(widget, 'viewer', None), widget):
             handler = getattr(candidate, 'handler', None)
             type_registry = getattr(handler, 'type_registry', None)
             if type_registry is None or not hasattr(type_registry, 'json_path'):
@@ -66,7 +63,7 @@ class RszClipboardUtils:
 
     @staticmethod
     def write_clipboard_data(clipboard_file, data):
-        """Write JSON using the legacy RSZ clipboard encoding and error behavior."""
+        """Write the clipboard JSON; errors reach the caller."""
         with open(clipboard_file, "w") as stream:
             json.dump(
                 data,

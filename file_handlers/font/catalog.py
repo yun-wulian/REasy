@@ -1,14 +1,21 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import lru_cache
+import os
 
 from file_handlers.gcf.model import FontSlotMapping, GcfData
-from file_handlers.oft.oft_file import OftFile
-from utils.resource_file_utils import (
+lazy from file_handlers.oft.oft_file import OftFile
+lazy from utils.resource_file_utils import (
     ResourceDataLoader,
+    ResourceResolutionContext,
 )
 
-from .glyphs import DMC5_GUI_GLYPH_POLICY, GlyphFallbackPolicy
+lazy from file_handlers.fslt.codec import decode_fslt
+lazy from file_handlers.fslt.model import FsltData
+
+from .glyphs import DMC5_GUI_GLYPH_POLICY, SF6_GUI_GLYPH_POLICY, GlyphFallbackPolicy, GlyphResolution
 from .sfnt import SfntFont, SfntGlyphMetric
 
 
@@ -22,6 +29,7 @@ class FontCatalogProfile:
     oft_version: int
     platform_suffix: str
     glyph_policy: GlyphFallbackPolicy
+    slot_lists: bool = False
 
 
 DMC5_FONT_CATALOG_PROFILE = FontCatalogProfile(
@@ -33,6 +41,8 @@ DMC5_FONT_CATALOG_PROFILE = FontCatalogProfile(
 
 FONT_CATALOG_PROFILES: dict[int, FontCatalogProfile] = {
     15: DMC5_FONT_CATALOG_PROFILE,
+    26: FontCatalogProfile("SF6", oft_version=1, platform_suffix="stm", glyph_policy=SF6_GUI_GLYPH_POLICY,
+                           slot_lists=True),
 }
 
 
@@ -63,28 +73,42 @@ class FontFaceAsset:
     normalized_asset_path: str
     platform_variant: bool
     resource_name: str
-    adjustment_scale: float
     font: SfntFont
+    adjust: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0)
 
     def glyph_metric(self, glyph_id: int, *, vertical: bool = False) -> SfntGlyphMetric:
         return self.font.glyph_metric(glyph_id, vertical=vertical)
-
-    def scaled_advance(
-        self, glyph_id: int, em_size: float, *, vertical: bool = False
-    ) -> float:
-        metric = self.glyph_metric(glyph_id, vertical=vertical)
-        return (
-            float(metric.advance)
-            * float(em_size)
-            * self.adjustment_scale
-            / self.font.units_per_em
-        )
 
 
 @dataclass(frozen=True, slots=True)
 class FontSlotFaces:
     mapping: FontSlotMapping
     faces: tuple[FontFaceAsset, ...]
+    scale: tuple[float, float]
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedGlyph:
+    """One codepoint resolved to a face and glyph of a font slot."""
+
+    resolution: GlyphResolution
+    face: FontFaceAsset | None
+    vertical: bool = False
+
+    @property
+    def missing(self) -> bool:
+        return self.face is None or self.resolution.missing
+
+    @property
+    def glyph_id(self) -> int:
+        if self.vertical and self.resolution.vertical_glyph_id is not None:
+            return self.resolution.vertical_glyph_id
+        return self.resolution.glyph_id
+
+
+@lru_cache(maxsize=32)
+def _font(data: bytes, version: int) -> SfntFont:
+    return OftFile.from_bytes(data, version=version).font()
 
 
 class GuiFontCatalog:
@@ -102,8 +126,35 @@ class GuiFontCatalog:
         self.resource_data_loader = resource_data_loader
         self.profile = profile or font_catalog_profile(config.version)
         self.strict = bool(strict)
-        self._font_cache: dict[str, SfntFont] = {}
+        self._font_cache: dict[str, tuple[str, SfntFont] | None] = {}
         self._slot_cache: dict[tuple[int, int], FontSlotFaces] = {}
+
+    @classmethod
+    def from_asset_root(
+        cls,
+        config: GcfData,
+        asset_root: str | os.PathLike[str],
+        *,
+        profile: FontCatalogProfile | None = None,
+        strict: bool = True,
+        path_prefixes: Sequence[str] = ("natives/x64", "natives/stm"),
+    ) -> "GuiFontCatalog":
+        """Build a catalog that resolves fonts below a filesystem asset root."""
+
+        root = os.fspath(asset_root)
+        contexts = [
+            ResourceResolutionContext(project_dir=root, path_prefix=prefix)
+            for prefix in path_prefixes
+        ]
+
+        def loader(path: str) -> tuple[str, bytes] | None:
+            for context in contexts:
+                resolved = context.resolve(path, allow_selection_dialog=False)
+                if resolved is not None:
+                    return resolved
+            return None
+
+        return cls(config, loader, profile=profile, strict=strict)
 
     def _candidate_paths(self, asset_path: str) -> tuple[str, ...]:
         normalized, platform_variant = normalize_font_resource_path(asset_path)
@@ -123,16 +174,10 @@ class GuiFontCatalog:
         return None
 
     def _load_font(self, asset_path: str) -> tuple[str, SfntFont] | None:
-        resolved = self.resolve_resource(asset_path)
-        if resolved is None:
-            return None
-        resource_name, data = resolved
-        key = resource_name.casefold()
-        font = self._font_cache.get(key)
-        if font is None:
-            font = OftFile.from_bytes(data, version=self.profile.oft_version).font()
-            self._font_cache[key] = font
-        return resource_name, font
+        if asset_path not in self._font_cache:
+            resolved = self.resolve_resource(asset_path)
+            self._font_cache[asset_path] = resolved and (resolved[0], _font(resolved[1], self.profile.oft_version))
+        return self._font_cache[asset_path]
 
     def slot_faces(self, language: int, slot: int) -> FontSlotFaces:
         key = int(language), int(slot)
@@ -141,19 +186,14 @@ class GuiFontCatalog:
             return cached
         mapping = self.config.font_slot(*key)
         faces: list[FontFaceAsset] = []
-        for candidate_index, asset_path in enumerate(mapping.asset_paths):
+        listed = [(font.path, font.adjust) for font in self._slot_list(key[0]).slots[key[1]].fonts] if (
+            self.profile.slot_lists) else [(path, (0.0, 0.0, 1.0, 1.0)) for path in mapping.asset_paths]
+        for candidate_index, (asset_path, adjust) in enumerate(listed):
             if not asset_path:
                 continue
             loaded = self._load_font(asset_path)
             if loaded is None:
                 continue
-            try:
-                adjustment = mapping.adjust_scale[candidate_index]
-            except IndexError as exc:
-                raise FontCatalogError(
-                    f"slot {mapping.language_name}/{mapping.slot_name} has no "
-                    f"scale for candidate {candidate_index}"
-                ) from exc
             normalized, platform_variant = normalize_font_resource_path(asset_path)
             resource_name, font = loaded
             faces.append(
@@ -163,10 +203,63 @@ class GuiFontCatalog:
                     normalized,
                     platform_variant,
                     resource_name,
-                    float(adjustment),
                     font,
+                    tuple(adjust),
                 )
             )
-        result = FontSlotFaces(mapping, tuple(faces))
+        result = FontSlotFaces(mapping, tuple(faces), (mapping.scale_for(0), mapping.scale_for(1)))
         self._slot_cache[key] = result
         return result
+
+    @property
+    def languages(self) -> frozenset[int]:
+        config = self.config
+        return frozenset(language for language in range(config.language_count) if (
+            config.font_slot_list_paths[language] if self.profile.slot_lists else any(
+                any(config.font_slot(language, slot).asset_paths) for slot in range(config.font_slot_count))))
+
+    def _slot_list(self, language: int):
+        path = self.config.font_slot_list_paths[language]
+        if not path:
+            return FsltData()
+        resolved = self.resource_data_loader(path)
+        if resolved is None:
+            raise FontCatalogError(f"language {language} names no loadable font slot list ({path!r})")
+        return decode_fslt(bytes(resolved[1]))
+
+    def preload_configured_faces(self) -> tuple[FontFaceAsset, ...]:
+        """Load every distinct font resource referenced by the slot table."""
+
+        unique: dict[str, FontFaceAsset] = {}
+        for language in range(self.config.language_count):
+            for slot in range(self.config.font_slot_count):
+                for face in self.slot_faces(language, slot).faces:
+                    unique.setdefault(face.normalized_asset_path, face)
+        return tuple(unique.values())
+
+    def resolve_glyph(
+        self,
+        language: int,
+        slot: int,
+        codepoint: int,
+        *,
+        vertical: bool = False,
+    ) -> ResolvedGlyph:
+        """Resolve one codepoint through the slot's face fallback chain."""
+
+        faces = self.slot_faces(language, slot).faces
+        if not faces:
+            return ResolvedGlyph(
+                GlyphResolution(int(codepoint), None, 0, None, None, None),
+                None,
+                vertical,
+            )
+        resolution = self.profile.glyph_policy.resolve(
+            codepoint,
+            [face.font.best_cmap for face in faces],
+            vertical_substitutions=[
+                face.font.vertical_substitutions for face in faces
+            ],
+        )
+        face = None if resolution.face_index is None else faces[resolution.face_index]
+        return ResolvedGlyph(resolution, face, vertical)

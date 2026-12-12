@@ -1,16 +1,17 @@
 """Read-only hit effect preview for Monster Hunter Rise / Sunbreak."""
 
 import argparse
+import math
 from dataclasses import replace
 from pathlib import Path, PurePosixPath
 import sys
 
-from PySide6.QtCore import QElapsedTimer, QRectF, Qt, QTimer
+from PySide6.QtCore import QElapsedTimer, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QFontDatabase, QImage, QPainter
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout,
     QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSlider,
-    QSplitter, QVBoxLayout, QWidget,
+    QSplitter, QVBoxLayout, QWidget, QInputDialog,
 )
 
 from utils.resource_file_utils import ResourceResolutionContext, normalize_resource_path, resource_path_with_version
@@ -47,18 +48,44 @@ class RisePreviewFiles:
                 return loose
         if self.reader is None:
             return None
-        kind = next((k for k in ("uvs", "tex", "efx") if f".{k}" in normalized.rsplit("/", 1)[-1]), None)
+        versions = {"uvs": 7, "tex": 28, "mesh": 2109148288, "mdf2": 23}
+        kind = next((k for k in (*versions, "efx") if f".{k}" in normalized.rsplit("/", 1)[-1]), None)
         if kind is None:
             return None
         virtual = normalized if normalized.startswith("natives/stm/") else "natives/stm/" + normalized
         if kind != "efx":
-            virtual = resource_path_with_version(virtual, kind, 7 if kind == "uvs" else 28)
+            virtual = resource_path_with_version(virtual, kind, versions[kind])
         self.reader.prepare([virtual])
         stream = self.reader.get_file(virtual)
         return (virtual, stream.read()) if stream is not None else None
 
 
+def render_image(emitters, frame, *, renderer=None, **options):
+    if renderer is not None:
+        return renderer.render(emitters, frame, **options)
+    data = render_hit(emitters, frame, **options)
+    return QImage(data.data, data.shape[1], data.shape[0], data.strides[0], QImage.Format.Format_RGB888).copy()
+
+
+def load_emitter(entry, resolve, textures, *, anchors=None):
+    if emitter_type(entry) == "TypeMesh":
+        from .hit_mesh import load_parts
+        mesh = next(a.body for a in entry.attributes if a.name == "TypeMesh")
+        return HitEmitter(entry, parts=load_parts(mesh, resolve, textures))
+    uv = next((a.body for a in entry.attributes if a.name == "UVSequence"), None)
+    if uv is None:
+        unit = next((a.body for a in entry.attributes if a.name == "TextureUnit"), None)
+        if unit is not None and unit["uvs0Path"]:
+            uv = dict(UVSPath=unit["uvs0Path"], SequenceNo=(0,), PlaySpeed=(1.,))
+    frames, rate = load_uv_frames(uv, resolve, textures=textures)
+    if not frames:
+        raise ValueError("无 UVS 纹理，程序化图形暂未预览")
+    return HitEmitter(entry, frames, rate, anchors=anchors)
+
+
 class HitCanvas(QWidget):
+    gpu_failed = Signal(str)
+
     def __init__(self):
         super().__init__()
         self.setMinimumSize(420, 300)
@@ -72,14 +99,40 @@ class HitCanvas(QWidget):
         self.bloom = True
         self.ribbon_uv = "v"
         self.ribbon_width = 1.0
+        self.use_gpu = False
+        self.renderer = None
+
+    def set_gpu(self, enabled):
+        self.use_gpu = enabled
+        if not enabled:
+            self.release_renderer()
+        self.update()
+
+    def release_renderer(self):
+        if self.renderer is not None:
+            self.renderer.close()
+            self.renderer = None
+
+    def hideEvent(self, event):
+        self.release_renderer()
+        super().hideEvent(event)
 
     def paintEvent(self, event):
         ratio = min(1.0, 1100 / self.width(), 680 / self.height())
         size = (max(1, round(self.width() * ratio)), max(1, round(self.height() * ratio)))
-        data = render_hit(self.emitters, self.frame, size=size, camera=self.camera,
-                          exposure=self.exposure, bright=self.bright, bloom=self.bloom,
-                          ribbon_uv=self.ribbon_uv, ribbon_width=self.ribbon_width)
-        image = QImage(data.data, size[0], size[1], data.strides[0], QImage.Format.Format_RGB888)
+        options = dict(size=size, camera=self.camera, exposure=self.exposure, bright=self.bright,
+                       bloom=self.bloom, ribbon_uv=self.ribbon_uv, ribbon_width=self.ribbon_width)
+        if self.use_gpu:
+            try:
+                if self.renderer is None:
+                    from .hit_gpu import HitRenderer
+                    self.renderer = HitRenderer()
+                image = render_image(self.emitters, self.frame, renderer=self.renderer, **options)
+            except (ImportError, RuntimeError) as error:
+                self.set_gpu(False)
+                self.gpu_failed.emit(str(error))
+        if not self.use_gpu:
+            image = render_image(self.emitters, self.frame, **options)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         painter.drawImage(QRectF(self.rect()), image)
@@ -117,6 +170,7 @@ class HitPreviewWindow(QWidget):
         self.source = source
         self.reload_document = reload_document
         self.emitter_cache = {}
+        self.anchors = {}
         self.texture_cache = {}
         self.canvas = HitCanvas()
         self.clock = QElapsedTimer()
@@ -135,6 +189,9 @@ class HitPreviewWindow(QWidget):
         self._button(bar, "正看", lambda: self._set_camera(90, 0))
         self._button(bar, "斜看", lambda: self._set_camera(28, 12))
         self._button(bar, "重置视角", self._reset_camera)
+        self.anchor = QPushButton("条带锚点")
+        self.anchor.clicked.connect(self._anchor)
+        bar.addWidget(self.anchor)
         layout.addLayout(bar)
 
         center = QSplitter()
@@ -182,6 +239,11 @@ class HitPreviewWindow(QWidget):
         self.bloom = QCheckBox("泛光")
         self.bloom.setChecked(True)
         self.bright = QCheckBox("亮背景")
+        self.gpu = QCheckBox("GPU")
+        self.gpu.toggled.connect(self.canvas.set_gpu)
+        self.canvas.gpu_failed.connect(self._gpu_failed)
+        self.gpu.setChecked(QApplication.platformName() == "windows")
+        light.addWidget(self.gpu)
         light.addWidget(self.bloom)
         light.addWidget(self.bright)
         self.ribbon_uv = QComboBox()
@@ -214,12 +276,21 @@ class HitPreviewWindow(QWidget):
         self.ribbon_width.valueChanged.connect(self._lighting)
         self._set_choices()
 
+    def _gpu_failed(self, error):
+        self.gpu.setChecked(False)
+        self.gpu.setEnabled(False)
+        self.gpu.setText("GPU 不可用")
+        self.gpu.setToolTip(error)
+
     def _button(self, layout, title, slot):
         button = QPushButton(title)
         button.clicked.connect(slot)
         layout.addWidget(button)
 
     def _set_choices(self, retain=None):
+        self.bones = sorted({a.body["boneName"] for entry in self.document.entries for a in entry.attributes
+                             if a.name == "TypeStrainRibbon" and "boneName" in a.body.fields and a.body["boneName"]})
+        self.anchor.setVisible(bool(self.bones))
         self.layer_set.blockSignals(True)
         self.layer_set.clear()
         groups = {group.name: tuple(group["indices"]) for group in self.document.groups if group.name}
@@ -239,14 +310,32 @@ class HitPreviewWindow(QWidget):
             self.file_label.setToolTip(str(self.source))
         self._select()
 
+    def _anchor(self):
+        bone, ok = QInputDialog.getItem(self, "条带锚点", "骨骼", self.bones, editable=False)
+        if not ok:
+            return
+        initial = " ".join(map(str, self.anchors.get(bone, ())))
+        text, ok = QInputDialog.getText(self, bone, "局部坐标 X Y Z（留空清除）", text=initial)
+        if not ok:
+            return
+        if text.strip():
+            try:
+                point = tuple(float(v) for v in text.replace(",", " ").split())
+                if len(point) != 3 or not all(map(math.isfinite, point)):
+                    raise ValueError
+            except ValueError:
+                QMessageBox.warning(self, "条带锚点", "请用空格或逗号分隔三个有限数值。")
+                return
+            self.anchors[bone] = point
+        else:
+            self.anchors.pop(bone, None)
+        self.emitter_cache.clear()
+        self._select()
+
     def _emitter(self, index, entry):
         if index not in self.emitter_cache:
-            uv = next((a.body for a in entry.attributes if a.name == "UVSequence"), None)
             try:
-                frames, rate = load_uv_frames(uv, self.resolve, textures=self.texture_cache)
-                if not frames:
-                    raise ValueError("无 UVS 纹理，程序化图形暂未预览")
-                self.emitter_cache[index] = HitEmitter(entry, frames, rate), ""
+                self.emitter_cache[index] = load_emitter(entry, self.resolve, self.texture_cache, anchors=self.anchors), ""
             except (ValueError, OSError, IndexError, KeyError) as error:
                 self.emitter_cache[index] = None, str(error)
         return self.emitter_cache[index]

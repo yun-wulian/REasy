@@ -32,9 +32,9 @@ class MotfsmHandler(BaseFileHandler):
         self.motfsm = MotfsmFile()
         # Set RSZ type info path from app settings if available
         if hasattr(self, 'app') and self.app and hasattr(self.app, 'settings'):
-            rsz_json_path = self.app.settings.get('rcol_json_path', '')
+            rsz_json_path = self.registry_settings.get('rcol_json_path', '')
             if rsz_json_path:
-                self.motfsm.set_rsz_type_info_path(rsz_json_path)
+                self.motfsm.set_rsz_type_info_path(rsz_json_path, fixed=self.registry_settings.get('rsz_json_auto') is False)
 
         self.motfsm.read(data)
         self._saved_source = bytes(data)

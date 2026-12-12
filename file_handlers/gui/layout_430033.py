@@ -9,7 +9,7 @@ from file_handlers.motion.mot_clip.parser_v43 import CompactClipV43Parser
 from .dmc5.codec import Dmc5GuiCodec, Reader
 from .dmc5.serializer import Dmc5GuiSerializer, _Builder
 from .errors import GuiFormatError
-from .model import GuiAnimation, GuiBinding, GuiDocument, GuiObject
+from .layout_model import GuiAnimation, GuiBinding, GuiDocument, GuiObject
 from .property_types import SIGNED_FORMATS
 
 

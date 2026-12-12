@@ -21,6 +21,32 @@ def sized_effect():
 
 
 class SizedAttributeTests(unittest.TestCase):
+    def test_texture_unit_has_three_individually_byte_sized_uvs_paths(self):
+        paths = ['Art/VFX/UVS/test.uvs', '雪.uvs', '']
+        body = bytes(4 + 3 * 156)
+        for path in paths:
+            raw = (path + '\0').encode('utf-16le')
+            body += struct.pack('<I', len(raw)) + raw
+        prefix = sized_effect()[:48 + len(b'effect\0') + 16]
+        raw = prefix + struct.pack('<iIi', 100, 4 + len(body), 123) + body + bytes(8)
+        doc = read_efx(raw, 'effect.efx.6227468')
+        self.assertEqual(doc.build_validated(), raw)
+        texture = doc.entries[0].attributes[0].body
+        self.assertEqual([texture[f'uvs{i}Path'] for i in range(3)], paths)
+        texture['uvs0Path'] = 'longer/path/texture.uvs'
+        reopened = read_efx(doc.build_validated(), 'effect.efx.6227468')
+        self.assertEqual(reopened.entries[0].attributes[0].body['uvs1Path'], paths[1])
+
+    def test_vector_field_extra_float_precedes_path(self):
+        name, path = b'Vector\0', 'Art/test.tex\0'
+        header = struct.pack('<4s11i', b'efxr', 1, 0, len(name), 0, 1, 0, 0, 0, 0, 0, 0)
+        field = struct.pack('<8I4fI', 3, 120, 1, 217, 158, 6505, 0, 0, 0., 1., 1., .5, len(path))
+        raw = header + name + field + path.encode('utf-16le') + bytes(8)
+        doc = read_efx(raw, 'effect.efx.6227468')
+        self.assertEqual(doc.build_validated(), raw)
+        self.assertEqual(doc.field_parameters[0]['value7'], .5)
+        self.assertEqual(doc.field_parameters[0]['filePath'], path[:-1])
+
     def test_conditional_field_tracks_flags_and_variable_attribute_length(self):
         text = 'Target\0'.encode('utf-16le')
         body = struct.pack('<I6f', 2, 0, 0, 0, 0, 0, 0) + struct.pack('<i', len(text)) + text

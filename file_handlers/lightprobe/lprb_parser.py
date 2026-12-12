@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import struct
 
-import numpy as np
+lazy import numpy as np
 
 from .data import LprbData
 from utils.format_version import LayoutCandidate, resolve_layout

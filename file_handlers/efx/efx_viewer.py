@@ -2,10 +2,10 @@ import json
 import struct
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QTreeWidget, QTreeWidgetItem,
+    QWidget, QVBoxLayout, QTreeWidget, QTreeWidgetItem, QSplitter,
     QStyledItemDelegate, QMessageBox, QHBoxLayout, QPushButton, QInputDialog, QMenu, QTreeWidgetItemIterator, QApplication, QFileDialog, QDialog, QDialogButtonBox, QListWidget,
 )
 
@@ -74,7 +74,13 @@ class EfxViewer(QWidget):
             hit_preview.clicked.connect(self._hit_preview)
             authoring.addWidget(hit_preview)
         authoring.addStretch(); layout.addLayout(authoring)
-        layout.addWidget(self.tree)
+        self.splitter = QSplitter(Qt.Horizontal, self)
+        self.splitter.addWidget(self.tree)
+        layout.addWidget(self.splitter)
+        self.preview_panel = None
+        self.buttons['Preview'].setCheckable(True)
+        self._preview_timer = QTimer(self, singleShot=True, interval=100)
+        self._preview_timer.timeout.connect(self._refresh_preview)
         self._file(self.tree.invisibleRootItem(), handler.efx)
         self.tree.expandToDepth(1)
         self.tree.setColumnWidth(0, 340)
@@ -540,17 +546,36 @@ class EfxViewer(QWidget):
                 QMessageBox.information(self, 'Sequence bundle saved', str(dialog.output_path))
 
     def _preview(self):
-        from .preview import PreviewPanel, load_entry_frames
+        from .preview import PreviewPanel
+        enabled = self.buttons['Preview'].isChecked()
+        if self.preview_panel is None:
+            self.preview_panel = PreviewPanel(parent=self.splitter)
+            self.splitter.addWidget(self.preview_panel)
+            self.splitter.setSizes([600, 550])
+        self.preview_panel.setVisible(enabled)
+        if enabled:
+            self._refresh_preview()
+        else:
+            self.preview_panel.play.setChecked(False)
+
+    def _refresh_preview(self):
+        from .preview import load_entry_frames
+        if not self.buttons['Preview'].isChecked():
+            return
         path = self._entry_path()
         if not path:
+            self.preview_panel.set_entry(None, error=self.tr("Select an effect entry."))
             return
         entry = locate(self.editor.document, path).value
         try:
-            frames, fps = load_entry_frames(self.handler, entry, self)
+            try:
+                frames, fps = load_entry_frames(self.handler, entry, self)
+            except (ValueError, OSError, IndexError) as error:
+                self.preview_panel.set_entry(entry, error=str(error))
+            else:
+                self.preview_panel.set_entry(entry, frames, fps)
         except (ValueError, OSError, IndexError) as error:
-            QMessageBox.warning(self, 'Preview resource', str(error)); return
-        dialog = QDialog(self); dialog.setWindowTitle('EFX preview'); dialog.resize(900, 700)
-        layout = QVBoxLayout(dialog); layout.addWidget(PreviewPanel(entry, frames, fps, dialog)); dialog.exec()
+            self.preview_panel.set_entry(None, error=str(error))
 
     def _linked_uvs(self):
         from .linked_uvs_dialog import LinkedUvsDialog
@@ -590,7 +615,7 @@ class EfxViewer(QWidget):
         if selection and len(selection) > 1:
             branch, index = selection[:2]
             if branch in ('entries', 'groups'):
-                name = getattr(document, branch)[index].name
+                name = getattr(document, branch)[int(index)].name
                 item = panel.layer_set.findText(f'{"发射器" if branch == "entries" else "组"} · {name}')
                 if item >= 0:
                     panel.layer_set.setCurrentIndex(item)
@@ -625,6 +650,8 @@ class EfxViewer(QWidget):
                 QMessageBox.warning(self, 'Invalid value', str(error))
 
     def _update_buttons(self, *_):
+        if self.buttons['Preview'].isChecked():
+            self._preview_timer.start()
         self.buttons["Undo"].setEnabled(bool(self.editor._undo))
         self.buttons["Redo"].setEnabled(bool(self.editor._redo))
         path = self._selected_path()
@@ -632,7 +659,7 @@ class EfxViewer(QWidget):
         entry_path = self._entry_path()
         entry = locate(self.editor.document, entry_path).value if entry_path else None
         self.buttons['Parameters'].setEnabled(entry is not None)
-        self.buttons['Preview'].setEnabled(entry is not None)
+        self.buttons['Preview'].setEnabled(entry is not None or self.buttons['Preview'].isChecked())
         self.buttons['Sequence'].setEnabled(entry is not None and self.editor.document.version == 2818730 and any(a.name == 'UVSequence' for a in entry.attributes))
         self.buttons['Linked UVS'].setEnabled(self.buttons['Sequence'].isEnabled())
         self.buttons['Curves'].setEnabled(entry is not None and any('clipData' in a.body.fields for a in entry.attributes))

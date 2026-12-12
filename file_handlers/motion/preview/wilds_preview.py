@@ -24,7 +24,8 @@ class WildsPreview(MotListPreviewWidget):
         super().__init__(handler, **({'viewport_factory': viewport_factory} if viewport_factory is not None else {}))
         self._scene_renderer = MotionAssemblyRenderer(self.viewport, attachment_resolver=self.attachment_resolver)
         self.motion_changed.connect(lambda motion: self._scene_renderer.set_motion(motion))
-        self._scene_renderer.set_motion(self.current_motion)
+        if self.current_motion is not None:
+            self._scene_renderer.set_motion(self.current_motion)
         self.retarget_button = QPushButton(self.tr('Retarget to Rise hunter'), self)
         self.retarget_button.clicked.connect(self.load_rise_target)
         self.rig_pane.add_widget(self.retarget_button)

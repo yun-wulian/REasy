@@ -33,6 +33,8 @@ SCALAR = {
 
 
 def register_commands(commands, *, prefix=()):
+    from . import variables
+    variables.configure(commands)
     from .query import inspect as inspect_query, render, transitions
     from tools.cli.runtime import read_parser
     for name in ('transitions', 'validate'):

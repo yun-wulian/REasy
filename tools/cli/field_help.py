@@ -419,9 +419,10 @@ def fields(path, args):
         result.update(layouts={'15': ['delay_language_font_load'],
                                '26': ['language_fonts', 'style_path', 'color_path', 'root_values']})
     if name in ('uvar insert', 'uvar set'):
-        from file_handlers.uvar.node_parameter import RAW_TYPE_TO_NODE_VALUE
-        result['expression'] = dict(node=['name', 'parameters'], parameter=['hash', 'type', 'value'],
-                                    type_codes={k: v.name for k, v in RAW_TYPE_TO_NODE_VALUE.items()},
+        from file_handlers.uvar.node_parameter import FORMATS, ParamType
+        result['expression'] = dict(node=['name', 'parameters', 'class_name_hash', 'node_type'],
+                                    parameter=['hash', 'type', 'value', 'attribute'],
+                                    type_codes={int(k): k.name for k in (*FORMATS, ParamType.Guid)},
                                     connection=['src_node', 'src_port', 'dst_node', 'dst_port'],
                                     output='output_node_id', maximum_nodes=32767, maximum_connections=32767)
     if name == 'uvar insert':

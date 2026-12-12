@@ -198,7 +198,7 @@ class MeshPort:
                 stream = None
             output = build_rise_static_mesh(raw, self.template, streaming=stream)
             mesh = MeshFile()
-            if not mesh.read(output, file_version=2109148288, read_extras=True, game='MHRise'):
+            if not mesh.read(output, file_version=2109148288, game='MHRise'):
                 raise ValueError(f'Could not verify {name}')
             validate_rise_buffers(output, mesh)
             target = self._destination(name)

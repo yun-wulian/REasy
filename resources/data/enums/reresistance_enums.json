@@ -1,6 +1,10 @@
 {
 	"app.ropeway.ExtraContents.PatchType": [
 		{
+			"name": "MAIN_GAME",
+			"value": -1
+		},
+		{
 			"name": "TITLE_UPDATE_1_0",
 			"value": 0
 		},
@@ -68,6 +72,10 @@
 		}
 	],
 	"app.ropeway.rogue.RogueDefine.ItemDropCategory": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "RandomSet",
 			"value": 1000
@@ -171,6 +179,22 @@
 		{
 			"name": "Success",
 			"value": 0
+		},
+		{
+			"name": "NotSupported",
+			"value": -1
+		},
+		{
+			"name": "NotStarted",
+			"value": -2
+		},
+		{
+			"name": "InvalidDeviceHandle",
+			"value": -3
+		},
+		{
+			"name": "UnregisterDeviceFailed",
+			"value": -4
 		}
 	],
 	"app.ropeway.mastermind.MastermindWeaponSkill.BulletType": [
@@ -430,6 +454,10 @@
 		}
 	],
 	"app.ropeway.ActorDefine.ActorType": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "LEON",
 			"value": 0
@@ -1112,6 +1140,10 @@
 		}
 	],
 	"via.Country": [
+		{
+			"name": "Unknown",
+			"value": -1
+		},
 		{
 			"name": "Afghanistan",
 			"value": 4
@@ -2775,6 +2807,10 @@
 	],
 	"app.ropeway.enemy.em0000.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Press_Survivor",
 			"value": 0
 		},
@@ -3935,6 +3971,10 @@
 	],
 	"app.ropeway.gamemastering.Event.ID": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "EV_006_LNNN",
 			"value": 0
 		},
@@ -4583,6 +4623,10 @@
 	],
 	"app.ropeway.enemy.tracks.Em9999ColliderTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Press",
 			"value": 0
 		},
@@ -4662,6 +4706,10 @@
 		}
 	],
 	"app.ropeway.Level.MovingFloorCollisionControl.ColliderStatus": [
+		{
+			"name": "NONE",
+			"value": -1
+		},
 		{
 			"name": "MOVING_1_TO_2",
 			"value": 0
@@ -5512,6 +5560,10 @@
 		}
 	],
 	"app.ropeway.gamemastering.RewardType": [
+		{
+			"name": "Invaild",
+			"value": -1
+		},
 		{
 			"name": "ResultPoint",
 			"value": 0
@@ -7259,6 +7311,14 @@
 	],
 	"via.GameLiveStreamingStatus": [
 		{
+			"name": "Disable",
+			"value": -1
+		},
+		{
+			"name": "Failed",
+			"value": -2
+		},
+		{
 			"name": "Stop",
 			"value": 0
 		},
@@ -7268,6 +7328,10 @@
 		}
 	],
 	"app.ropeway.enemy.em2000.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Damage",
 			"value": 0
@@ -7421,7 +7485,104 @@
 			"value": 1
 		}
 	],
-	"app.ropeway.standby.LoadPriorityDefine.Priority": [],
+	"app.ropeway.standby.LoadPriorityDefine.Priority": [
+		{
+			"name": "LOCATION",
+			"value": -9999
+		},
+		{
+			"name": "LOCATION_SUBFOLDER",
+			"value": -9998
+		},
+		{
+			"name": "GD_LOAD",
+			"value": -9200
+		},
+		{
+			"name": "GUI_TITLE",
+			"value": -8030
+		},
+		{
+			"name": "GUI_INGAME",
+			"value": -8020
+		},
+		{
+			"name": "GUI_ITEM",
+			"value": -8000
+		},
+		{
+			"name": "PLAYER",
+			"value": -7000
+		},
+		{
+			"name": "ENEMY_ACTIVE",
+			"value": -6000
+		},
+		{
+			"name": "MAPSCENE_HIGHEST",
+			"value": -5000
+		},
+		{
+			"name": "MAPSCENE_HIGHER_DYNAMIC_STANDARD",
+			"value": -4950
+		},
+		{
+			"name": "MAPSCENE_DYNAMNIC_HIGHEST",
+			"value": -4900
+		},
+		{
+			"name": "TIMELINE_CURRENT_MAP",
+			"value": -4895
+		},
+		{
+			"name": "MAPSCENE_DYNAMIC_ACTIVE_HIGHEST",
+			"value": -4890
+		},
+		{
+			"name": "MAPSCENE_SCENARIO",
+			"value": -4700
+		},
+		{
+			"name": "MAPSCENE_DYNAMIC_ACTIVE_LOWEST",
+			"value": -4501
+		},
+		{
+			"name": "TIMELINE_ACTIVE",
+			"value": -4500
+		},
+		{
+			"name": "MAPSCENE_DYNAMNIC_STANDBY_HIGHEST",
+			"value": -4499
+		},
+		{
+			"name": "MAPSCENE_DYNAMIC_STANDBY_LOWEST",
+			"value": -4101
+		},
+		{
+			"name": "MAPSCENE_DYNAMIC_LOWEST",
+			"value": -4100
+		},
+		{
+			"name": "MAPSCENE_LOWER_DYNAMIC_STANDARD",
+			"value": -4050
+		},
+		{
+			"name": "MAPSCENE_LOWEST",
+			"value": -4000
+		},
+		{
+			"name": "TIMELINE",
+			"value": -3000
+		},
+		{
+			"name": "LOCATION_BACKLOAD",
+			"value": -2200
+		},
+		{
+			"name": "DEFAULT",
+			"value": -2199
+		}
+	],
 	"app.ropeway.NeoStorageReader.TSSFileSlot": [
 		{
 			"name": "Slot0",
@@ -7463,6 +7624,10 @@
 		}
 	],
 	"app.ropeway.enemy.em0000.Em0000DropParts.DelayBreakStatus": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Hang",
 			"value": 0
@@ -9424,8 +9589,16 @@
 	],
 	"app.ropeway.gamemastering.SaveDataManager.SaveDataNumber": [
 		{
+			"name": "SYSTEM_DATA_BEGIN",
+			"value": -1
+		},
+		{
 			"name": "SYSTEM_DATA_COUNT",
 			"value": 1
+		},
+		{
+			"name": "SYSTEM_DATA_END",
+			"value": -1
 		},
 		{
 			"name": "SCENARIO_DATA_BEGIN",
@@ -9503,6 +9676,10 @@
 		}
 	],
 	"app.ropeway.mastermind.MastermindType": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "ALEX_WESKER",
 			"value": 0
@@ -9876,24 +10053,27 @@
 			"value": 1
 		}
 	],
-	"System.Reflection.EventAttributes": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "SpecialName",
-			"value": 512
-		},
-		{
-			"name": "RTSpecialName",
-			"value": 1024
-		},
-		{
-			"name": "ReservedMask",
-			"value": 1024
-		}
-	],
+	"System.Reflection.EventAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "SpecialName",
+				"value": 512
+			},
+			{
+				"name": "RTSpecialName",
+				"value": 1024
+			},
+			{
+				"name": "ReservedMask",
+				"value": 1024
+			}
+		]
+	},
 	"app.ropeway.gamemastering.RichpresenceDefine.SideType": [
 		{
 			"name": "Mastermind",
@@ -10063,6 +10243,10 @@
 		}
 	],
 	"app.ropeway.gamemastering.RankManager.Slot": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Jock",
 			"value": 0
@@ -10541,6 +10725,10 @@
 		}
 	],
 	"app.ropeway.enemy.em6000.RequestSetID": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "PRESS",
 			"value": 0
@@ -11186,6 +11374,10 @@
 	],
 	"app.ropeway.gui.GimmickNumberLockGuiBehavior.KeyPositionEnum": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "PosKey7",
 			"value": 0
 		},
@@ -11633,6 +11825,10 @@
 		}
 	],
 	"via.gui.Segment": [
+		{
+			"name": "Keep",
+			"value": -1
+		},
 		{
 			"name": "Segment00",
 			"value": 0
@@ -12541,6 +12737,10 @@
 		}
 	],
 	"app.escape.parameter.ParameterRetrieverJSON.ParameterState": [
+		{
+			"name": "Error",
+			"value": -1
+		},
 		{
 			"name": "Key",
 			"value": 0
@@ -13806,6 +14006,10 @@
 	],
 	"app.ropeway.gui.GimmickKeyInputGuiBehavior.KeyType": [
 		{
+			"name": "NONE",
+			"value": -1
+		},
+		{
 			"name": "ABC",
 			"value": 0
 		},
@@ -14172,40 +14376,43 @@
 			"value": 8
 		}
 	],
-	"System.Reflection.PropertyAttributes": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "SpecialName",
-			"value": 512
-		},
-		{
-			"name": "RTSpecialName",
-			"value": 1024
-		},
-		{
-			"name": "HasDefault",
-			"value": 4096
-		},
-		{
-			"name": "Reserved2",
-			"value": 8192
-		},
-		{
-			"name": "Reserved3",
-			"value": 16384
-		},
-		{
-			"name": "Reserved4",
-			"value": 32768
-		},
-		{
-			"name": "ReservedMask",
-			"value": 62464
-		}
-	],
+	"System.Reflection.PropertyAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "SpecialName",
+				"value": 512
+			},
+			{
+				"name": "RTSpecialName",
+				"value": 1024
+			},
+			{
+				"name": "HasDefault",
+				"value": 4096
+			},
+			{
+				"name": "Reserved2",
+				"value": 8192
+			},
+			{
+				"name": "Reserved3",
+				"value": 16384
+			},
+			{
+				"name": "Reserved4",
+				"value": 32768
+			},
+			{
+				"name": "ReservedMask",
+				"value": 62464
+			}
+		]
+	},
 	"app.ropeway.filmscript.FilmScriptActorType": [
 		{
 			"name": "PLAYER",
@@ -14413,6 +14620,10 @@
 		}
 	],
 	"app.ropeway.survivor.BuffType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Strong",
 			"value": 0
@@ -16142,44 +16353,47 @@
 			"value": 7
 		}
 	],
-	"System.Reflection.MemberTypes": [
-		{
-			"name": "Constructor",
-			"value": 1
-		},
-		{
-			"name": "Event",
-			"value": 2
-		},
-		{
-			"name": "Field",
-			"value": 4
-		},
-		{
-			"name": "Method",
-			"value": 8
-		},
-		{
-			"name": "Property",
-			"value": 16
-		},
-		{
-			"name": "TypeInfo",
-			"value": 32
-		},
-		{
-			"name": "Custom",
-			"value": 64
-		},
-		{
-			"name": "NestedType",
-			"value": 128
-		},
-		{
-			"name": "All",
-			"value": 191
-		}
-	],
+	"System.Reflection.MemberTypes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Constructor",
+				"value": 1
+			},
+			{
+				"name": "Event",
+				"value": 2
+			},
+			{
+				"name": "Field",
+				"value": 4
+			},
+			{
+				"name": "Method",
+				"value": 8
+			},
+			{
+				"name": "Property",
+				"value": 16
+			},
+			{
+				"name": "TypeInfo",
+				"value": 32
+			},
+			{
+				"name": "Custom",
+				"value": 64
+			},
+			{
+				"name": "NestedType",
+				"value": 128
+			},
+			{
+				"name": "All",
+				"value": 191
+			}
+		]
+	},
 	"via.motion.JointData.BlendMode": [
 		{
 			"name": "Default",
@@ -16984,6 +17198,10 @@
 	],
 	"app.assets.SectionRoot.Script.Interact.MasterMind.MasterMindObjectDefine.KindID": [
 		{
+			"name": "INVALID",
+			"value": -1
+		},
+		{
 			"name": "MM_DOOR",
 			"value": 0
 		},
@@ -17370,7 +17588,28 @@
 			"value": 6
 		}
 	],
-	"app.ropeway.UpdateOrderGroup.PlayerManagePhase": [],
+	"app.ropeway.UpdateOrderGroup.PlayerManagePhase": [
+		{
+			"name": "FASTEST",
+			"value": -54
+		},
+		{
+			"name": "Player",
+			"value": -53
+		},
+		{
+			"name": "Camera",
+			"value": -52
+		},
+		{
+			"name": "UserCommand",
+			"value": -51
+		},
+		{
+			"name": "LATEST",
+			"value": -50
+		}
+	],
 	"app.ropeway.SoundListenerController.Type": [
 		{
 			"name": "LEON",
@@ -18549,6 +18788,10 @@
 	],
 	"via.os.SocketError": [
 		{
+			"name": "Pending",
+			"value": -1
+		},
+		{
 			"name": "None",
 			"value": 0
 		},
@@ -18779,84 +19022,87 @@
 			"value": 1
 		}
 	],
-	"System.Reflection.FieldAttributes": [
-		{
-			"name": "FieldAccessMask",
-			"value": 7
-		},
-		{
-			"name": "PrivateScope",
-			"value": 0
-		},
-		{
-			"name": "Private",
-			"value": 1
-		},
-		{
-			"name": "FamANDAssem",
-			"value": 2
-		},
-		{
-			"name": "Assembly",
-			"value": 3
-		},
-		{
-			"name": "Family",
-			"value": 4
-		},
-		{
-			"name": "FamORAssem",
-			"value": 5
-		},
-		{
-			"name": "Public",
-			"value": 6
-		},
-		{
-			"name": "Static",
-			"value": 16
-		},
-		{
-			"name": "InitOnly",
-			"value": 32
-		},
-		{
-			"name": "Literal",
-			"value": 64
-		},
-		{
-			"name": "NotSerialized",
-			"value": 128
-		},
-		{
-			"name": "SpecialName",
-			"value": 512
-		},
-		{
-			"name": "PinvokeImpl",
-			"value": 8192
-		},
-		{
-			"name": "RTSpecialName",
-			"value": 1024
-		},
-		{
-			"name": "HasFieldMarshal",
-			"value": 4096
-		},
-		{
-			"name": "HasDefault",
-			"value": 32768
-		},
-		{
-			"name": "HasFieldRVA",
-			"value": 256
-		},
-		{
-			"name": "ReservedMask",
-			"value": 38144
-		}
-	],
+	"System.Reflection.FieldAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "FieldAccessMask",
+				"value": 7
+			},
+			{
+				"name": "PrivateScope",
+				"value": 0
+			},
+			{
+				"name": "Private",
+				"value": 1
+			},
+			{
+				"name": "FamANDAssem",
+				"value": 2
+			},
+			{
+				"name": "Assembly",
+				"value": 3
+			},
+			{
+				"name": "Family",
+				"value": 4
+			},
+			{
+				"name": "FamORAssem",
+				"value": 5
+			},
+			{
+				"name": "Public",
+				"value": 6
+			},
+			{
+				"name": "Static",
+				"value": 16
+			},
+			{
+				"name": "InitOnly",
+				"value": 32
+			},
+			{
+				"name": "Literal",
+				"value": 64
+			},
+			{
+				"name": "NotSerialized",
+				"value": 128
+			},
+			{
+				"name": "SpecialName",
+				"value": 512
+			},
+			{
+				"name": "PinvokeImpl",
+				"value": 8192
+			},
+			{
+				"name": "RTSpecialName",
+				"value": 1024
+			},
+			{
+				"name": "HasFieldMarshal",
+				"value": 4096
+			},
+			{
+				"name": "HasDefault",
+				"value": 32768
+			},
+			{
+				"name": "HasFieldRVA",
+				"value": 256
+			},
+			{
+				"name": "ReservedMask",
+				"value": 38144
+			}
+		]
+	},
 	"via.motion.IkSpineConformGround.ManageJoint.JOINT_TYPE": [
 		{
 			"name": "NON",
@@ -19657,6 +19903,14 @@
 	],
 	"app.ropeway.CBTPlayLogManager.TimeCondition": [
 		{
+			"name": "Debug",
+			"value": -2
+		},
+		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "GameStarted",
 			"value": 0
 		},
@@ -20219,6 +20473,10 @@
 	],
 	"app.ropeway.enemy.em5000.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Press_Survivor",
 			"value": 0
 		},
@@ -20541,6 +20799,10 @@
 		{
 			"name": "Max",
 			"value": 4
+		},
+		{
+			"name": "Unknown",
+			"value": -1
 		}
 	],
 	"app.ropeway.enemy.em0000.EM0200_MONTAGE_PARTS_FACE": [
@@ -20574,6 +20836,10 @@
 		}
 	],
 	"app.ropeway.enemy.em0000.Em0000DropParts.DropPartsKind": [
+		{
+			"name": "Disable",
+			"value": -1
+		},
 		{
 			"name": "LowerBody",
 			"value": 0
@@ -21727,6 +21993,10 @@
 		{
 			"name": "HumanRetarget",
 			"value": 11
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"app.ropeway.gamemastering.MovieManager.PlayingMovie": [
@@ -22293,6 +22563,10 @@
 	],
 	"app.ropeway.SurvivorColliderTrack.ColliderGroup": [
 		{
+			"name": "INVALID",
+			"value": -1
+		},
+		{
 			"name": "PRESS",
 			"value": 0
 		},
@@ -22388,6 +22662,10 @@
 		}
 	],
 	"app.escape.parameter.ParameterRetrieverJSON.ParameterType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "S32",
 			"value": 0
@@ -23567,6 +23845,10 @@
 	],
 	"via.graph.VertexIndex": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "From",
 			"value": 0
 		},
@@ -23907,7 +24189,28 @@
 			"value": 107
 		}
 	],
-	"via.network.protocol.MemberIndex": [],
+	"via.network.protocol.MemberIndex": [
+		{
+			"name": "None",
+			"value": -1
+		},
+		{
+			"name": "All",
+			"value": -2
+		},
+		{
+			"name": "Other",
+			"value": -3
+		},
+		{
+			"name": "Self",
+			"value": -4
+		},
+		{
+			"name": "Host",
+			"value": -5
+		}
+	],
 	"app.ropeway.gui.LikeVotingBehavior.State": [
 		{
 			"name": "Ready",
@@ -24487,6 +24790,10 @@
 		}
 	],
 	"app.escape.skill.SkillManagerEquipmentUserData.EquipmentTier": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Tier1",
 			"value": 0
@@ -26088,6 +26395,10 @@
 	],
 	"app.ropeway.rogue.RogueDefine.LotteryResult": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Medal",
 			"value": 0
 		},
@@ -27320,6 +27631,14 @@
 	],
 	"via.VideoRecordingStatus": [
 		{
+			"name": "Disable",
+			"value": -1
+		},
+		{
+			"name": "NotSupported",
+			"value": -2
+		},
+		{
 			"name": "None",
 			"value": 0
 		},
@@ -27542,7 +27861,36 @@
 			"value": 131072
 		}
 	],
-	"app.ropeway.UpdateOrderGroup.ScenePhase": [],
+	"app.ropeway.UpdateOrderGroup.ScenePhase": [
+		{
+			"name": "FASTEST",
+			"value": -89
+		},
+		{
+			"name": "GuiManager",
+			"value": -88
+		},
+		{
+			"name": "Gui",
+			"value": -87
+		},
+		{
+			"name": "CutSceneManager",
+			"value": -86
+		},
+		{
+			"name": "CutScene",
+			"value": -85
+		},
+		{
+			"name": "CutSceneActor",
+			"value": -84
+		},
+		{
+			"name": "LATEST",
+			"value": -83
+		}
+	],
 	"app.ropeway.weapon.shell.ShellDefine.FolderTypeKind": [
 		{
 			"name": "Weapon",
@@ -27667,48 +28015,51 @@
 			"value": 2
 		}
 	],
-	"System.Threading.ThreadState": [
-		{
-			"name": "Running",
-			"value": 0
-		},
-		{
-			"name": "StopRequested",
-			"value": 1
-		},
-		{
-			"name": "SuspendRequested",
-			"value": 2
-		},
-		{
-			"name": "Background",
-			"value": 4
-		},
-		{
-			"name": "Unstarted",
-			"value": 8
-		},
-		{
-			"name": "Stopped",
-			"value": 16
-		},
-		{
-			"name": "WaitSleepJoin",
-			"value": 32
-		},
-		{
-			"name": "Suspended",
-			"value": 64
-		},
-		{
-			"name": "AbortRequested",
-			"value": 128
-		},
-		{
-			"name": "Aborted",
-			"value": 256
-		}
-	],
+	"System.Threading.ThreadState": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Running",
+				"value": 0
+			},
+			{
+				"name": "StopRequested",
+				"value": 1
+			},
+			{
+				"name": "SuspendRequested",
+				"value": 2
+			},
+			{
+				"name": "Background",
+				"value": 4
+			},
+			{
+				"name": "Unstarted",
+				"value": 8
+			},
+			{
+				"name": "Stopped",
+				"value": 16
+			},
+			{
+				"name": "WaitSleepJoin",
+				"value": 32
+			},
+			{
+				"name": "Suspended",
+				"value": 64
+			},
+			{
+				"name": "AbortRequested",
+				"value": 128
+			},
+			{
+				"name": "Aborted",
+				"value": 256
+			}
+		]
+	},
 	"app.ropeway.mastermind.MonitorMaterialController.MaterialParamType": [
 		{
 			"name": "UseSkill",
@@ -27970,6 +28321,10 @@
 		}
 	],
 	"app.ropeway.gui.FloatIconParam.FloatIconCollisionType": [
+		{
+			"name": "DEFAULT",
+			"value": -1
+		},
 		{
 			"name": "TYPE_A",
 			"value": 0
@@ -28965,7 +29320,64 @@
 			"value": 1
 		}
 	],
-	"app.ropeway.UpdateOrderGroup.MapPhase": [],
+	"app.ropeway.UpdateOrderGroup.MapPhase": [
+		{
+			"name": "FASTEST",
+			"value": -83
+		},
+		{
+			"name": "GimmickInteractManager",
+			"value": -82
+		},
+		{
+			"name": "GimmickManager",
+			"value": -81
+		},
+		{
+			"name": "GimmickItemPositions",
+			"value": -80
+		},
+		{
+			"name": "GimmickTrigger",
+			"value": -79
+		},
+		{
+			"name": "GimmickActionPre",
+			"value": -78
+		},
+		{
+			"name": "GimmickActionControl",
+			"value": -77
+		},
+		{
+			"name": "GimmickActionBodyBeforeEnemy",
+			"value": -76
+		},
+		{
+			"name": "GimmickActionBody",
+			"value": -75
+		},
+		{
+			"name": "UiMapGUI",
+			"value": -74
+		},
+		{
+			"name": "FsmStateManager",
+			"value": -73
+		},
+		{
+			"name": "FsmStateControl",
+			"value": -72
+		},
+		{
+			"name": "AfterFsmStateControl",
+			"value": -71
+		},
+		{
+			"name": "LATEST",
+			"value": -70
+		}
+	],
 	"app.ropeway.enemy.em9000.Em9000Think.HandType": [
 		{
 			"name": "Default",
@@ -29902,6 +30314,10 @@
 	],
 	"app.ropeway.gui.CombinationResultType": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Fail",
 			"value": 0
 		},
@@ -30141,6 +30557,10 @@
 		}
 	],
 	"app.ropeway.EquipmentDefine.WeaponType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "BareHand",
 			"value": 0
@@ -31848,6 +32268,10 @@
 	],
 	"app.ropeway.gimmick.action.GimmickDoorBase.AddEndType": [
 		{
+			"name": "NONE",
+			"value": -1
+		},
+		{
 			"name": "KEEP_OPENED",
 			"value": 0
 		},
@@ -32914,6 +33338,10 @@
 		}
 	],
 	"app.ropeway.enemy.tracks.Em7200ColliderTrack.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Press",
 			"value": 0
@@ -34569,6 +34997,10 @@
 	],
 	"app.ropeway.survivor.SkillController.SkillType": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "SurvivorEquipment",
 			"value": 0
 		},
@@ -35753,6 +36185,10 @@
 	],
 	"app.ropeway.BehaviorTreeCategory": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "BehaviorTree",
 			"value": 0
 		},
@@ -36197,6 +36633,10 @@
 		{
 			"name": "No8",
 			"value": 256
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"app.ropeway.enemy.em5000.fsmv2.action.Em5000FsmAction_SetMotionPattern.SetMethodType": [
@@ -36359,6 +36799,10 @@
 	],
 	"app.ropeway.gimmick.action.GimmickChessPuzzle.PieceType": [
 		{
+			"name": "NONE",
+			"value": -1
+		},
+		{
 			"name": "BISHOP",
 			"value": 0
 		},
@@ -36424,6 +36868,10 @@
 		}
 	],
 	"via.storage.saveService.SaveDataType": [
+		{
+			"name": "Array",
+			"value": -1
+		},
 		{
 			"name": "Int32",
 			"value": 0
@@ -37469,6 +37917,18 @@
 	],
 	"via.os.websocket_client.Error": [
 		{
+			"name": "Unavailable",
+			"value": -3
+		},
+		{
+			"name": "NativeError",
+			"value": -2
+		},
+		{
+			"name": "InvalidParameter",
+			"value": -1
+		},
+		{
 			"name": "None",
 			"value": 0
 		}
@@ -37782,6 +38242,10 @@
 		}
 	],
 	"app.ropeway.gamemastering.TimelineEventManager.SkipSYNCStatus": [
+		{
+			"name": "SKIP_SYNC_SLEEP",
+			"value": -1
+		},
 		{
 			"name": "SKIP_SYNC_WAIT",
 			"value": 0
@@ -67747,6 +68211,10 @@
 	],
 	"app.ropeway.implement.userdata.ArmUserData.PartsSetting.AbilitySetting.Calculation": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Multi",
 			"value": 0
 		},
@@ -69211,6 +69679,10 @@
 	],
 	"app.ropeway.gui.UseItemType": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Spray",
 			"value": 0
 		},
@@ -69797,6 +70269,10 @@
 	],
 	"via.gui.AssetLanguage": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "No0",
 			"value": 0
 		},
@@ -69965,6 +70441,10 @@
 		{
 			"name": "All",
 			"value": 128
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"app.ropeway.fsmv2.FlagControlActionRoot.ActionTiming": [
@@ -70553,6 +71033,10 @@
 	],
 	"app.ropeway.enemy.tracks.Em4100ColliderTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Press",
 			"value": 0
 		},
@@ -70600,6 +71084,10 @@
 		}
 	],
 	"via.effect.script.CreatedEffectContainer.RequestCommand.Command": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "None",
 			"value": 0
@@ -72593,6 +73081,10 @@
 	],
 	"app.ropeway.survivor.player.PlayerFacialController.EmotionStatusMode": [
 		{
+			"name": "NONE",
+			"value": -1
+		},
+		{
 			"name": "DAMAGED_CAUTION",
 			"value": 0
 		},
@@ -73217,6 +73709,10 @@
 	],
 	"app.ropeway.weapon.generator.OwnerType": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Survivor",
 			"value": 0
 		},
@@ -73382,6 +73878,10 @@
 		}
 	],
 	"app.ropeway.AssetPackagePair.GimmickType": [
+		{
+			"name": "UNSET",
+			"value": -1
+		},
 		{
 			"name": "VALVE",
 			"value": 0
@@ -73602,6 +74102,10 @@
 		}
 	],
 	"app.ropeway.NaviMoveSupporter.StopReasonType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Arrival",
 			"value": 0
@@ -74791,6 +75295,10 @@
 	],
 	"app.ropeway.gamemastering.ResultPointManager.MatchmakingRange": [
 		{
+			"name": "All",
+			"value": -1
+		},
+		{
 			"name": "Self",
 			"value": 0
 		},
@@ -74900,6 +75408,10 @@
 		}
 	],
 	"app.ropeway.enemy.tracks.Em7300ColliderTrack.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Press",
 			"value": 0
@@ -75323,48 +75835,51 @@
 			"value": 5
 		}
 	],
-	"System.Globalization.DateTimeStyles": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "AllowLeadingWhite",
-			"value": 1
-		},
-		{
-			"name": "AllowTrailingWhite",
-			"value": 2
-		},
-		{
-			"name": "AllowInnerWhite",
-			"value": 4
-		},
-		{
-			"name": "AllowWhiteSpaces",
-			"value": 7
-		},
-		{
-			"name": "NoCurrentDateDefault",
-			"value": 8
-		},
-		{
-			"name": "AdjustToUniversal",
-			"value": 16
-		},
-		{
-			"name": "AssumeLocal",
-			"value": 32
-		},
-		{
-			"name": "AssumeUniversal",
-			"value": 64
-		},
-		{
-			"name": "RoundtripKind",
-			"value": 128
-		}
-	],
+	"System.Globalization.DateTimeStyles": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "AllowLeadingWhite",
+				"value": 1
+			},
+			{
+				"name": "AllowTrailingWhite",
+				"value": 2
+			},
+			{
+				"name": "AllowInnerWhite",
+				"value": 4
+			},
+			{
+				"name": "AllowWhiteSpaces",
+				"value": 7
+			},
+			{
+				"name": "NoCurrentDateDefault",
+				"value": 8
+			},
+			{
+				"name": "AdjustToUniversal",
+				"value": 16
+			},
+			{
+				"name": "AssumeLocal",
+				"value": 32
+			},
+			{
+				"name": "AssumeUniversal",
+				"value": 64
+			},
+			{
+				"name": "RoundtripKind",
+				"value": 128
+			}
+		]
+	},
 	"via.render.SupportRenderMode": [
 		{
 			"name": "DeferredAndForward",
@@ -75498,6 +76013,10 @@
 		}
 	],
 	"app.ropeway.EquipmentDefine.EquipCategory": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Main",
 			"value": 0
@@ -75774,6 +76293,10 @@
 		}
 	],
 	"app.ropeway.PlayerDefine.PlayerType": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "LEON",
 			"value": 0
@@ -76663,6 +77186,10 @@
 	],
 	"app.ropeway.enemy.tracks.Em7100ColliderTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Press",
 			"value": 0
 		},
@@ -77007,6 +77534,10 @@
 	],
 	"app.ropeway.enemy.tracks.Em7000ColliderTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Press",
 			"value": 0
 		},
@@ -77072,6 +77603,10 @@
 		}
 	],
 	"app.ropeway.EquipmentDefine.MeleeAttack": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "High",
 			"value": 0
@@ -77246,6 +77781,10 @@
 		}
 	],
 	"via.effect.GroupType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Free",
 			"value": 0
@@ -78284,6 +78823,10 @@
 		}
 	],
 	"app.ropeway.gui.DialogBehavior.Priority": [
+		{
+			"name": "LOW",
+			"value": -1000
+		},
 		{
 			"name": "DEFAULT",
 			"value": 0
@@ -107231,6 +107774,10 @@
 		{
 			"name": "Effect",
 			"value": 1
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"app.FakeSessionLammRoot.Phase": [
@@ -108012,6 +108559,10 @@
 		}
 	],
 	"app.ropeway.enemy.tracks.Em6300ColliderTrack.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "AttackNail",
 			"value": 3
@@ -109575,6 +110126,10 @@
 	],
 	"app.ropeway.enemy.em0000.RoleMotionID.Creep_R": [
 		{
+			"name": "CREEP_R_RANDOM",
+			"value": -1
+		},
+		{
 			"name": "CREEP_R_00",
 			"value": 0
 		},
@@ -109587,6 +110142,14 @@
 		{
 			"name": "None",
 			"value": 0
+		},
+		{
+			"name": "Critical",
+			"value": -1
+		},
+		{
+			"name": "NoMemory",
+			"value": -2
 		},
 		{
 			"name": "Forceword",
@@ -109639,7 +110202,32 @@
 			"value": 4
 		}
 	],
-	"app.ropeway.UpdateOrderGroup.ScreenPhase": [],
+	"app.ropeway.UpdateOrderGroup.ScreenPhase": [
+		{
+			"name": "FASTEST",
+			"value": -94
+		},
+		{
+			"name": "FadeManager",
+			"value": -93
+		},
+		{
+			"name": "FadeController",
+			"value": -92
+		},
+		{
+			"name": "Loading",
+			"value": -91
+		},
+		{
+			"name": "Pause",
+			"value": -90
+		},
+		{
+			"name": "LATEST",
+			"value": -89
+		}
+	],
 	"app.ropeway.MazeEdgeController.EdgePresentType": [
 		{
 			"name": "DoNothing",
@@ -111084,68 +111672,71 @@
 			"value": 1
 		}
 	],
-	"System.AttributeTargets": [
-		{
-			"name": "Assembly",
-			"value": 1
-		},
-		{
-			"name": "Module",
-			"value": 2
-		},
-		{
-			"name": "Class",
-			"value": 4
-		},
-		{
-			"name": "Struct",
-			"value": 8
-		},
-		{
-			"name": "Enum",
-			"value": 16
-		},
-		{
-			"name": "Constructor",
-			"value": 32
-		},
-		{
-			"name": "Method",
-			"value": 64
-		},
-		{
-			"name": "Property",
-			"value": 128
-		},
-		{
-			"name": "Field",
-			"value": 256
-		},
-		{
-			"name": "Event",
-			"value": 512
-		},
-		{
-			"name": "Interface",
-			"value": 1024
-		},
-		{
-			"name": "Parameter",
-			"value": 2048
-		},
-		{
-			"name": "Delegate",
-			"value": 4096
-		},
-		{
-			"name": "ReturnValue",
-			"value": 8192
-		},
-		{
-			"name": "All",
-			"value": 16383
-		}
-	],
+	"System.AttributeTargets": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Assembly",
+				"value": 1
+			},
+			{
+				"name": "Module",
+				"value": 2
+			},
+			{
+				"name": "Class",
+				"value": 4
+			},
+			{
+				"name": "Struct",
+				"value": 8
+			},
+			{
+				"name": "Enum",
+				"value": 16
+			},
+			{
+				"name": "Constructor",
+				"value": 32
+			},
+			{
+				"name": "Method",
+				"value": 64
+			},
+			{
+				"name": "Property",
+				"value": 128
+			},
+			{
+				"name": "Field",
+				"value": 256
+			},
+			{
+				"name": "Event",
+				"value": 512
+			},
+			{
+				"name": "Interface",
+				"value": 1024
+			},
+			{
+				"name": "Parameter",
+				"value": 2048
+			},
+			{
+				"name": "Delegate",
+				"value": 4096
+			},
+			{
+				"name": "ReturnValue",
+				"value": 8192
+			},
+			{
+				"name": "All",
+				"value": 16383
+			}
+		]
+	},
 	"via.effect.BindingType": [
 		{
 			"name": "Joint",
@@ -111251,6 +111842,10 @@
 		}
 	],
 	"app.ropeway.survivor.fsmv2.action.SurvivorUpdateWallMaterialAction.Timing": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "None",
 			"value": 0
@@ -111372,7 +111967,24 @@
 			"value": 5
 		}
 	],
-	"app.ropeway.UpdateOrderGroup.EnemyManagePhase": [],
+	"app.ropeway.UpdateOrderGroup.EnemyManagePhase": [
+		{
+			"name": "FASTEST",
+			"value": -65
+		},
+		{
+			"name": "Manager",
+			"value": -64
+		},
+		{
+			"name": "AttackInitiative",
+			"value": -63
+		},
+		{
+			"name": "LATEST",
+			"value": -62
+		}
+	],
 	"app.ropeway.gui.MenuMainBehavior.AutoMatchDecideResult": [
 		{
 			"name": "RANDOM",
@@ -111914,6 +112526,10 @@
 		}
 	],
 	"app.assets.SectionRoot.Script.Interact.MasterMind.MasterMindDoorController.COMMAND": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "MM_CMD_OPEN",
 			"value": 0
@@ -113181,6 +113797,10 @@
 	],
 	"app.ropeway.enemy.em0000.RoleMotionID.Creep": [
 		{
+			"name": "CREEP_RANDOM",
+			"value": -1
+		},
+		{
 			"name": "CREEP_00",
 			"value": 0
 		},
@@ -113344,6 +113964,10 @@
 		}
 	],
 	"app.escape.penalty.PenaltyManager.LeaveGameType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Normal",
 			"value": 0
@@ -113767,6 +114391,10 @@
 		{
 			"name": "Strict",
 			"value": 2
+		},
+		{
+			"name": "Unknown",
+			"value": -1
 		}
 	],
 	"app.ropeway.EsEm0000_LightAI.ForceMoveState": [
@@ -113806,6 +114434,10 @@
 		}
 	],
 	"app.ropeway.enemy.em7000.Em7000Define.WeaponType": [
+		{
+			"name": "WeaponType_INVALID",
+			"value": -1
+		},
 		{
 			"name": "WeaponType_Pipe",
 			"value": 0
@@ -113895,28 +114527,31 @@
 			"value": 10
 		}
 	],
-	"System.Reflection.CallingConventions": [
-		{
-			"name": "Standard",
-			"value": 1
-		},
-		{
-			"name": "VarArgs",
-			"value": 2
-		},
-		{
-			"name": "Any",
-			"value": 3
-		},
-		{
-			"name": "HasThis",
-			"value": 32
-		},
-		{
-			"name": "ExplicitThis",
-			"value": 64
-		}
-	],
+	"System.Reflection.CallingConventions": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Standard",
+				"value": 1
+			},
+			{
+				"name": "VarArgs",
+				"value": 2
+			},
+			{
+				"name": "Any",
+				"value": 3
+			},
+			{
+				"name": "HasThis",
+				"value": 32
+			},
+			{
+				"name": "ExplicitThis",
+				"value": 64
+			}
+		]
+	},
 	"via.physics.CharacterController.ContactType": [
 		{
 			"name": "Ground",
@@ -113984,6 +114619,10 @@
 		}
 	],
 	"app.ropeway.SprayDefine.SprayCategory": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Emoji",
 			"value": 0
@@ -115573,6 +116212,10 @@
 	],
 	"app.ropeway.enemy.em6300.Em6300Think.DashParamInfo.PHASE": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Search",
 			"value": 0
 		},
@@ -116210,7 +116853,104 @@
 			"value": 2
 		}
 	],
-	"via.effect.script.UpdateOrder": [],
+	"via.effect.script.UpdateOrder": [
+		{
+			"name": "BaseOrder",
+			"value": -1000
+		},
+		{
+			"name": "Provider",
+			"value": -999
+		},
+		{
+			"name": "ObjectEffectManager",
+			"value": -998
+		},
+		{
+			"name": "EnvEffectManager",
+			"value": -997
+		},
+		{
+			"name": "EffectParentChecker",
+			"value": -996
+		},
+		{
+			"name": "EffectTimelineChecker",
+			"value": -995
+		},
+		{
+			"name": "EPVStandardCameraFollowerLate",
+			"value": -994
+		},
+		{
+			"name": "EPVExpertCommon",
+			"value": -993
+		},
+		{
+			"name": "EPVExpertAuto",
+			"value": -992
+		},
+		{
+			"name": "EPVExpertDestruction",
+			"value": -991
+		},
+		{
+			"name": "EPVExpertExplosion",
+			"value": -990
+		},
+		{
+			"name": "EPVExpertFootLanding",
+			"value": -989
+		},
+		{
+			"name": "EPVExpertGunSmoke",
+			"value": -988
+		},
+		{
+			"name": "EPVExpertObjectLanding",
+			"value": -987
+		},
+		{
+			"name": "EPVExpertMuzzleFlash",
+			"value": -986
+		},
+		{
+			"name": "EPVExpertAutoIsLanding",
+			"value": -985
+		},
+		{
+			"name": "LoadZone",
+			"value": -984
+		},
+		{
+			"name": "EmitZoneGroup",
+			"value": -983
+		},
+		{
+			"name": "EmitZone",
+			"value": -982
+		},
+		{
+			"name": "CullingZoneGroup",
+			"value": -981
+		},
+		{
+			"name": "CullingZone",
+			"value": -980
+		},
+		{
+			"name": "EffectInfoHolder",
+			"value": -979
+		},
+		{
+			"name": "EffectManager",
+			"value": -978
+		},
+		{
+			"name": "EffectContainer",
+			"value": -977
+		}
+	],
 	"app.ropeway.SurvivorDefine.FreeBitElement.FreeBitType": [
 		{
 			"name": "FreeBit1_Undefined",
@@ -116609,136 +117349,139 @@
 			"value": 18
 		}
 	],
-	"System.Reflection.TypeAttributes": [
-		{
-			"name": "NotPublic",
-			"value": 0
-		},
-		{
-			"name": "AutoLayout",
-			"value": 0
-		},
-		{
-			"name": "AnsiClass",
-			"value": 0
-		},
-		{
-			"name": "Class",
-			"value": 0
-		},
-		{
-			"name": "Public",
-			"value": 1
-		},
-		{
-			"name": "NestedPublic",
-			"value": 2
-		},
-		{
-			"name": "NestedPrivate",
-			"value": 3
-		},
-		{
-			"name": "NestedFamily",
-			"value": 4
-		},
-		{
-			"name": "NestedAssembly",
-			"value": 5
-		},
-		{
-			"name": "NestedFamANDAssem",
-			"value": 6
-		},
-		{
-			"name": "NestedFamORAssem",
-			"value": 7
-		},
-		{
-			"name": "VisibilityMask",
-			"value": 7
-		},
-		{
-			"name": "SequentialLayout",
-			"value": 8
-		},
-		{
-			"name": "ExplicitLayout",
-			"value": 16
-		},
-		{
-			"name": "LayoutMask",
-			"value": 24
-		},
-		{
-			"name": "Interface",
-			"value": 32
-		},
-		{
-			"name": "ClassSemanticsMask",
-			"value": 32
-		},
-		{
-			"name": "Abstract",
-			"value": 128
-		},
-		{
-			"name": "Sealed",
-			"value": 256
-		},
-		{
-			"name": "SpecialName",
-			"value": 1024
-		},
-		{
-			"name": "Import",
-			"value": 4096
-		},
-		{
-			"name": "Serializable",
-			"value": 8192
-		},
-		{
-			"name": "WindowsRuntime",
-			"value": 16384
-		},
-		{
-			"name": "UnicodeClass",
-			"value": 65536
-		},
-		{
-			"name": "AutoClass",
-			"value": 131072
-		},
-		{
-			"name": "CustomFormatClass",
-			"value": 196608
-		},
-		{
-			"name": "CustomFormatMask",
-			"value": 12582912
-		},
-		{
-			"name": "StringFormatMask",
-			"value": 196608
-		},
-		{
-			"name": "BeforeFieldInit",
-			"value": 1048576
-		},
-		{
-			"name": "RTSpecialName",
-			"value": 2048
-		},
-		{
-			"name": "HasSecurity",
-			"value": 262144
-		},
-		{
-			"name": "ReservedMask",
-			"value": 264192
-		}
-	],
+	"System.Reflection.TypeAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "NotPublic",
+				"value": 0
+			},
+			{
+				"name": "AutoLayout",
+				"value": 0
+			},
+			{
+				"name": "AnsiClass",
+				"value": 0
+			},
+			{
+				"name": "Class",
+				"value": 0
+			},
+			{
+				"name": "Public",
+				"value": 1
+			},
+			{
+				"name": "NestedPublic",
+				"value": 2
+			},
+			{
+				"name": "NestedPrivate",
+				"value": 3
+			},
+			{
+				"name": "NestedFamily",
+				"value": 4
+			},
+			{
+				"name": "NestedAssembly",
+				"value": 5
+			},
+			{
+				"name": "NestedFamANDAssem",
+				"value": 6
+			},
+			{
+				"name": "NestedFamORAssem",
+				"value": 7
+			},
+			{
+				"name": "VisibilityMask",
+				"value": 7
+			},
+			{
+				"name": "SequentialLayout",
+				"value": 8
+			},
+			{
+				"name": "ExplicitLayout",
+				"value": 16
+			},
+			{
+				"name": "LayoutMask",
+				"value": 24
+			},
+			{
+				"name": "Interface",
+				"value": 32
+			},
+			{
+				"name": "ClassSemanticsMask",
+				"value": 32
+			},
+			{
+				"name": "Abstract",
+				"value": 128
+			},
+			{
+				"name": "Sealed",
+				"value": 256
+			},
+			{
+				"name": "SpecialName",
+				"value": 1024
+			},
+			{
+				"name": "Import",
+				"value": 4096
+			},
+			{
+				"name": "Serializable",
+				"value": 8192
+			},
+			{
+				"name": "WindowsRuntime",
+				"value": 16384
+			},
+			{
+				"name": "UnicodeClass",
+				"value": 65536
+			},
+			{
+				"name": "AutoClass",
+				"value": 131072
+			},
+			{
+				"name": "CustomFormatClass",
+				"value": 196608
+			},
+			{
+				"name": "CustomFormatMask",
+				"value": 12582912
+			},
+			{
+				"name": "StringFormatMask",
+				"value": 196608
+			},
+			{
+				"name": "BeforeFieldInit",
+				"value": 1048576
+			},
+			{
+				"name": "RTSpecialName",
+				"value": 2048
+			},
+			{
+				"name": "HasSecurity",
+				"value": 262144
+			},
+			{
+				"name": "ReservedMask",
+				"value": 264192
+			}
+		]
+	},
 	"app.escape.tutorial.MastermindControlState": [
 		{
 			"name": "SKILL_DECK",
@@ -116983,6 +117726,34 @@
 		{
 			"name": "Success",
 			"value": 0
+		},
+		{
+			"name": "NotSupported",
+			"value": -1
+		},
+		{
+			"name": "AlreadyStarted",
+			"value": -2
+		},
+		{
+			"name": "InvalidUserIndex",
+			"value": -3
+		},
+		{
+			"name": "InvalidDeviceHandle",
+			"value": -4
+		},
+		{
+			"name": "RegisterDeviceFailed",
+			"value": -5
+		},
+		{
+			"name": "UserMismatched",
+			"value": -6
+		},
+		{
+			"name": "DeviceNotConnected",
+			"value": -7
 		}
 	],
 	"app.ropeway.RagdollController.TransformTriggerBit": [
@@ -117089,8 +117860,114 @@
 			"value": 4
 		}
 	],
-	"app.ropeway.UpdateOrderGroup.FreePhase": [],
-	"app.ropeway.UpdateOrderGroup.HeadSystemPhase": [],
+	"app.ropeway.UpdateOrderGroup.FreePhase": [
+		{
+			"name": "FASTEST",
+			"value": -15
+		},
+		{
+			"name": "Before",
+			"value": -14
+		},
+		{
+			"name": "Manager",
+			"value": -13
+		},
+		{
+			"name": "After",
+			"value": -12
+		},
+		{
+			"name": "LATEST",
+			"value": -11
+		}
+	],
+	"app.ropeway.UpdateOrderGroup.HeadSystemPhase": [
+		{
+			"name": "FASTEST",
+			"value": -114
+		},
+		{
+			"name": "MainSceneUpdate",
+			"value": -113
+		},
+		{
+			"name": "SplashScreenManager",
+			"value": -112
+		},
+		{
+			"name": "SceneActivateSystem",
+			"value": -111
+		},
+		{
+			"name": "SceneLoadSystem",
+			"value": -110
+		},
+		{
+			"name": "AfterSceneLoadSystem",
+			"value": -109
+		},
+		{
+			"name": "CameraDrawManager",
+			"value": -108
+		},
+		{
+			"name": "CameraDrawController",
+			"value": -107
+		},
+		{
+			"name": "HitController",
+			"value": -106
+		},
+		{
+			"name": "HitManager",
+			"value": -105
+		},
+		{
+			"name": "EnemyReaction",
+			"value": -104
+		},
+		{
+			"name": "MainFlowManager",
+			"value": -103
+		},
+		{
+			"name": "GameMastering",
+			"value": -102
+		},
+		{
+			"name": "NetworkService",
+			"value": -101
+		},
+		{
+			"name": "PlayerInput",
+			"value": -100
+		},
+		{
+			"name": "PlayerInputUnit",
+			"value": -99
+		},
+		{
+			"name": "UserService",
+			"value": -98
+		},
+		{
+			"name": "RingBufferControll",
+			"value": -97
+		},
+		{
+			"name": "RingBufferManager",
+			"value": -96
+		},
+		{
+			"name": "LagCompensation",
+			"value": -95
+		},
+		{
+			"name": "LATEST",
+			"value": -94
+		}
+	],
 	"app.ropeway.enemy.em6200.ActionStatus.ID": [
 		{
 			"name": "ACT_IDLE",
@@ -117648,6 +118525,10 @@
 		}
 	],
 	"app.ropeway.InfectionController.FULL_INFECTION_STATUS": [
+		{
+			"name": "ERROR",
+			"value": -1
+		},
 		{
 			"name": "DETECTING",
 			"value": 0
@@ -118211,6 +119092,10 @@
 	],
 	"app.ropeway.gui.FinalResultGuiBehavior.ButtonIndex": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Default",
 			"value": 0
 		},
@@ -118373,7 +119258,80 @@
 			"value": 2048
 		}
 	],
-	"app.ropeway.UpdateOrderGroup.TailSystemPhase": [],
+	"app.ropeway.UpdateOrderGroup.TailSystemPhase": [
+		{
+			"name": "FASTEST",
+			"value": -32
+		},
+		{
+			"name": "Listener",
+			"value": -31
+		},
+		{
+			"name": "MotionJack",
+			"value": -30
+		},
+		{
+			"name": "Motion",
+			"value": -29
+		},
+		{
+			"name": "SecondaryMotion",
+			"value": -28
+		},
+		{
+			"name": "AfterMotion",
+			"value": -27
+		},
+		{
+			"name": "FixedMotion",
+			"value": -26
+		},
+		{
+			"name": "Shell",
+			"value": -25
+		},
+		{
+			"name": "NoticePointManager",
+			"value": -24
+		},
+		{
+			"name": "NoticePointController",
+			"value": -23
+		},
+		{
+			"name": "NoticePointSelector",
+			"value": -22
+		},
+		{
+			"name": "Effect",
+			"value": -21
+		},
+		{
+			"name": "RestrictClient",
+			"value": -20
+		},
+		{
+			"name": "RestrictManager",
+			"value": -19
+		},
+		{
+			"name": "ObjectUpdateAndDrawManager",
+			"value": -18
+		},
+		{
+			"name": "AfterObjectUpdateAndDrawManager",
+			"value": -17
+		},
+		{
+			"name": "TemporaryObjectsManager",
+			"value": -16
+		},
+		{
+			"name": "LATEST",
+			"value": -15
+		}
+	],
 	"via.motion.JointExMultiRemapValue.OutputData.JointDriverData.InputType": [
 		{
 			"name": "Trans",
@@ -119408,7 +120366,44 @@
 			"value": 1
 		}
 	],
-	"app.ropeway.UpdateOrderGroup.EnemyControlPhase": [],
+	"app.ropeway.UpdateOrderGroup.EnemyControlPhase": [
+		{
+			"name": "FASTEST",
+			"value": -62
+		},
+		{
+			"name": "Param",
+			"value": -61
+		},
+		{
+			"name": "Think",
+			"value": -60
+		},
+		{
+			"name": "PreControl",
+			"value": -59
+		},
+		{
+			"name": "Control",
+			"value": -58
+		},
+		{
+			"name": "Sensor",
+			"value": -57
+		},
+		{
+			"name": "PostControl",
+			"value": -56
+		},
+		{
+			"name": "Last",
+			"value": -55
+		},
+		{
+			"name": "LATEST",
+			"value": -54
+		}
+	],
 	"via.motion.Chain.CalculateMode": [
 		{
 			"name": "Default",
@@ -121113,6 +122108,10 @@
 	],
 	"app.ropeway.gui.ExecutableCommandType": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Use",
 			"value": 0
 		},
@@ -122046,6 +123045,10 @@
 		}
 	],
 	"app.ropeway.inventory.SlotType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Blank",
 			"value": 0
@@ -123279,6 +124282,10 @@
 	],
 	"app.ropeway.enemy.tracks.Em7100DecalTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Press",
 			"value": 0
 		},
@@ -124085,6 +125092,10 @@
 	],
 	"app.ropeway.gui.RoomSettingBehavior.PLAYER": [
 		{
+			"name": "INVALID",
+			"value": -1
+		},
+		{
 			"name": "MM",
 			"value": 0
 		},
@@ -124123,7 +125134,16 @@
 			"value": 2
 		}
 	],
-	"via.relib.render.UpdateOrder": [],
+	"via.relib.render.UpdateOrder": [
+		{
+			"name": "BaseOrder",
+			"value": -2000
+		},
+		{
+			"name": "MeshMaterialController",
+			"value": -1999
+		}
+	],
 	"via.AccountPickerResult": [
 		{
 			"name": "Disabled",
@@ -124820,6 +125840,10 @@
 	],
 	"app.ropeway.enemy.em0000.MaterialOption": [
 		{
+			"name": "INVALID",
+			"value": -1
+		},
+		{
 			"name": "BLOODY_FACE_GAMEOVER",
 			"value": 0
 		}
@@ -125118,9 +126142,17 @@
 		{
 			"name": "EV901",
 			"value": 20901
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"app.ropeway.enemy.tracks.Em9000ColliderTrack.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Press",
 			"value": 0
@@ -125139,6 +126171,14 @@
 		}
 	],
 	"via.network.wrangler.PopulationSample": [
+		{
+			"name": "UseProviderPopulationSample",
+			"value": -2
+		},
+		{
+			"name": "UseSystemPopulationSample",
+			"value": -1
+		},
 		{
 			"name": "Undefined",
 			"value": 0
@@ -126087,6 +127127,14 @@
 		}
 	],
 	"via.os.http_client.Error": [
+		{
+			"name": "Unavailable",
+			"value": -2
+		},
+		{
+			"name": "Pending",
+			"value": -1
+		},
 		{
 			"name": "None",
 			"value": 0
@@ -127111,6 +128159,10 @@
 		}
 	],
 	"app.ropeway.gui.CombinationMaterialType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Item",
 			"value": 0
@@ -129319,6 +130371,10 @@
 	],
 	"app.ropeway.EnergyCrateRewardUserData.SurvivorRewardType": [
 		{
+			"name": "INVALID",
+			"value": -1
+		},
+		{
 			"name": "ADD_COIN",
 			"value": 0
 		},
@@ -129430,6 +130486,10 @@
 		}
 	],
 	"app.ropeway.enemy.em2000.ParasiteState": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "IDLE",
 			"value": 0
@@ -129957,6 +131017,10 @@
 	],
 	"app.ropeway.implement.Melee.Attack": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "High",
 			"value": 0
 		},
@@ -130066,6 +131130,10 @@
 		}
 	],
 	"app.ropeway.DialogEventName": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "ALLSV_IN_SAFEROOM",
 			"value": 0
@@ -130457,72 +131525,75 @@
 			"value": 7
 		}
 	],
-	"System.Reflection.MethodImplAttributes": [
-		{
-			"name": "CodeTypeMask",
-			"value": 3
-		},
-		{
-			"name": "IL",
-			"value": 0
-		},
-		{
-			"name": "Native",
-			"value": 1
-		},
-		{
-			"name": "OPTIL",
-			"value": 2
-		},
-		{
-			"name": "Runtime",
-			"value": 3
-		},
-		{
-			"name": "ManagedMask",
-			"value": 4
-		},
-		{
-			"name": "Unmanaged",
-			"value": 4
-		},
-		{
-			"name": "Managed",
-			"value": 0
-		},
-		{
-			"name": "ForwardRef",
-			"value": 16
-		},
-		{
-			"name": "PreserveSig",
-			"value": 128
-		},
-		{
-			"name": "InternalCall",
-			"value": 4096
-		},
-		{
-			"name": "Synchronized",
-			"value": 32
-		},
-		{
-			"name": "NoInlining",
-			"value": 8
-		},
-		{
-			"name": "AggressiveInlining",
-			"value": 256
-		},
-		{
-			"name": "NoOptimization",
-			"value": 64
-		},
-		{
-			"name": "MaxMethodImplVal",
-			"value": 65535
-		}
-	],
+	"System.Reflection.MethodImplAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "CodeTypeMask",
+				"value": 3
+			},
+			{
+				"name": "IL",
+				"value": 0
+			},
+			{
+				"name": "Native",
+				"value": 1
+			},
+			{
+				"name": "OPTIL",
+				"value": 2
+			},
+			{
+				"name": "Runtime",
+				"value": 3
+			},
+			{
+				"name": "ManagedMask",
+				"value": 4
+			},
+			{
+				"name": "Unmanaged",
+				"value": 4
+			},
+			{
+				"name": "Managed",
+				"value": 0
+			},
+			{
+				"name": "ForwardRef",
+				"value": 16
+			},
+			{
+				"name": "PreserveSig",
+				"value": 128
+			},
+			{
+				"name": "InternalCall",
+				"value": 4096
+			},
+			{
+				"name": "Synchronized",
+				"value": 32
+			},
+			{
+				"name": "NoInlining",
+				"value": 8
+			},
+			{
+				"name": "AggressiveInlining",
+				"value": 256
+			},
+			{
+				"name": "NoOptimization",
+				"value": 64
+			},
+			{
+				"name": "MaxMethodImplVal",
+				"value": 65535
+			}
+		]
+	},
 	"app.ropeway.SprayDefine.Alignment": [
 		{
 			"name": "Neutral",
@@ -132385,6 +133456,10 @@
 	],
 	"app.ropeway.gamemastering.ResultPointManager.ResultPointGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Objective",
 			"value": 0
 		},
@@ -132647,6 +133722,10 @@
 		{
 			"name": "Calibrating",
 			"value": 3
+		},
+		{
+			"name": "ErrorGetResultDataFailed",
+			"value": -1
 		}
 	],
 	"via.render.Stamp.StampBlendMethod": [
@@ -132693,40 +133772,43 @@
 			"value": 3
 		}
 	],
-	"System.Reflection.GenericParameterAttributes": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "VarianceMask",
-			"value": 3
-		},
-		{
-			"name": "Covariant",
-			"value": 1
-		},
-		{
-			"name": "Contravariant",
-			"value": 2
-		},
-		{
-			"name": "SpecialConstraintMask",
-			"value": 28
-		},
-		{
-			"name": "ReferenceTypeConstraint",
-			"value": 4
-		},
-		{
-			"name": "NotNullableValueTypeConstraint",
-			"value": 8
-		},
-		{
-			"name": "DefaultConstructorConstraint",
-			"value": 16
-		}
-	],
+	"System.Reflection.GenericParameterAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "VarianceMask",
+				"value": 3
+			},
+			{
+				"name": "Covariant",
+				"value": 1
+			},
+			{
+				"name": "Contravariant",
+				"value": 2
+			},
+			{
+				"name": "SpecialConstraintMask",
+				"value": 28
+			},
+			{
+				"name": "ReferenceTypeConstraint",
+				"value": 4
+			},
+			{
+				"name": "NotNullableValueTypeConstraint",
+				"value": 8
+			},
+			{
+				"name": "DefaultConstructorConstraint",
+				"value": 16
+			}
+		]
+	},
 	"app.ropeway.gimmick.action.PlayerDoorBlocker.BlockResult": [
 		{
 			"name": "ALWAYS_SUCESS",
@@ -132793,6 +133875,10 @@
 	],
 	"app.ropeway.eDigitalSwitchType": [
 		{
+			"name": "Red",
+			"value": -1
+		},
+		{
 			"name": "None",
 			"value": 0
 		},
@@ -132816,6 +133902,10 @@
 		}
 	],
 	"app.ropeway.BehaviorTreeActionCategory": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "BehaviorTree",
 			"value": 0
@@ -133041,6 +134131,10 @@
 		{
 			"name": "Unique00",
 			"value": 1073741824
+		},
+		{
+			"name": "Unique01",
+			"value": -2147483648
 		}
 	],
 	"app.ropeway.neosession.NeoAutoMatch.MatchmakingInfo.SearchMode": [
@@ -133369,6 +134463,10 @@
 		{
 			"name": "MAX",
 			"value": 13
+		},
+		{
+			"name": "INVALID",
+			"value": -1
 		}
 	],
 	"app.ropeway.enemy.em3000.Sick.Pattern": [
@@ -133527,6 +134625,10 @@
 	],
 	"app.ropeway.enemy.EnemyDropPartsBase.DropPartsStatus": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Standby",
 			"value": 0
 		},
@@ -133576,6 +134678,10 @@
 		}
 	],
 	"app.ropeway.enemy.em5500.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Press_Survivor",
 			"value": 0
@@ -134166,6 +135272,10 @@
 		}
 	],
 	"app.ropeway.implement.Arm.Ability": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Damage",
 			"value": 0
@@ -135121,6 +136231,10 @@
 		{
 			"name": "S05_0600",
 			"value": 38
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"via.attribute.RemotePropertyAttribute.SyncMode": [
@@ -136484,6 +137598,10 @@
 		}
 	],
 	"app.ropeway.camera.CameraControlType": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "PLAYER",
 			"value": 0
@@ -138429,104 +139547,107 @@
 			"value": 2
 		}
 	],
-	"System.Reflection.MethodAttributes": [
-		{
-			"name": "MemberAccessMask",
-			"value": 7
-		},
-		{
-			"name": "PrivateScope",
-			"value": 0
-		},
-		{
-			"name": "Private",
-			"value": 1
-		},
-		{
-			"name": "FamANDAssem",
-			"value": 2
-		},
-		{
-			"name": "Assembly",
-			"value": 3
-		},
-		{
-			"name": "Family",
-			"value": 4
-		},
-		{
-			"name": "FamORAssem",
-			"value": 5
-		},
-		{
-			"name": "Public",
-			"value": 6
-		},
-		{
-			"name": "Static",
-			"value": 16
-		},
-		{
-			"name": "Final",
-			"value": 32
-		},
-		{
-			"name": "Virtual",
-			"value": 64
-		},
-		{
-			"name": "HideBySig",
-			"value": 128
-		},
-		{
-			"name": "CheckAccessOnOverride",
-			"value": 512
-		},
-		{
-			"name": "VtableLayoutMask",
-			"value": 256
-		},
-		{
-			"name": "ReuseSlot",
-			"value": 0
-		},
-		{
-			"name": "NewSlot",
-			"value": 256
-		},
-		{
-			"name": "Abstract",
-			"value": 1024
-		},
-		{
-			"name": "SpecialName",
-			"value": 2048
-		},
-		{
-			"name": "PinvokeImpl",
-			"value": 8192
-		},
-		{
-			"name": "UnmanagedExport",
-			"value": 8
-		},
-		{
-			"name": "RTSpecialName",
-			"value": 4096
-		},
-		{
-			"name": "HasSecurity",
-			"value": 16384
-		},
-		{
-			"name": "RequireSecObject",
-			"value": 32768
-		},
-		{
-			"name": "ReservedMask",
-			"value": 53248
-		}
-	],
+	"System.Reflection.MethodAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "MemberAccessMask",
+				"value": 7
+			},
+			{
+				"name": "PrivateScope",
+				"value": 0
+			},
+			{
+				"name": "Private",
+				"value": 1
+			},
+			{
+				"name": "FamANDAssem",
+				"value": 2
+			},
+			{
+				"name": "Assembly",
+				"value": 3
+			},
+			{
+				"name": "Family",
+				"value": 4
+			},
+			{
+				"name": "FamORAssem",
+				"value": 5
+			},
+			{
+				"name": "Public",
+				"value": 6
+			},
+			{
+				"name": "Static",
+				"value": 16
+			},
+			{
+				"name": "Final",
+				"value": 32
+			},
+			{
+				"name": "Virtual",
+				"value": 64
+			},
+			{
+				"name": "HideBySig",
+				"value": 128
+			},
+			{
+				"name": "CheckAccessOnOverride",
+				"value": 512
+			},
+			{
+				"name": "VtableLayoutMask",
+				"value": 256
+			},
+			{
+				"name": "ReuseSlot",
+				"value": 0
+			},
+			{
+				"name": "NewSlot",
+				"value": 256
+			},
+			{
+				"name": "Abstract",
+				"value": 1024
+			},
+			{
+				"name": "SpecialName",
+				"value": 2048
+			},
+			{
+				"name": "PinvokeImpl",
+				"value": 8192
+			},
+			{
+				"name": "UnmanagedExport",
+				"value": 8
+			},
+			{
+				"name": "RTSpecialName",
+				"value": 4096
+			},
+			{
+				"name": "HasSecurity",
+				"value": 16384
+			},
+			{
+				"name": "RequireSecObject",
+				"value": 32768
+			},
+			{
+				"name": "ReservedMask",
+				"value": 53248
+			}
+		]
+	},
 	"via.render.AsyncExecuteFlag": [
 		{
 			"name": "Disable",
@@ -138823,6 +139944,10 @@
 	],
 	"app.ropeway.enemy.em0000.RoleMotionID.Creep_L": [
 		{
+			"name": "CREEP_L_RANDOM",
+			"value": -1
+		},
+		{
 			"name": "CREEP_L_00",
 			"value": 0
 		},
@@ -138878,6 +140003,10 @@
 		}
 	],
 	"app.ropeway.EquipmentDefine.SubWeaponType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "None",
 			"value": 0
@@ -139297,6 +140426,10 @@
 	],
 	"app.ropeway.enemy.tracks.Em6200ColliderTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Sensor_Enemy",
 			"value": 4
 		},
@@ -139453,89 +140586,96 @@
 			"value": 5
 		}
 	],
-	"System.Reflection.BindingFlags": [
-		{
-			"name": "Default",
-			"value": 0
-		},
-		{
-			"name": "IgnoreCase",
-			"value": 1
-		},
-		{
-			"name": "DeclaredOnly",
-			"value": 2
-		},
-		{
-			"name": "Instance",
-			"value": 4
-		},
-		{
-			"name": "Static",
-			"value": 8
-		},
-		{
-			"name": "Public",
-			"value": 16
-		},
-		{
-			"name": "NonPublic",
-			"value": 32
-		},
-		{
-			"name": "FlattenHierarchy",
-			"value": 64
-		},
-		{
-			"name": "InvokeMethod",
-			"value": 256
-		},
-		{
-			"name": "CreateInstance",
-			"value": 512
-		},
-		{
-			"name": "GetField",
-			"value": 1024
-		},
-		{
-			"name": "SetField",
-			"value": 2048
-		},
-		{
-			"name": "GetProperty",
-			"value": 4096
-		},
-		{
-			"name": "SetProperty",
-			"value": 8192
-		},
-		{
-			"name": "PutDispProperty",
-			"value": 16384
-		},
-		{
-			"name": "PutRefDispProperty",
-			"value": 32768
-		},
-		{
-			"name": "ExactBinding",
-			"value": 65536
-		},
-		{
-			"name": "SuppressChangeType",
-			"value": 131072
-		},
-		{
-			"name": "OptionalParamBinding",
-			"value": 262144
-		},
-		{
-			"name": "IgnoreReturn",
-			"value": 16777216
-		}
-	],
+	"System.Reflection.BindingFlags": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Default",
+				"value": 0
+			},
+			{
+				"name": "IgnoreCase",
+				"value": 1
+			},
+			{
+				"name": "DeclaredOnly",
+				"value": 2
+			},
+			{
+				"name": "Instance",
+				"value": 4
+			},
+			{
+				"name": "Static",
+				"value": 8
+			},
+			{
+				"name": "Public",
+				"value": 16
+			},
+			{
+				"name": "NonPublic",
+				"value": 32
+			},
+			{
+				"name": "FlattenHierarchy",
+				"value": 64
+			},
+			{
+				"name": "InvokeMethod",
+				"value": 256
+			},
+			{
+				"name": "CreateInstance",
+				"value": 512
+			},
+			{
+				"name": "GetField",
+				"value": 1024
+			},
+			{
+				"name": "SetField",
+				"value": 2048
+			},
+			{
+				"name": "GetProperty",
+				"value": 4096
+			},
+			{
+				"name": "SetProperty",
+				"value": 8192
+			},
+			{
+				"name": "PutDispProperty",
+				"value": 16384
+			},
+			{
+				"name": "PutRefDispProperty",
+				"value": 32768
+			},
+			{
+				"name": "ExactBinding",
+				"value": 65536
+			},
+			{
+				"name": "SuppressChangeType",
+				"value": 131072
+			},
+			{
+				"name": "OptionalParamBinding",
+				"value": 262144
+			},
+			{
+				"name": "IgnoreReturn",
+				"value": 16777216
+			}
+		]
+	},
 	"app.ropeway.gimmick.action.InteractManager.FilteringPriority": [
+		{
+			"name": "FilteringAll",
+			"value": -1
+		},
 		{
 			"name": "FilteringDyingOnly",
 			"value": 1
@@ -139838,6 +140978,10 @@
 		}
 	],
 	"app.ropeway.gamemastering.SkillManagerUserData.UISkillType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Equipment",
 			"value": 0
@@ -144807,6 +145951,10 @@
 		{
 			"name": "Priority_9999",
 			"value": 9999
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"app.ropeway.enemy.common.fsmv2.action.EmCommonFsmAction_StartFlashProtection.StartTiming": [
@@ -145389,6 +146537,10 @@
 	],
 	"app.ropeway.SurvivorDefine.SurvivorType": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "PL0000",
 			"value": 0
 		},
@@ -145639,6 +146791,10 @@
 		{
 			"name": "PL9900",
 			"value": 62
+		},
+		{
+			"name": "INVALID",
+			"value": -1
 		},
 		{
 			"name": "LEON",
@@ -146667,6 +147823,10 @@
 		{
 			"name": "Target3",
 			"value": 3
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"via.str.SplitSeparatorType": [
@@ -146815,6 +147975,10 @@
 		{
 			"name": "WholeBlendMode",
 			"value": 1610612736
+		},
+		{
+			"name": "FalloffFromTwoside",
+			"value": -2147483648
 		}
 	],
 	"app.ropeway.enemy.common.behaviortree.condition.EmCommonBtCondition_PlayerMove.PlayerMoveType": [
@@ -146997,16 +148161,19 @@
 			"value": 4
 		}
 	],
-	"System.Base64FormattingOptions": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "InsertLineBreaks",
-			"value": 1
-		}
-	],
+	"System.Base64FormattingOptions": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "InsertLineBreaks",
+				"value": 1
+			}
+		]
+	},
 	"via.motion.RootPlayMode": [
 		{
 			"name": "None",
@@ -147795,6 +148962,10 @@
 		{
 			"name": "NUM",
 			"value": 6
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"via.network.error.CauseSession": [
@@ -148155,6 +149326,10 @@
 	],
 	"app.ropeway.enemy.em9100.tracks.Em9100ColliderTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Attack_Punch_R",
 			"value": 7
 		},
@@ -148426,6 +149601,10 @@
 		}
 	],
 	"app.ropeway.gamemastering.SkillManager.SelectSkillPreset": [
+		{
+			"name": "None",
+			"value": -1
+		},
 		{
 			"name": "PresetA",
 			"value": 0
@@ -148717,11 +149896,67 @@
 	],
 	"app.ropeway.UpdateOrderGroup.Phase": [
 		{
+			"name": "FASTEST",
+			"value": -115
+		},
+		{
+			"name": "HeadSystem",
+			"value": -114
+		},
+		{
+			"name": "Screen",
+			"value": -94
+		},
+		{
+			"name": "Scene",
+			"value": -89
+		},
+		{
+			"name": "Map",
+			"value": -83
+		},
+		{
+			"name": "Positioning",
+			"value": -70
+		},
+		{
+			"name": "EnemyManage",
+			"value": -65
+		},
+		{
+			"name": "EnemyControl",
+			"value": -62
+		},
+		{
+			"name": "PlayerManage",
+			"value": -54
+		},
+		{
+			"name": "PlayerControl",
+			"value": -50
+		},
+		{
+			"name": "CameraControl",
+			"value": -42
+		},
+		{
+			"name": "TailSystem",
+			"value": -32
+		},
+		{
+			"name": "Free",
+			"value": -15
+		},
+		{
 			"name": "LATEST",
 			"value": 120
 		}
 	],
 	"app.ropeway.DialogListenerType": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "ALL_SURVIVORS",
 			"value": 0
@@ -149121,7 +150356,44 @@
 			"value": 0
 		}
 	],
-	"app.ropeway.UpdateOrderGroup.PlayerControlPhase": [],
+	"app.ropeway.UpdateOrderGroup.PlayerControlPhase": [
+		{
+			"name": "FASTEST",
+			"value": -50
+		},
+		{
+			"name": "Condition",
+			"value": -49
+		},
+		{
+			"name": "Think",
+			"value": -48
+		},
+		{
+			"name": "Controller",
+			"value": -47
+		},
+		{
+			"name": "Weapon",
+			"value": -46
+		},
+		{
+			"name": "Twist",
+			"value": -45
+		},
+		{
+			"name": "IKFit",
+			"value": -44
+		},
+		{
+			"name": "SessionManager",
+			"value": -43
+		},
+		{
+			"name": "LATEST",
+			"value": -42
+		}
+	],
 	"app.ropeway.camera.CameraTwirlType": [
 		{
 			"name": "CONSTANT",
@@ -149191,6 +150463,14 @@
 		}
 	],
 	"app.escape.level.TimeShockManager.TimeCondition": [
+		{
+			"name": "Debug",
+			"value": -2
+		},
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "GameStarted",
 			"value": 0
@@ -149495,6 +150775,10 @@
 		}
 	],
 	"app.ropeway.EnergyCrateRewardUserData.MastermindRewardType": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "DAMAGE_BUFF",
 			"value": 0
@@ -150012,6 +151296,18 @@
 	],
 	"via.SharePlayControllerMode": [
 		{
+			"name": "Disable",
+			"value": -1
+		},
+		{
+			"name": "Failed",
+			"value": -2
+		},
+		{
+			"name": "Invalid",
+			"value": -3
+		},
+		{
 			"name": "WatchingHostPlay",
 			"value": 0
 		},
@@ -150057,6 +151353,10 @@
 		}
 	],
 	"app.ropeway.enemy.em3000.RequestSetID": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "PRESS_SURVIVOR",
 			"value": 0
@@ -150626,6 +151926,10 @@
 		{
 			"name": "EV901",
 			"value": 20901
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"app.ropeway.PlayerMessageType": [
@@ -150939,6 +152243,10 @@
 		}
 	],
 	"app.ropeway.enemy.tracks.Em4400ColliderTrack.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Press",
 			"value": 0
@@ -154156,6 +155464,10 @@
 	],
 	"app.ropeway.gamemastering.RankUpRewardUserData.UnlockedType": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "EquipmentCost",
 			"value": 0
 		},
@@ -154243,6 +155555,10 @@
 		}
 	],
 	"app.ropeway.survivor.player.PlayerFacialController.SituationMode": [
+		{
+			"name": "NONE",
+			"value": -1
+		},
 		{
 			"name": "DEAD",
 			"value": 0
@@ -154646,6 +155962,10 @@
 		{
 			"name": "MAX",
 			"value": 37
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"app.ropeway.enemy.em7200.Em7200Think.WallJumpStateEnum": [
@@ -154932,6 +156252,10 @@
 	],
 	"app.ropeway.gamemastering.EnergyCrateManager.DropItemType": [
 		{
+			"name": "INVALID",
+			"value": -1
+		},
+		{
 			"name": "WEAPON",
 			"value": 0
 		},
@@ -155154,6 +156478,10 @@
 	],
 	"app.ropeway.camera.PlayerCameraController.RegardStatusType": [
 		{
+			"name": "INVALID",
+			"value": -1
+		},
+		{
 			"name": "ORDINARY",
 			"value": 0
 		},
@@ -155201,6 +156529,10 @@
 		}
 	],
 	"app.ropeway.AssetPackagePair.ClassType": [
+		{
+			"name": "UNSET",
+			"value": -1
+		},
 		{
 			"name": "PLAYER",
 			"value": 0
@@ -155886,7 +157218,32 @@
 			"value": 5
 		}
 	],
-	"app.ropeway.UpdateOrderGroup.PositioningPhase": [],
+	"app.ropeway.UpdateOrderGroup.PositioningPhase": [
+		{
+			"name": "FASTEST",
+			"value": -70
+		},
+		{
+			"name": "Press",
+			"value": -69
+		},
+		{
+			"name": "GroundFixer",
+			"value": -68
+		},
+		{
+			"name": "TransformInterpolator",
+			"value": -67
+		},
+		{
+			"name": "StayAreaController",
+			"value": -66
+		},
+		{
+			"name": "LATEST",
+			"value": -65
+		}
+	],
 	"app.escape.parameter.ParameterRegisterResult": [
 		{
 			"name": "Success",
@@ -156484,6 +157841,10 @@
 		}
 	],
 	"app.ropeway.gui.SubMenuSlotBehavior.SlotNo": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Item00",
 			"value": 0
@@ -157186,6 +158547,10 @@
 		}
 	],
 	"app.ropeway.NpcDefine.NPCType": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "LEON",
 			"value": 0
@@ -158791,6 +160156,10 @@
 	],
 	"app.ropeway.Costume": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Default",
 			"value": 0
 		},
@@ -159067,6 +160436,10 @@
 		{
 			"name": "CF255",
 			"value": 10255
+		},
+		{
+			"name": "Invalid",
+			"value": -1
 		}
 	],
 	"via.hid.hmd.Morpheus.VrModeStatusCheckTiming": [
@@ -159797,6 +161170,10 @@
 	],
 	"app.ropeway.enemy.tracks.Em7000DecalTrack.ColliderGroup": [
 		{
+			"name": "Invalid",
+			"value": -1
+		},
+		{
 			"name": "Press",
 			"value": 0
 		},
@@ -159837,6 +161214,26 @@
 		{
 			"name": "Nothing",
 			"value": 0
+		},
+		{
+			"name": "NotSupported",
+			"value": -1
+		},
+		{
+			"name": "InvalidParam",
+			"value": -2
+		},
+		{
+			"name": "InvalidState",
+			"value": -3
+		},
+		{
+			"name": "NotRunning",
+			"value": -4
+		},
+		{
+			"name": "UnexpectedFatal",
+			"value": -255
 		}
 	],
 	"app.ropeway.enemy.em5500.Em5500TentacleController.TentacleAttackStatus": [
@@ -159873,7 +161270,28 @@
 			"value": 7
 		}
 	],
-	"app.ropeway.MasterMaterialLoader.Type": [],
+	"app.ropeway.MasterMaterialLoader.Type": [
+		{
+			"name": "Init",
+			"value": -1
+		},
+		{
+			"name": "Enemy",
+			"value": -2
+		},
+		{
+			"name": "Player",
+			"value": -3
+		},
+		{
+			"name": "UI",
+			"value": -4
+		},
+		{
+			"name": "SystemShader",
+			"value": -5
+		}
+	],
 	"app.ropeway.gui.EscapeDialogueGuiBehavior.Result": [
 		{
 			"name": "YES",
@@ -160008,7 +161426,52 @@
 			"value": 22
 		}
 	],
-	"app.ropeway.UpdateOrderGroup.CameraControlPhase": [],
+	"app.ropeway.UpdateOrderGroup.CameraControlPhase": [
+		{
+			"name": "FASTEST",
+			"value": -42
+		},
+		{
+			"name": "Fixed",
+			"value": -41
+		},
+		{
+			"name": "Player",
+			"value": -40
+		},
+		{
+			"name": "Light",
+			"value": -39
+		},
+		{
+			"name": "RailUserCurve",
+			"value": -38
+		},
+		{
+			"name": "FilterParam",
+			"value": -37
+		},
+		{
+			"name": "FilterLayer",
+			"value": -36
+		},
+		{
+			"name": "FilterApply",
+			"value": -35
+		},
+		{
+			"name": "Main",
+			"value": -34
+		},
+		{
+			"name": "Mixer",
+			"value": -33
+		},
+		{
+			"name": "LATEST",
+			"value": -32
+		}
+	],
 	"app.ropeway.gui.LeaderboardGuiBehavior.LeaderboardGuiCategory": [
 		{
 			"name": "Mastermind",
@@ -160147,6 +161610,10 @@
 		}
 	],
 	"app.ropeway.gui.SubMenuCommandBehavior.CommandType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Use",
 			"value": 0
@@ -161126,6 +162593,10 @@
 		{
 			"name": "UseSkill",
 			"value": 6
+		},
+		{
+			"name": "Unset",
+			"value": -1
 		}
 	],
 	"via.movie.Movie.PlayState": [
@@ -161455,6 +162926,10 @@
 		}
 	],
 	"app.ropeway.gui.RoomSettingBehavior.KICKHINTS": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "SV1",
 			"value": 0
@@ -162000,6 +163475,10 @@
 	],
 	"app.ropeway.rogue.RogueDefine.GameMode": [
 		{
+			"name": "None",
+			"value": -1
+		},
+		{
 			"name": "Short",
 			"value": 0
 		},
@@ -162360,6 +163839,14 @@
 	],
 	"via.SharePlayConnectionStatus": [
 		{
+			"name": "Disable",
+			"value": -1
+		},
+		{
+			"name": "Failed",
+			"value": -2
+		},
+		{
 			"name": "Dormant",
 			"value": 0
 		},
@@ -162464,6 +163951,10 @@
 	],
 	"app.ropeway.gui.RoomSettingBehavior.CURSOR": [
 		{
+			"name": "INVALID",
+			"value": -1
+		},
+		{
 			"name": "PERMISSION",
 			"value": 0
 		},
@@ -162547,6 +164038,10 @@
 		}
 	],
 	"app.ropeway.survivor.fsmv2.condition.CheckSubMenuExecutedCommandType.ExecutedCommandType": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "ByMotion",
 			"value": 0
@@ -162749,6 +164244,10 @@
 		}
 	],
 	"app.ropeway.enemy.tracks.Em4000ColliderTrack.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Press",
 			"value": 0
@@ -163252,6 +164751,14 @@
 		{
 			"name": "Auto",
 			"value": 0
+		},
+		{
+			"name": "SystemMaxOffset",
+			"value": -128
+		},
+		{
+			"name": "System",
+			"value": -1
 		},
 		{
 			"name": "Slot",
@@ -163928,53 +165435,60 @@
 			"value": 7
 		}
 	],
-	"System.Reflection.ParameterAttributes": [
+	"System.Reflection.ParameterAttributes": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "In",
+				"value": 1
+			},
+			{
+				"name": "Out",
+				"value": 2
+			},
+			{
+				"name": "Lcid",
+				"value": 4
+			},
+			{
+				"name": "Retval",
+				"value": 8
+			},
+			{
+				"name": "Optional",
+				"value": 16
+			},
+			{
+				"name": "HasDefault",
+				"value": 4096
+			},
+			{
+				"name": "HasFieldMarshal",
+				"value": 8192
+			},
+			{
+				"name": "Reserved3",
+				"value": 16384
+			},
+			{
+				"name": "Reserved4",
+				"value": 32768
+			},
+			{
+				"name": "ReservedMask",
+				"value": 61440
+			}
+		]
+	},
+	"app.ropeway.rogue.RogueDefine.ItemDropTableNo": [
 		{
 			"name": "None",
-			"value": 0
+			"value": -1
 		},
-		{
-			"name": "In",
-			"value": 1
-		},
-		{
-			"name": "Out",
-			"value": 2
-		},
-		{
-			"name": "Lcid",
-			"value": 4
-		},
-		{
-			"name": "Retval",
-			"value": 8
-		},
-		{
-			"name": "Optional",
-			"value": 16
-		},
-		{
-			"name": "HasDefault",
-			"value": 4096
-		},
-		{
-			"name": "HasFieldMarshal",
-			"value": 8192
-		},
-		{
-			"name": "Reserved3",
-			"value": 16384
-		},
-		{
-			"name": "Reserved4",
-			"value": 32768
-		},
-		{
-			"name": "ReservedMask",
-			"value": 61440
-		}
-	],
-	"app.ropeway.rogue.RogueDefine.ItemDropTableNo": [
 		{
 			"name": "Invalid",
 			"value": 0
@@ -164718,40 +166232,43 @@
 			"value": 160
 		}
 	],
-	"System.Runtime.CompilerServices.MethodImplOptions": [
-		{
-			"name": "Unmanaged",
-			"value": 4
-		},
-		{
-			"name": "NoInlining",
-			"value": 8
-		},
-		{
-			"name": "ForwardRef",
-			"value": 16
-		},
-		{
-			"name": "Synchronized",
-			"value": 32
-		},
-		{
-			"name": "NoOptimization",
-			"value": 64
-		},
-		{
-			"name": "PreserveSig",
-			"value": 128
-		},
-		{
-			"name": "AggressiveInlining",
-			"value": 256
-		},
-		{
-			"name": "InternalCall",
-			"value": 4096
-		}
-	],
+	"System.Runtime.CompilerServices.MethodImplOptions": {
+		"flags": true,
+		"values": [
+			{
+				"name": "Unmanaged",
+				"value": 4
+			},
+			{
+				"name": "NoInlining",
+				"value": 8
+			},
+			{
+				"name": "ForwardRef",
+				"value": 16
+			},
+			{
+				"name": "Synchronized",
+				"value": 32
+			},
+			{
+				"name": "NoOptimization",
+				"value": 64
+			},
+			{
+				"name": "PreserveSig",
+				"value": 128
+			},
+			{
+				"name": "AggressiveInlining",
+				"value": 256
+			},
+			{
+				"name": "InternalCall",
+				"value": 4096
+			}
+		]
+	},
 	"app.ropeway.enemy.em5500.RoleMotionID.DeadIdle": [
 		{
 			"name": "DEAD_IDLE_00",
@@ -164815,6 +166332,10 @@
 		}
 	],
 	"app.ropeway.camera.CameraTargetType": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "OBJECT",
 			"value": 0
@@ -165003,6 +166524,10 @@
 		}
 	],
 	"app.ropeway.SurvivorDefine.Costume": [
+		{
+			"name": "Invalid",
+			"value": -1
+		},
 		{
 			"name": "Default",
 			"value": 0
@@ -165315,6 +166840,10 @@
 		}
 	],
 	"app.ropeway.survivor.player.PlayerFacialController.BreathingMode": [
+		{
+			"name": "NONE",
+			"value": -1
+		},
 		{
 			"name": "RUN",
 			"value": 0
@@ -165856,7 +167385,12 @@
 			"value": 3
 		}
 	],
-	"app.ropeway.track.FootStepTrack.ColliderGroup": [],
+	"app.ropeway.track.FootStepTrack.ColliderGroup": [
+		{
+			"name": "Invalid",
+			"value": -1
+		}
+	],
 	"app.ropeway.gimmick.action.GimmickSafeDoor.FeedbackType": [
 		{
 			"name": "ENTER",
@@ -166149,16 +167683,19 @@
 			"value": 1
 		}
 	],
-	"System.Globalization.TimeSpanStyles": [
-		{
-			"name": "None",
-			"value": 0
-		},
-		{
-			"name": "AssumeNegative",
-			"value": 1
-		}
-	],
+	"System.Globalization.TimeSpanStyles": {
+		"flags": true,
+		"values": [
+			{
+				"name": "None",
+				"value": 0
+			},
+			{
+				"name": "AssumeNegative",
+				"value": 1
+			}
+		]
+	},
 	"via.motion.script.FootEffectController.JointPartsType": [
 		{
 			"name": "Foot",
@@ -166252,6 +167789,10 @@
 		}
 	],
 	"app.ropeway.DialogSpeakerType": [
+		{
+			"name": "INVALID",
+			"value": -1
+		},
 		{
 			"name": "MASTERMIND",
 			"value": 0

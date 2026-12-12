@@ -2,7 +2,7 @@
 import struct
 from pathlib import PureWindowsPath
 
-from file_handlers.tex.tex_file import TexFile, TEX_MAGIC
+from file_handlers.tex.tex_file import TexFile, TEX_MAGIC, natural_mip_layout
 from file_handlers.uvs.uvs_file import UvsFile
 
 
@@ -67,30 +67,30 @@ def convert_tex(raw):
     h = tex.header
     if h.image_count != 1 or h.depth != 1 or h.cubemap_marker:
         raise ValueError('Only single-image 2D effect textures are supported')
-    if min(h.width, h.height) <= 0 or not h.bits_per_pixel:
+    if min(h.width, h.height) <= 0:
         raise ValueError('Invalid TEX dimensions or format')
-    if not 1 <= h.mip_count <= 15 or h.mip_header_size != 16 * h.mip_count:
+    if not 1 <= h.mip_count <= 15 or raw[15] != 16 * h.mip_count:
         raise ValueError('Invalid mip count or table size')
     offset = 40 + 16 * h.mip_count
-    if tex.mips[0].offset != offset or not (tex.packed_mips or tex._has_unpacked_mip_payload()):
+    if tex.mips[0].offset != offset:
         raise ValueError('Incomplete or nonresident TEX payload')
     chunks, table = [], []
     for level, entry in enumerate(tex.mips):
-        mip = tex.get_mip_map_data(level)
-        size, pitch, _ = tex._expected_mip_layout(mip.width, mip.height)
-        if len(mip.data) != size or entry.pitch < pitch:
+        mip = tex.read_mip_level(level)
+        size, pitch, _ = natural_mip_layout(h.format, max(1, h.width >> level), max(1, h.height >> level))
+        if len(mip) != size or entry.pitch < pitch:
             raise ValueError(f'Incomplete texture mip {level}')
         table.append(struct.pack('<qii', offset, pitch, size))
-        chunks.append(mip.data)
+        chunks.append(mip)
         offset += size
     header = struct.pack('<IihhhBBiiIi', TEX_MAGIC, 28, h.width, h.height, 1, 1,
                          h.mip_count * 16, h.format, -1, 0, 256)
     result = header + bytes(8) + b''.join(table + chunks)
     check = TexFile()
-    if not check.read(result, 28) or not check._has_unpacked_mip_payload():
+    if not check.read(result, 28):
         raise ValueError('Invalid Rise TEX payload')
     for level, chunk in enumerate(chunks):
-        if check.get_mip_map_data(level).data != chunk:
+        if check.read_mip_level(level) != chunk:
             raise ValueError(f'Changed pixels in texture mip {level}')
     return result
 
@@ -174,7 +174,7 @@ def audit_render_assets(document, read):
                 if name and name not in meshes:
                     raw = load(name, '.2109148288')
                     obj = MeshFile()
-                    if not obj.read(raw, file_version=2109148288, read_extras=True, game='MHRise'):
+                    if not obj.read(raw, file_version=2109148288, game='MHRise'):
                         raise ValueError(f'Invalid Rise mesh {name}')
                     validate_rise_buffers(raw, obj)
                     meshes[name] = obj.material_names
@@ -201,8 +201,9 @@ def audit_render_assets(document, read):
             if entry.offset < 40 + 16 * len(tex.mips) or entry.offset + entry.size > len(raw):
                 raise ValueError(f'{path}: invalid texture mip offset')
             image, level = divmod(index, tex.header.mip_count)
-            mip = tex.get_mip_map_data(level, image)
-            if len(mip.data) != tex._expected_mip_layout(mip.width, mip.height)[0]:
+            h = tex.header
+            size, _, _ = natural_mip_layout(h.format, max(1, h.width >> level), max(1, h.height >> level))
+            if len(tex.read_mip_level(level, image)) != size * h.slice_count(level):
                 raise ValueError(f'{path}: incomplete texture mip {level}')
     return {'uvs': len(atlases), 'tex': len(textures), 'mesh': len(meshes), 'mdf': len(materials),
             'uvar': len(variables)}

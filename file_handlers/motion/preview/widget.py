@@ -94,11 +94,10 @@ class MotListPreviewWidget(QWidget):
         self.playback.set_frame_driver(
             self.viewport.set_frame_callback,
         )
-        self.viewport.render_failure.connect(
-            self._on_render_failure,
-            Qt.ConnectionType.QueuedConnection,
-        )
         self._materials = MeshMaterialCollection(self.viewport, parent=self)
+        from file_handlers.mesh.scene_lit import SceneDevicePreview
+        self._device_preview = SceneDevicePreview(self.viewport, self._materials, self)
+        self._device_preview.set_active(True)
         self.viewport.texture_quality_changed.connect(
             self._materials.set_texture_quality
         )
@@ -289,7 +288,8 @@ class MotListPreviewWidget(QWidget):
         self.motion_changed.emit(motion)
         self.controller.clear()
         try:
-            if self._using_source_rig or self._target is None:
+            target = None if self._using_source_rig else self._target
+            if target is None:
                 rig = rig_from_motion_skeleton(
                     motion,
                     scale=self.evaluation_profile.source_preview_scale,
@@ -298,9 +298,11 @@ class MotListPreviewWidget(QWidget):
                 scale = ", ".join(f"{value:g}" for value in self.evaluation_profile.source_preview_scale)
                 rig_description = self.tr("MOT source skeleton (profile scale {scale})").format(scale=scale)
             else:
-                rig = self._target.rig
-                rig_description = self._target.label
+                rig = target.rig
+                rig_description = target.label
             self.rig_label.setText(rig_description)
+            has_mesh = target is not None and (target.mesh is not None or bool(target.parts))
+            self.viewport.refuse_game_lighting("" if has_mesh else self.tr("Load a mesh for Game lighting."))
             if not self.controller.load(
                 motion,
                 rig,
@@ -323,11 +325,11 @@ class MotListPreviewWidget(QWidget):
         self._target = target
         self._using_source_rig = False
         if target.parts:
-            resource_cache, upload_cache = {}, {}
+            resource_cache = {}
             for part in target.parts:
                 session = MeshMaterialSession(
                     part.handler, explicit_mdf_path=part.mdf_path,
-                    material_scope=part.key, resource_cache=resource_cache, upload_cache=upload_cache,
+                    material_scope=part.key, resource_cache=resource_cache,
                     parse_in_subprocess=False,
                     texture_quality=self._materials.texture_quality, parent=self._materials)
                 self._materials.add(part.key, session)
@@ -469,16 +471,11 @@ class MotListPreviewWidget(QWidget):
         self._scene_renderer.clear(reset_camera=True)
         self.status_label.setText(message)
 
-    def _on_render_failure(self, message: str) -> None:
-        if not self._cleaned:
-            self._clear_scene(
-                self.tr("Material preview failed: {error}").format(error=message)
-            )
-
     def cleanup(self) -> None:
         if self._cleaned:
             return
         self._cleaned = True
+        self._device_preview.set_active(False)
         self.playback.cleanup()
         self._materials.clear()
         self.viewport.cleanup()

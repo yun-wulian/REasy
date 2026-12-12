@@ -1,23 +1,67 @@
+from functools import partial
 import os
+from pathlib import Path
+import weakref
 
 from PySide6.QtWidgets import (
 	QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-	QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QComboBox,
-	QGroupBox, QGridLayout, QCheckBox, QSpinBox, QSplitter, QTabWidget, QSizePolicy, QColorDialog,
-	QMessageBox, QToolButton, QStyle, QStackedWidget
+	QTableWidget, QTableWidgetItem, QTableView, QHeaderView, QAbstractItemView, QComboBox,
+	QGroupBox, QGridLayout, QCheckBox, QSpinBox, QSplitter, QTabWidget, QSizePolicy,
+	QMessageBox, QFrame
 )
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap, QPolygon
-from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt, Signal, QSize, QPoint
-from utils.hash_util import murmur3_hash_utf16le
-from utils.number_format import format_display_value
-from .mdf_clipboard import MdfClipboard
-from .mdf_template_manager import MdfTemplateManager
-from ui.mdf_template_export_dialog import MdfTemplateExportDialog
-from ui.widgets_utils import get_color_preview_brush
+lazy from PySide6.QtGui import QPixmap
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt, Signal
+lazy from file_handlers.mesh.material_resolver import MeshMaterialResolver
+lazy from file_handlers.mmtr.material_context import MaterialInstanceContext
+lazy from file_handlers.mmtr.material_family import bind_drawn_master, drawn_master, parsed_master
+lazy from file_handlers.mmtr.material_usage import native_input_usage
+lazy from file_handlers.mmtr.mmtr_viewer import ObjectScope, open_master_for_object
+lazy from file_handlers.mmtr.parsed_files import Lease
+lazy from ui.background_jobs import BackgroundJobs
+lazy from file_handlers.tex.qt_image_utils import decode_tex_bytes_to_qpixmap
+lazy from file_handlers.tex.texture_quality import DEFAULT_TEXTURE_QUALITY, choose_texture_mip
+lazy from utils.enum_manager import EnumDefinitionError
+lazy from utils.hash_util import murmur3_hash_utf16le
+lazy from utils.resource_file_utils import resource_context_for_handler, resource_path_key, resource_version_from_path
+lazy from .mdf_clipboard import MdfClipboard
+lazy from .mdf_file import (SHADING_TYPE_ENUM, GpbfHeader, MatData, MaterialFlagError, ParamHeader, ShadingTypeError,
+    TexHeader, material_flag_layout, material_shading_types)
+lazy from .mdf_template_manager import MdfTemplateManager
+lazy from ui.mdf_template_export_dialog import MdfTemplateExportDialog
+lazy from ui.mdf_template_manager_dialog import MdfTemplateManagerDialog
+lazy from ui.icons import line_icon
+lazy from ui.styles import current_colors, set_style_role
+lazy from ui.editor_widgets import editor_strip, search_field, styled_label, tool_button
+lazy from .material_graph import MdfMaterialGraph, layer_color_channel, pick_parameter_color
+lazy from .parameter_model import MdfParameterModel
+lazy from .texture_list import MdfTextureList
+lazy from .texture_paths import TexturePathCompleter, TexturePathDelegate
 
 
 COPY_MATERIALS_TITLE = QT_TRANSLATE_NOOP("MdfViewer", "Copy Materials")
 EXPORT_TEMPLATE_TITLE = QT_TRANSLATE_NOOP("MdfViewer", "Export Template")
+
+
+def _master_loader(handler, found: dict):
+	def load(path):
+		if found.get(path) is None:
+			found[path] = MeshMaterialResolver._resolve_resource(handler, path)
+		return found[path]
+	return load
+
+
+def _load_master(handler, game: str, path: str, found: dict):
+	parsed, lease = {}, Lease()
+
+	def master(resource, data):
+		parsed[resource] = lease.parsed(resource, data, parsed_master, game, resource_version_from_path(resource, "mmtr"),
+				resource)
+		return parsed[resource]
+	try:
+		native_input_usage(drawn_master(path, _master_loader(handler, found), master)[0])
+	finally:
+		lease.close()
+	return found, parsed
 
 
 class MdfViewer(QWidget):
@@ -29,7 +73,11 @@ class MdfViewer(QWidget):
 		self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
 		self.handler = handler
 		self._modified = False
-		self._current_index = -1  # Currently displayed material index
+		self._current_index = -1
+		self._masters = {}
+		self._loading_master = None
+		self._master_jobs = BackgroundJobs(self)
+		self._texture_preview_cache = {}
 		self._setup_ui()
 		self._populate()
 
@@ -69,16 +117,20 @@ class MdfViewer(QWidget):
 
 	def _setup_ui(self):
 		layout = QVBoxLayout(self)
-		layout.setContentsMargins(8, 8, 8, 8)
+		layout.setContentsMargins(0, 0, 0, 0)
+		layout.setSpacing(0)
 		self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
-		head = QHBoxLayout()
-		head.addWidget(QLabel("MDF Version:"))
+		header, head = editor_strip()
+		version_label = styled_label("MDF Version:", tone="muted")
+		head.addWidget(version_label)
 		self.version_edit = QLineEdit()
 		self.version_edit.setReadOnly(False)
 		self.version_edit.setMaximumWidth(80)
+		set_style_role(self.version_edit, mono=True)
 		self.version_edit.textChanged.connect(self._on_version_changed)
 		head.addWidget(self.version_edit)
+		head.addSpacing(8)
 		self.meshlet_check = QCheckBox(self.tr("Meshlet Material"))
 		self.meshlet_check.setToolTip(
 			self.tr("Sets bit 0 of the MDF header options field.")
@@ -86,61 +138,38 @@ class MdfViewer(QWidget):
 		self.meshlet_check.stateChanged.connect(self._on_meshlet_changed)
 		head.addWidget(self.meshlet_check)
 		head.addStretch(1)
-		layout.addLayout(head)
+		layout.addWidget(header)
 
 		splitter = QSplitter()
 		splitter.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-		layout.addWidget(splitter)
+		body = QVBoxLayout()
+		body.setContentsMargins(6, 6, 6, 6)
+		body.addWidget(splitter)
+		layout.addLayout(body, 1)
 
 		left_panel = QWidget()
 		left_v = QVBoxLayout(left_panel)
-		flt = QHBoxLayout()
-		flt.setSpacing(6)
-		self.filter_edit = QLineEdit()
+		left_v.setContentsMargins(0, 0, 0, 0)
+		left_v.setSpacing(0)
+		toolbar_strip, toolbar = editor_strip("header", margins=(4, 3, 4, 3), spacing=2)
+		self.filter_edit = search_field(QLineEdit())
 		self.filter_edit.setPlaceholderText(self.tr("Filter materials..."))
 		self.filter_edit.textChanged.connect(self._on_filter_changed)
-		flt.addWidget(self.filter_edit, 1)
-		flt.addStretch()
-		left_v.addLayout(flt)
-
-		toolbar = QHBoxLayout()
-		toolbar.setSpacing(4)
-		self.add_btn = self._create_material_tool_button(
-			self._make_toolbar_icon("add", QColor(74, 144, 226)),
-			self.tr("Add a new material"),
-			self.tr("Add"),
-			self._on_add_material,
-		)
-		self.del_btn = self._create_material_tool_button(
-			QStyle.SP_TrashIcon,
-			self.tr("Delete selected material(s)"),
-			self.tr("Delete"),
-			self._on_delete_material,
-		)
-		self.copy_btn = self._create_material_tool_button(
-			self._make_toolbar_icon("copy", QColor(95, 185, 125)),
-			self.tr("Copy selected material(s) to clipboard"),
-			self.tr("Copy"),
-			self._on_copy_materials,
-		)
-		self.paste_btn = self._create_material_tool_button(
-			self._make_toolbar_icon("paste", QColor(255, 193, 79)),
-			self.tr("Paste material(s) from clipboard"),
-			self.tr("Paste"),
-			self._on_paste_materials,
-		)
-		self.export_btn = self._create_material_tool_button(
-			self._make_toolbar_icon("export", QColor(153, 102, 255)),
-			self.tr("Export selected material as template"),
-			self.tr("Export"),
-			self._on_export_material,
-		)
-		self.template_btn = self._create_material_tool_button(
-			self._make_toolbar_icon("templates", QColor(233, 89, 80)),
-			self.tr("Open the MDF template manager"),
-			self.tr("Templates"),
-			self._open_template_manager,
-		)
+		self.add_btn = tool_button("add", self.tr("Add a new material"), self._on_add_material)
+		self.add_btn.setText(self.tr("Add"))
+		self.del_btn = tool_button("delete", self.tr("Delete selected material(s)"), self._on_delete_material)
+		self.del_btn.setText(self.tr("Delete"))
+		self.copy_btn = tool_button("copy", self.tr("Copy selected material(s) to clipboard"), self._on_copy_materials)
+		self.copy_btn.setText(self.tr("Copy"))
+		self.paste_btn = tool_button("paste", self.tr("Paste material(s) from clipboard"), self._on_paste_materials)
+		self.paste_btn.setText(self.tr("Paste"))
+		self.export_btn = tool_button("export", self.tr("Export selected material as template"), self._on_export_material)
+		self.export_btn.setText(self.tr("Export"))
+		self.template_btn = tool_button("template", self.tr("Open the MDF template manager"), self._open_template_manager)
+		self.template_btn.setText(self.tr("Templates"))
+		self.textures_btn = tool_button("image", self.tr(
+			"List every texture the materials use and where the game finds it"), self._open_texture_list)
+		self.textures_btn.setText(self.tr("Textures"))
 		for btn in (
 			self.add_btn,
 			self.del_btn,
@@ -148,10 +177,15 @@ class MdfViewer(QWidget):
 			self.paste_btn,
 			self.export_btn,
 			self.template_btn,
+			self.textures_btn,
 		):
 			toolbar.addWidget(btn)
 		toolbar.addStretch(1)
-		left_v.addLayout(toolbar)
+		left_v.addWidget(toolbar_strip)
+		filter_row = QHBoxLayout()
+		filter_row.setContentsMargins(0, 4, 0, 4)
+		filter_row.addWidget(self.filter_edit)
+		left_v.addLayout(filter_row)
 		self.materials_table = QTableWidget(0, 1)
 		self.materials_table.setHorizontalHeaderLabels([self.tr("Materials")])
 		self.materials_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
@@ -163,165 +197,156 @@ class MdfViewer(QWidget):
 		splitter.addWidget(left_panel)
 
 		self.tabs = QTabWidget()
-		self.tabs.currentChanged.connect(self._on_tab_changed)
 		splitter.addWidget(self.tabs)
 		splitter.setStretchFactor(0, 1)
 		splitter.setStretchFactor(1, 3)
 
+		self._texture_completer = TexturePathCompleter(self.handler, self)
+		self.material_graph = MdfMaterialGraph(texture_completer=self._texture_completer)
+		self.material_graph.material_changed.connect(self._on_graph_material_changed)
+		self.material_graph_tab_idx = self.tabs.addTab(
+			self.material_graph, self.tr("Material Graph")
+		)
+
 		overview = QWidget()
 		ov = QGridLayout(overview)
-		ov.addWidget(QLabel("Material Name"), 0, 0)
+		ov.setContentsMargins(8, 8, 8, 8)
+		ov.setHorizontalSpacing(8)
+		ov.setVerticalSpacing(6)
+		ov.addWidget(styled_label("Material Name", tone="muted"), 0, 0)
 		self.matname_edit = QLineEdit()
 		self.matname_edit.textChanged.connect(self._on_matname_changed)
 		ov.addWidget(self.matname_edit, 0, 1)
-		ov.addWidget(QLabel("Name Hash"), 0, 2)
+		ov.addWidget(styled_label("Name Hash", tone="muted"), 0, 2)
 		self.matname_hash_label = QLabel("0x00000000")
+		self.matname_hash_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+		set_style_role(self.matname_hash_label, mono=True)
 		ov.addWidget(self.matname_hash_label, 0, 3)
-		ov.addWidget(QLabel("mmtrPath"), 1, 0)
+		ov.addWidget(styled_label("mmtrPath", tone="muted"), 1, 0)
 		self.mmtr_edit = QLineEdit()
 		self.mmtr_edit.textChanged.connect(self._on_mmtr_changed)
-		ov.addWidget(self.mmtr_edit, 1, 1, 1, 3)
-		ov.addWidget(QLabel("ShaderType"), 2, 0)
+		ov.addWidget(self.mmtr_edit, 1, 1, 1, 2)
+		self.edit_shader_button = QPushButton(self.tr("Edit Shader…"))
+		self.edit_shader_button.setIcon(line_icon("edit"))
+		self.edit_shader_button.setToolTip(self.tr(
+			"Open this material's master material in the material editor, for this object only or for every object "
+			"using it."))
+		self.edit_shader_button.clicked.connect(self._edit_shader)
+		ov.addWidget(self.edit_shader_button, 1, 3)
+		ov.addWidget(styled_label("ShaderType", tone="muted"), 2, 0)
 		self.shader_combo = QComboBox()
-		self._shader_names = [
-			"Standard","Decal","DecalWithMetallic","DecalNRMR","Transparent","Distortion",
-			"PrimitiveMesh","PrimitiveSolidMesh","Water","SpeedTree","GUI","GUIMesh",
-			"GUIMeshTransparent","ExpensiveTransparent","Forward","RenderTarget","PostProcess",
-			"PrimitiveMaterial","PrimitiveSolidMaterial","SpineMaterial","ReflectiveTransparent"
-		]
-		self.shader_combo.addItems(self._shader_names)
+		self._shading_types = self._read_shading_types()
 		self.shader_combo.currentIndexChanged.connect(self._on_shader_changed)
 		ov.addWidget(self.shader_combo, 2, 1)
-		self.bake_texture_label = QLabel("BakeTextureArraySize")
+		self.bake_texture_label = styled_label("BakeTextureArraySize", tone="muted")
 		ov.addWidget(self.bake_texture_label, 3, 0)
 		self.bake_texture_spin = QSpinBox()
 		self.bake_texture_spin.setRange(0, 2147483647)
 		self.bake_texture_spin.valueChanged.connect(self._on_bake_texture_changed)
 		ov.addWidget(self.bake_texture_spin, 3, 1)
-		self.ukn_label = QLabel("Unknown 64")
+		self.ukn_label = styled_label(self.tr("Material flags 2"), tone="muted")
 		ov.addWidget(self.ukn_label, 3, 2)
 		self.ukn_edit = QLineEdit()
 		self.ukn_edit.setPlaceholderText("0 (or 0x...)" )
 		self.ukn_edit.textChanged.connect(self._on_ukn_changed)
 		ov.addWidget(self.ukn_edit, 3, 3)
 		self.flags_group = QGroupBox("Material Flags")
-		fg = QGridLayout(self.flags_group)
-		self._flags1_names = [
-			"BaseTwoSideEnable","BaseAlphaTestEnable","ShadowCastDisable","VertexShaderUsed",
-			"EmissiveUsed","TessellationEnable","EnableIgnoreDepth","AlphaMaskUsed",
-			"ForcedTwoSideEnable","TwoSideEnable"
-		]
-		self.flags1_checks = [QCheckBox(n) for n in self._flags1_names]
-		for i, cb in enumerate(self.flags1_checks):
-			cb.stateChanged.connect(self._on_flags_changed)
-			fg.addWidget(cb, 0 + (i // 5), i % 5)
-		self.transparent_zpostpass_check = QCheckBox("TransparentZPostPassEnable")
-		self.transparent_zpostpass_check.stateChanged.connect(self._on_flags_changed)
-		fg.addWidget(self.transparent_zpostpass_check, 2, 0, 1, 2)
-		fg.addWidget(QLabel("Tessellation"), 3, 0)
-		self.tess_spin = QSpinBox()
-		self.tess_spin.setRange(0, 63)
-		self.tess_spin.valueChanged.connect(self._on_flags_changed)
-		fg.addWidget(self.tess_spin, 3, 1)
-		fg.addWidget(QLabel("Phong"), 3, 2)
-		self.phong_spin = QSpinBox()
-		self.phong_spin.setRange(0, 255)
-		self.phong_spin.valueChanged.connect(self._on_flags_changed)
-		fg.addWidget(self.phong_spin, 3, 3)
-		self._flags2_names = [
-			"RoughTransparentEnable","ForcedAlphaTestEnable","AlphaTestEnable","SSSProfileUsed",
-			"EnableStencilPriority","RequireDualQuaternion","PixelDepthOffsetUsed","NoRayTracing"
-		]
-		self.flags2_checks = [QCheckBox(n) for n in self._flags2_names]
-		for i, cb in enumerate(self.flags2_checks):
-			cb.stateChanged.connect(self._on_flags_changed)
-			fg.addWidget(cb, 4 + (i // 4), i % 4)
-		
-		self._flags3_names = [
-			"TransparentDistortionEnable","AlphaUsed","BakeTextureUseSecondaryUV","ForwardPrepassEnabled",
-			"ForcedAlphaTestEnableShadow","TessellationZPrepassDisable","DitheredLodTransitionEnable","reserved0"
-		]
-		self.flags3_checks = [QCheckBox(n) for n in self._flags3_names]
-		for i, cb in enumerate(self.flags3_checks):
-			cb.stateChanged.connect(self._on_flags_changed)
-			fg.addWidget(cb, 6 + (i // 4), i % 4)
-		
-		self.transparent_priority_bias_label = QLabel("TransparentPriorityBias")
-		fg.addWidget(self.transparent_priority_bias_label, 8, 0)
-		self.transparent_priority_bias_spin = QSpinBox()
-		self.transparent_priority_bias_spin.setRange(-128, 127)
-		self.transparent_priority_bias_spin.valueChanged.connect(self._on_flags_changed)
-		fg.addWidget(self.transparent_priority_bias_spin, 8, 1)
-		
+		self._flags_box = QVBoxLayout(self.flags_group)
+		self._flags_body = None
+		self._flag_fields = None
+		self._phong_label = None
+		self.flag_editors: dict[str, QCheckBox | QSpinBox] = {}
+		value_row = QHBoxLayout()
+		value_row.addWidget(styled_label("Raw Value", tone="muted"))
+		self.flags_value_edit = QLineEdit()
+		set_style_role(self.flags_value_edit, mono=True)
+		self.flags_value_edit.setToolTip(self.tr(
+			"Every bit, including those without a name above; editing a named field keeps them."))
+		self.flags_value_edit.textEdited.connect(self._on_flags_value_edited)
+		value_row.addWidget(self.flags_value_edit, 1)
+		self._flags_box.addLayout(value_row)
 		ov.addWidget(self.flags_group, 4, 0, 1, 4)
 		ov.setRowStretch(5, 1)
-		self.tabs.addTab(overview, self.tr("Overview"))
+		self.overview_tab_idx = self.tabs.addTab(overview, self.tr("Overview"))
 
 		textures_tab = QWidget()
-		tg = QGridLayout(textures_tab)
+		tg = QVBoxLayout(textures_tab)
+		tg.setContentsMargins(6, 6, 6, 6)
+		tg.setSpacing(4)
 		self.textures_table = QTableWidget(0, 3)
 		self.textures_table.setHorizontalHeaderLabels([
-			self.tr("Type"), self.tr("Path"), self.tr("Locked 🔒")
+			self.tr("Type"), self.tr("Path"), self.tr("Locked")
 		])
+		self.textures_table.horizontalHeaderItem(2).setIcon(line_icon("lock"))
 		self._set_header_tooltip(self.textures_table, 2, self.tr(
-			"Write-Protection Flag\n\n"
-			"• Locked = 0 (Unchecked): Texture CAN be modified at runtime via setTexture()\n"
-			"• Locked ≠ 0 (Checked): Texture CANNOT be modified at runtime\n\n"
-			"When locked, the engine will skip texture updates and keep the original value."))
+			"Checked: the game can't change this texture at runtime; setTexture() is skipped and the file's value stays."))
 		self.textures_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
 		self.textures_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
 		self.textures_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
 		self.textures_table.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed)
 		self.textures_table.itemChanged.connect(self._on_texture_changed)
-		tg.addWidget(self.textures_table, 0, 0, 1, 3)
+		self.textures_table.setItemDelegateForColumn(1, TexturePathDelegate(self._texture_completer, self.textures_table))
 		self.tex_add_btn = QPushButton(self.tr("Add"))
 		self.tex_del_btn = QPushButton(self.tr("Delete"))
 		self.tex_add_btn.clicked.connect(self._on_add_texture)
 		self.tex_del_btn.clicked.connect(self._on_delete_texture)
-		tg.addWidget(self.tex_add_btn, 1, 1)
-		tg.addWidget(self.tex_del_btn, 1, 2)
-		self.tabs.addTab(textures_tab, self.tr("Textures"))
+		tg.addLayout(self._table_actions((self.tex_add_btn, "add"), (self.tex_del_btn, "delete")))
+		tg.addWidget(self.textures_table, 1)
+		self.textures_tab_idx = self.tabs.addTab(textures_tab, self.tr("Textures"))
 
 		params_tab = QWidget()
-		pg = QGridLayout(params_tab)
+		pg = QVBoxLayout(params_tab)
+		pg.setContentsMargins(6, 6, 6, 6)
+		pg.setSpacing(4)
 		self.params_info_label = QLabel("")
 		self.params_info_label.setWordWrap(True)
-		pg.addWidget(self.params_info_label, 0, 0, 1, 3)
-		
-		self.params_stack = QStackedWidget()
-		pg.addWidget(self.params_stack, 1, 0, 1, 3)
-		
+		set_style_role(self.params_info_label, banner="danger")
+		self.params_info_label.hide()
+
+		self.parameter_model = MdfParameterModel(self)
+		self.parameter_model.edited.connect(self._on_parameter_edited)
+		self.params_table = QTableView()
+		self.params_table.setModel(self.parameter_model)
+		self.params_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+		self.params_table.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed)
+		self.params_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+		self.params_table.clicked.connect(self._on_param_clicked)
+
 		self.par_add_btn = QPushButton(self.tr("Add"))
 		self.par_add_above_btn = QPushButton(self.tr("Add Above"))
 		self.par_del_btn = QPushButton(self.tr("Delete"))
 		self.par_add_btn.clicked.connect(self._on_add_param)
 		self.par_add_above_btn.clicked.connect(self._on_add_param_above)
 		self.par_del_btn.clicked.connect(self._on_delete_param)
-		pg.addWidget(self.par_add_btn, 2, 0)
-		pg.addWidget(self.par_add_above_btn, 2, 1)
-		pg.addWidget(self.par_del_btn, 2, 2)
-		self.tabs.addTab(params_tab, self.tr("Parameters"))
+		pg.addLayout(self._table_actions(
+			(self.par_add_btn, "add"), (self.par_add_above_btn, "arrow_up"), (self.par_del_btn, "delete")))
+		pg.addWidget(self.params_info_label)
+		pg.addWidget(self.params_table, 1)
+		self.params_tab_idx = self.tabs.addTab(params_tab, self.tr("Parameters"))
 
 		gpbf_tab = QWidget()
-		gg = QGridLayout(gpbf_tab)
+		gg = QVBoxLayout(gpbf_tab)
+		gg.setContentsMargins(6, 6, 6, 6)
+		gg.setSpacing(4)
 		self.gpbf_table = QTableWidget(0, 2)
 		self.gpbf_table.setHorizontalHeaderLabels([self.tr("Name"), self.tr("Data")])
 		self.gpbf_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
 		self.gpbf_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
 		self.gpbf_table.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed)
 		self.gpbf_table.itemChanged.connect(self._on_gpbf_changed)
-		gg.addWidget(self.gpbf_table, 0, 0, 1, 3)
 		self.gpbf_add_btn = QPushButton(self.tr("Add"))
 		self.gpbf_del_btn = QPushButton(self.tr("Delete"))
 		self.gpbf_add_btn.clicked.connect(self._on_add_gpbf)
 		self.gpbf_del_btn.clicked.connect(self._on_delete_gpbf)
-		gg.addWidget(self.gpbf_add_btn, 1, 1)
-		gg.addWidget(self.gpbf_del_btn, 1, 2)
+		gg.addLayout(self._table_actions((self.gpbf_add_btn, "add"), (self.gpbf_del_btn, "delete")))
+		gg.addWidget(self.gpbf_table, 1)
 		self.gpbf_tab_idx = self.tabs.addTab(gpbf_tab, self.tr("GPU Buffers"))
 
 		self.shaderLODRedirects_tab = QWidget()
 		tx = QGridLayout(self.shaderLODRedirects_tab)
-		tx.addWidget(QLabel("ShaderLOD Count"), 0, 0)
+		tx.setContentsMargins(6, 6, 6, 6)
+		tx.setSpacing(6)
+		tx.addWidget(styled_label("ShaderLOD Count", tone="muted"), 0, 0)
 		self.shaderLOD_count_spin = QSpinBox()
 		self.shaderLOD_count_spin.setRange(0, 2048)
 		self.shaderLOD_count_spin.valueChanged.connect(self._on_shaderLOD_count_changed)
@@ -337,89 +362,32 @@ class MdfViewer(QWidget):
 			self.shaderLODRedirects_tab, self.tr("Shader LOD Redirects")
 		)
 
+		self.tabs.setCurrentIndex(self.overview_tab_idx)
+		self.tabs.currentChanged.connect(self._on_tab_changed)
 		self.materials_table.itemSelectionChanged.connect(self._on_select_material)
 
 	def _set_header_tooltip(self, table: QTableWidget, column: int, tooltip: str):
-		"""Set a tooltip for a specific column header."""
 		model = table.model()
 		if model:
 			model.setHeaderData(column, Qt.Horizontal, tooltip, Qt.ToolTipRole)
-	
-	def _make_toolbar_icon(self, kind: str, color: QColor) -> QIcon:
-		size = 24
-		pix = QPixmap(size, size)
-		pix.fill(Qt.transparent)
-		painter = QPainter(pix)
-		painter.setRenderHint(QPainter.Antialiasing)
-		painter.setBrush(color)
-		painter.setPen(Qt.NoPen)
-		radius = 6
-		painter.drawRoundedRect(1, 1, size - 2, size - 2, radius, radius)
 
-		painter.setBrush(Qt.white)
-		painter.setPen(Qt.NoPen)
-		center = pix.rect().center()
+	@staticmethod
+	def _separator() -> QFrame:
+		line = QFrame()
+		line.setFrameShape(QFrame.Shape.HLine)
+		return line
 
-		if kind == "add":
-			thickness = 3
-			painter.fillRect(center.x() - thickness // 2, 6, thickness, size - 12, Qt.white)
-			painter.fillRect(6, center.y() - thickness // 2, size - 12, thickness, Qt.white)
-		elif kind == "copy":
-			painter.setOpacity(0.85)
-			painter.drawRoundedRect(6, 6, 11, 13, 2, 2)
-			painter.setOpacity(1.0)
-			painter.drawRoundedRect(9, 9, 11, 13, 2, 2)
-		elif kind == "paste":
-			painter.drawRoundedRect(7, 9, 10, 11, 2, 2)
-			painter.drawRect(9, 11, 6, 2)
-			painter.drawRect(9, 14, 6, 2)
-			painter.drawRect(9, 17, 6, 2)
-			painter.drawRoundedRect(8, 5, 8, 5, 2, 2)
-			painter.setBrush(color)
-			painter.drawRect(10, 5, 4, 2)
-			painter.setBrush(Qt.white)
-			painter.drawRect(11, 4, 2, 2)
-		elif kind == "export":
-			painter.drawRoundedRect(7, 9, 10, 9, 2, 2)
-			points = [
-				QPoint(center.x(), center.y() - 6),
-				QPoint(center.x() - 5, center.y() - 1),
-				QPoint(center.x() - 1, center.y() - 1),
-				QPoint(center.x() - 1, center.y() + 5),
-				QPoint(center.x() + 1, center.y() + 5),
-				QPoint(center.x() + 1, center.y() - 1),
-				QPoint(center.x() + 5, center.y() - 1),
-			]
-			painter.drawPolygon(QPolygon(points))
-		elif kind == "templates":
-			gap = 3
-			cell = 4
-			for row in range(2):
-				for col in range(2):
-					x = 6 + col * (cell + gap)
-					y = 6 + row * (cell + gap)
-					painter.drawRoundedRect(x, y, cell, cell, 1, 1)
-			painter.setOpacity(0.8)
-			painter.drawRoundedRect(12, 14, 6, 6, 1, 1)
-		else:
-			painter.drawEllipse(center, 4, 4)
-
-		painter.end()
-		return QIcon(pix)
-
-	def _create_material_tool_button(self, icon, tooltip: str, text: str, callback):
-		btn = QToolButton()
-		if isinstance(icon, QIcon):
-			btn.setIcon(icon)
-		else:
-			btn.setIcon(self.style().standardIcon(icon))
-		btn.setAutoRaise(True)
-		btn.setToolButtonStyle(Qt.ToolButtonIconOnly)
-		btn.setIconSize(QSize(20, 20))
-		btn.setToolTip(tooltip)
-		btn.setText(text)
-		btn.clicked.connect(callback)
-		return btn
+	@staticmethod
+	def _table_actions(*buttons) -> QHBoxLayout:
+		row = QHBoxLayout()
+		row.setSpacing(4)
+		for button, icon in buttons:
+			destructive = icon == "delete"
+			button.setIcon(line_icon(icon, current_colors()["danger"] if destructive else None))
+			set_style_role(button, compact=True, variant="danger" if destructive else "")
+			row.addWidget(button)
+		row.addStretch(1)
+		return row
 
 	def _populate(self):
 		m = self.handler.mdf
@@ -435,10 +403,7 @@ class MdfViewer(QWidget):
 		self._refresh_materials_list()
 		if self.materials_table.rowCount() > 0:
 			self.materials_table.selectRow(0)
-			self._current_index = 0
-			self._refresh_details_for_current_material()
 		else:
-			self._current_index = -1
 			self._refresh_details_for_current_material()
 
 	def _refresh_materials_list(self):
@@ -485,6 +450,7 @@ class MdfViewer(QWidget):
 		if m.header.meshlet_material != enabled:
 			m.header.meshlet_material = enabled
 			self.modified = True
+		self._label_byte_2()
 
 	def _refresh_material_row(self, r: int):
 		m = self.handler.mdf
@@ -495,15 +461,42 @@ class MdfViewer(QWidget):
 		self.materials_table.setItem(r, 0, QTableWidgetItem(name))
 		self.materials_table.blockSignals(False)
 
+	def _game(self) -> str:
+		context = resource_context_for_handler(self.handler)
+		return str(getattr(context, "game", "") or getattr(self.handler, "game_version", "") or "")
+
+	def _read_shading_types(self):
+		game = self._game()
+		try:
+			names = material_shading_types(game)
+		except EnumDefinitionError:
+			self.shader_combo.setToolTip(self.tr(
+				"REasy has no {enum} names for this file's game ({game}), so the stored number is shown and cannot be "
+				"changed here.").format(enum=SHADING_TYPE_ENUM, game=game or self.tr("unknown")))
+			return frozendict()
+		self.shader_combo.setToolTip(self.tr("Names from {game}'s {enum}.").format(game=game, enum=SHADING_TYPE_ENUM))
+		return names
+
+	def _show_shading_type(self, value: int):
+		combo = self.shader_combo
+		combo.blockSignals(True)
+		combo.clear()
+		for known, name in self._shading_types.items():
+			combo.addItem(name, known)
+		if value not in self._shading_types:
+			combo.addItem(self.tr("{value} (unnamed)").format(value=value), value)
+		combo.setCurrentIndex(combo.findData(value))
+		combo.setEnabled(bool(self._shading_types))
+		combo.blockSignals(False)
+
 	def _on_shader_changed(self, idx: int):
 		rows = self.materials_table.selectionModel().selectedRows()
 		m = self.handler.mdf
-		if not m or not rows:
+		if not m or not rows or idx < 0:
 			return
 		i = rows[0].row()
-		m.materials[i].header.shader_type = idx
+		m.materials[i].header.shader_type = int(self.shader_combo.itemData(idx))
 		self.modified = True
-		self._update_params_info(m.materials[i])
 
 	def _on_bake_texture_changed(self, value: int):
 		rows = self.materials_table.selectionModel().selectedRows()
@@ -530,120 +523,139 @@ class MdfViewer(QWidget):
 				return
 		value = max(0, min(value, 0xFFFFFFFFFFFFFFFF))
 		header = m.materials[i].header
-		current_value = header.ukn_re7 if self._current_file_version() == 6 else header.ukn
+		current_value = header.ukn_re7 if self._current_file_version() == 6 else header.material_flags2
 		if current_value != value:
 			if self._current_file_version() == 6:
 				header.ukn_re7 = value
 			else:
-				header.ukn = value
+				header.material_flags2 = value
 			self.modified = True
 
-	def _on_flags_changed(self, *_):
+	def _selected_header(self):
 		rows = self.materials_table.selectionModel().selectedRows()
 		m = self.handler.mdf
-		if not m or not rows:
-			return
-		i = rows[0].row()
-		h = m.materials[i].header
-		version = self._current_file_version()
-		
-		alpha = self._checked_flag_bits(self.flags1_checks)
-		
-		if version >= 31:
-			if self.transparent_zpostpass_check.isChecked():
-				alpha |= (1 << 10)
-			alpha |= (self.tess_spin.value() & 0x1F) << 11
-		else:
-			alpha |= (self.tess_spin.value() & 0x3F) << 10
-		
-		alpha |= (self.phong_spin.value() & 0xFF) << 16
-		alpha |= self._checked_flag_bits(self.flags2_checks, start_bit=24)
-		
-		if version >= 31:
-			alpha |= self._checked_flag_bits(self.flags3_checks, start_bit=32)
-			bias = self.transparent_priority_bias_spin.value()
-			if bias < 0:
-				bias = (1 << 8) + bias
-			alpha |= (bias & 0xFF) << 40
-		
-		h.material_flags = alpha
-		self.modified = True
+		return m.materials[rows[0].row()].header if m and rows else None
 
-	@staticmethod
-	def _checked_flag_bits(checks, start_bit: int = 0) -> int:
-		return sum(
-			1 << (start_bit + bit)
-			for bit, checkbox in enumerate(checks)
-			if checkbox.isChecked()
-		)
+	def _on_flags_changed(self, *_):
+		h = self._selected_header()
+		if h is None:
+			return
+		value = int(h.material_flags)
+		for field in self._flag_fields:
+			editor = self.flag_editors[field.name]
+			value = field.set(value, editor.isChecked() if field.width == 1 else editor.value())
+		self._store_flags(h, value)
+		self._show_flags_value(value)
+
+	def _on_flags_value_edited(self, text: str):
+		h = self._selected_header()
+		if h is None:
+			return
+		try:
+			value = int(text.strip() or "0", 0)
+		except ValueError:
+			return
+		if 0 <= value < 1 << self._flags_bits():
+			self._store_flags(h, value)
+			self._show_flag_fields(value)
+
+	def _store_flags(self, h, value: int):
+		if value != h.material_flags:
+			h.material_flags = value
+			self.modified = True
+
+	def _flags_bits(self) -> int:
+		return 64 if self._current_file_version() >= 31 else 32
+
+	def _show_flags_value(self, value: int):
+		self.flags_value_edit.setText(f"0x{value:0{self._flags_bits() // 4}x}")
+
+	def _build_flag_editors(self, fields):
+		if self._flags_body is not None:
+			self._flags_box.removeWidget(self._flags_body)
+			self._flags_body.setParent(None)
+		self._flags_body = body = QWidget()
+		grid = QGridLayout(body)
+		grid.setContentsMargins(0, 0, 0, 0)
+		grid.setHorizontalSpacing(12)
+		grid.setVerticalSpacing(6)
+		self._flag_fields = fields
+		self._phong_label = None
+		self.flag_editors = {}
+		recomputed = self._recomputed_flag_tips()
+		row = 0
+		for start, end in ((0, 24), (24, 32), (32, 64)):
+			section = [field for field in fields if start <= field.bit < end]
+			if not section:
+				continue
+			if row:
+				grid.addWidget(self._separator(), row, 0, 1, 4)
+				row += 1
+			checks = [field for field in section if field.width == 1]
+			for n, field in enumerate(checks):
+				editor = self.flag_editors[field.name] = QCheckBox(field.name)
+				editor.setToolTip(recomputed.get(field.name, ""))
+				editor.toggled.connect(self._on_flags_changed)
+				grid.addWidget(editor, row + n // 4, n % 4)
+			row += (len(checks) + 3) // 4
+			numbers = [field for field in section if field.width > 1]
+			for n, field in enumerate(numbers):
+				editor = self.flag_editors[field.name] = QSpinBox()
+				editor.setRange(field.minimum, field.maximum)
+				editor.valueChanged.connect(self._on_flags_changed)
+				label = styled_label(field.name, tone="muted")
+				if field.name == "PhongFactor":
+					self._phong_label = label
+				grid.addWidget(label, row + n // 2, n % 2 * 2)
+				grid.addWidget(editor, row + n // 2, n % 2 * 2 + 1)
+			row += (len(numbers) + 1) // 2
+		self._flags_box.insertWidget(0, body)
+
+	def _recomputed_flag_tips(self) -> dict[str, str]:
+		return {
+			"TwoSideEnable": self.tr(
+				"Recomputed by the engine when it loads the material: BaseTwoSideEnable or ForcedTwoSideEnable. "
+				"The stored bit is ignored."),
+			"AlphaTestEnable": self.tr(
+				"Recomputed by the engine when it loads the material: BaseAlphaTestEnable, or ForcedAlphaTestEnable "
+				"with AlphaMaskUsed. The stored bit is ignored."),
+		}
+
+	def _label_byte_2(self):
+		if self._phong_label is None:
+			return
+		meshlet = bool(self.handler.mdf.header.meshlet_material)
+		tip = self.tr("Byte 2 of a meshlet material's flags, which the engine reads as MeshletMaterialFlagExtension "
+			"(PhongFactor in classic materials).") if meshlet else ""
+		self._phong_label.setText("MeshletMaterialFlagExtension" if meshlet else "PhongFactor")
+		self._phong_label.setToolTip(tip)
+		self.flag_editors["PhongFactor"].setToolTip(tip)
+
+	def _show_flag_fields(self, value: int):
+		for field in self._flag_fields:
+			editor = self.flag_editors[field.name]
+			editor.blockSignals(True)
+			if field.width == 1:
+				editor.setChecked(bool(field.get(value)))
+			else:
+				editor.setValue(field.get(value))
+			editor.blockSignals(False)
 
 	def _update_flags_ui(self, h):
-		alpha = int(h.material_flags)
-		version = self._current_file_version()
-		
-		for bit, cb in enumerate(self.flags1_checks):
-			cb.blockSignals(True)
-			cb.setChecked(bool((alpha >> bit) & 1))
-			cb.blockSignals(False)
-		
-		self.transparent_zpostpass_check.blockSignals(True)
-		if version >= 31:
-			self.transparent_zpostpass_check.setChecked(bool((alpha >> 10) & 1))
-			self.transparent_zpostpass_check.setVisible(True)
-		else:
-			self.transparent_zpostpass_check.setChecked(False)
-			self.transparent_zpostpass_check.setVisible(False)
-		self.transparent_zpostpass_check.blockSignals(False)
-		
-		self.tess_spin.blockSignals(True)
-		if version >= 31:
-			self.tess_spin.setRange(0, 31)
-			self.tess_spin.setValue((alpha >> 11) & 0x1F)
-		else:
-			self.tess_spin.setRange(0, 63)
-			self.tess_spin.setValue((alpha >> 10) & 0x3F)
-		self.tess_spin.blockSignals(False)
-		
-		self.phong_spin.blockSignals(True)
-		self.phong_spin.setValue((alpha >> 16) & 0xFF)
-		self.phong_spin.blockSignals(False)
-		
-		for bit, cb in enumerate(self.flags2_checks):
-			cb.blockSignals(True)
-			cb.setChecked(bool((alpha >> (24 + bit)) & 1))
-			cb.blockSignals(False)
-		
-		for bit, cb in enumerate(self.flags3_checks):
-			cb.blockSignals(True)
-			if version >= 31:
-				cb.setChecked(bool((alpha >> (32 + bit)) & 1))
-				cb.setVisible(True)
-			else:
-				cb.setChecked(False)
-				cb.setVisible(False)
-			cb.blockSignals(False)
-		
-		self.transparent_priority_bias_spin.blockSignals(True)
-		if version >= 31:
-			bias_unsigned = (alpha >> 40) & 0xFF
-			if bias_unsigned >= 128:
-				bias_signed = bias_unsigned - 256
-			else:
-				bias_signed = bias_unsigned
-			self.transparent_priority_bias_spin.setValue(bias_signed)
-			self.transparent_priority_bias_label.setVisible(True)
-			self.transparent_priority_bias_spin.setVisible(True)
-		else:
-			self.transparent_priority_bias_spin.setValue(0)
-			self.transparent_priority_bias_label.setVisible(False)
-			self.transparent_priority_bias_spin.setVisible(False)
-		self.transparent_priority_bias_spin.blockSignals(False)
+		fields = material_flag_layout(self._current_file_version())
+		if fields is not self._flag_fields:
+			self._build_flag_editors(fields)
+		self._label_byte_2()
+		value = int(h.material_flags)
+		self._show_flag_fields(value)
+		self._show_flags_value(value)
 
 	def _on_mmtr_changed(self, text: str):
 		m = self.handler.mdf
 		idx = self._get_current_index()
 		if 0 <= idx < len(m.materials):
 			m.materials[idx].header.mmtr_path = text
+			self._masters.pop(resource_path_key(text), None)
 			self.modified = True
 
 	def _on_matname_changed(self, text: str):
@@ -715,16 +727,12 @@ class MdfViewer(QWidget):
 		insert_at = max(0, min(insert_at, len(m.materials)))
 		for offset, mat in enumerate(materials):
 			m.materials.insert(insert_at + offset, mat)
-		
-		self._clear_params_cache()
-		
+
 		self._refresh_materials_list()
 		if self.materials_table.rowCount() > 0:
-			target_row = min(insert_at, self.materials_table.rowCount() - 1)
-			if target_row >= 0:
-				self.materials_table.selectRow(target_row)
-				self._current_index = target_row
-				self._refresh_details_for_current_material()
+			self._current_index = min(insert_at, self.materials_table.rowCount() - 1)
+			self.materials_table.selectRow(self._current_index)
+			self._refresh_details_for_current_material()
 		self.modified = True
 		return len(materials)
 
@@ -739,19 +747,33 @@ class MdfViewer(QWidget):
 	def get_target_version(self) -> int:
 		return self._current_file_version()
 
+	def get_target_game(self) -> str:
+		return self._game()
+
+	def _conversion_note(self, metadata) -> str:
+		notes = []
+		if count := metadata.get("converted_shading_types", 0):
+			notes.append(self.tr("{count} shading type(s) were renumbered from {source} to {target} by name.").format(
+				count=count, source=metadata.get("source_game"), target=self._game()))
+		if count := metadata.get("converted_flags", 0):
+			notes.append(self.tr(
+				"The flags of {count} material(s) were laid out from MDF version {source} to {target} by name.").format(
+				count=count, source=metadata.get("source_file_version", metadata.get("source_version")),
+				target=self._current_file_version()))
+		return "".join("\n\n" + note for note in notes)
+
 	def _open_template_manager(self):
-		try:
-			from ui.mdf_template_manager_dialog import MdfTemplateManagerDialog
-		except ImportError:
-			QMessageBox.warning(
-				self,
-				self.tr("Template Manager"),
-				self.tr("Template manager UI is unavailable."),
-			)
-			return
 		dlg = MdfTemplateManagerDialog(self, viewer=self)
 		dlg.template_imported.connect(self._on_template_imported)
 		dlg.exec()
+
+	def _open_texture_list(self):
+		dialog = MdfTextureList(self.handler, self._texture_completer, self)
+		dialog.exec()
+		if dialog.renamed:
+			self._refresh_details_for_current_material()
+			self.modified = True
+		dialog.deleteLater()
 
 	def _on_template_imported(self, material, metadata):
 		if material is None:
@@ -777,65 +799,13 @@ class MdfViewer(QWidget):
 			QMessageBox.information(
 				self,
 				self.tr("Import Template"),
-				self.tr("Imported template '{name}'.").format(name=name),
+				self.tr("Imported template '{name}'.").format(name=name) + self._conversion_note(metadata),
 			)
 
-	def _clear_params_cache(self):
-		"""Clear all cached parameter tables. Called when materials list is mutated."""
-		while self.params_stack.count() > 0:
-			widget = self.params_stack.widget(0)
-			self.params_stack.removeWidget(widget)
-			widget.deleteLater()
-
-	def _get_or_create_params_table(self, mat_index):
-		m = self.handler.mdf
-		if not m or not (0 <= mat_index < len(m.materials)):
-			return None
-		
-		if mat_index < self.params_stack.count():
-			return self.params_stack.widget(mat_index)
-		
-		while self.params_stack.count() <= mat_index:
-			idx = self.params_stack.count()
-			table = QTableWidget(0, 8)
-			table.setHorizontalHeaderLabels([
-				self.tr("Name"), "CompCount", self.tr("Locked 🔒"),
-				"X", "Y", "Z", "W", self.tr("Color"),
-			])
-			self._set_header_tooltip(table, 2, self.tr(
-				"Write-Protection Flag\n\n"
-				"• Locked = 0 (Unchecked): Parameter CAN be modified at runtime via setFloat()\n"
-				"• Locked ≠ 0 (Checked): Parameter CANNOT be modified at runtime\n\n"
-				"When locked, the engine will skip parameter updates and keep the original value."))
-			table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
-			table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-			table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
-			for c in range(3, 8):
-				table.horizontalHeader().setSectionResizeMode(c, QHeaderView.ResizeToContents)
-			table.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed)
-			table.itemChanged.connect(self._on_param_changed)
-			table.itemClicked.connect(self._on_param_clicked)
-			
-			if idx < len(m.materials):
-				md = m.materials[idx]
-				table.blockSignals(True)
-				self._update_table_rows(table, len(md.parameters))
-				for r, p in enumerate(md.parameters):
-					self._populate_param_row_in_table(table, r, p)
-				table.blockSignals(False)
-			
-			self.params_stack.addWidget(table)
-		
-		return self.params_stack.widget(mat_index)
-
 	def _refresh_details_for_current_material(self):
-		m = self.handler.mdf
-		mat_index = self._current_index
-		
-		if not hasattr(self, 'textures_table'):
-			return
-		
-		if not m or not (0 <= mat_index < len(m.materials)):
+		md = self._current_material()
+		self.parameter_model.set_material(md)
+		if md is None:
 			self.mmtr_edit.setText("")
 			self.matname_edit.setText("")
 			self.matname_hash_label.setText("0x00000000")
@@ -845,43 +815,41 @@ class MdfViewer(QWidget):
 			self.ukn_edit.setVisible(False)
 			self.ukn_edit.setText("0")
 			self._update_table_rows(self.textures_table, 0)
-			if self.params_stack.count() > 0:
-				self.params_stack.setCurrentIndex(0)
 			self._update_table_rows(self.gpbf_table, 0)
 			self._update_table_rows(self.shaderLODRedirects_table, 0)
+			self.material_graph.set_material(None)
 			return
-		
-		md = m.materials[mat_index]
+		self._refresh_overview(md)
+		self._update_params_info(md)
+		self._refresh_tab(md)
+
+	def _refresh_overview(self, md):
+		m = self.handler.mdf
 		version = self._current_file_version()
-		
+
 		self.mmtr_edit.blockSignals(True)
 		self.mmtr_edit.setText(md.header.mmtr_path)
 		self.mmtr_edit.blockSignals(False)
-		
+
 		self.matname_edit.blockSignals(True)
 		self.matname_edit.setText(md.header.mat_name)
 		self.matname_edit.blockSignals(False)
 		self.matname_hash_label.setText(f"0x{murmur3_hash_utf16le(md.header.mat_name):08x}")
-		
-		self.shader_combo.blockSignals(True)
-		sh = int(md.header.shader_type)
-		if 0 <= sh < self.shader_combo.count():
-			self.shader_combo.setCurrentIndex(sh)
-		self.shader_combo.blockSignals(False)
-		
+
+		self._show_shading_type(int(md.header.shader_type))
+
+		self.bake_texture_spin.blockSignals(True)
 		if version >= 31:
-			self.bake_texture_spin.blockSignals(True)
 			self.bake_texture_spin.setValue(md.header.BakeTextureArraySize)
 			self.bake_texture_label.setVisible(True)
 			self.bake_texture_spin.setVisible(True)
-			self.bake_texture_spin.blockSignals(False)
 		else:
-			self.bake_texture_spin.blockSignals(True)
 			self.bake_texture_spin.setValue(0)
 			self.bake_texture_label.setVisible(False)
 			self.bake_texture_spin.setVisible(False)
-			self.bake_texture_spin.blockSignals(False)
+		self.bake_texture_spin.blockSignals(False)
 
+		self.ukn_edit.blockSignals(True)
 		onimusha_layout = m.layout == "onimusha_wots"
 		self.ukn_edit.setReadOnly(onimusha_layout)
 		if version == 6 or version >= 51:
@@ -892,100 +860,35 @@ class MdfViewer(QWidget):
 				self.ukn_edit.setText(str(md.header.ukn_re7))
 				self.ukn_label.setText(self.tr("Unknown RE7 64"))
 			else:
-				self.ukn_edit.setText(str(md.header.ukn))
-				self.ukn_label.setText(self.tr("Unknown 64"))
+				self.ukn_edit.setText(str(md.header.material_flags2))
+				self.ukn_label.setText(self.tr("Material flags 2"))
 			self.ukn_label.setVisible(True)
 			self.ukn_edit.setVisible(True)
-			self.ukn_edit.blockSignals(False)
 		else:
-			self.ukn_edit.blockSignals(True)
 			self.ukn_edit.setText("0")
 			self.ukn_label.setVisible(False)
 			self.ukn_edit.setVisible(False)
-			self.ukn_edit.blockSignals(False)
-		
+		self.ukn_edit.blockSignals(False)
+
 		self._update_flags_ui(md.header)
-		
-		self._get_or_create_params_table(mat_index)
-		self.params_stack.setCurrentIndex(mat_index)
-		self._update_params_info(md)
-		
-		current_tab = self.tabs.currentIndex()
-		if current_tab == 1:
+
+	def _refresh_tab(self, md):
+		tab, version = self.tabs.currentIndex(), self._current_file_version()
+		if tab == self.material_graph_tab_idx:
+			self._show_material_graph(md)
+		elif tab == self.textures_tab_idx:
 			self._refresh_textures_table(md)
-		elif current_tab == self.gpbf_tab_idx and version >= 19:
+		elif tab == self.gpbf_tab_idx and version >= 19:
 			self._refresh_gpbf_table(md)
-		elif current_tab == self.shaderLODRedirects_tab_idx and version >= 31:
+		elif tab == self.shaderLODRedirects_tab_idx and version >= 31:
 			self._refresh_shader_lod_table(md)
 
 	def _refresh_textures_table(self, md):
 		self.textures_table.blockSignals(True)
 		self._update_table_rows(self.textures_table, len(md.textures))
-		for r, t in enumerate(md.textures):
-			self._update_texture_row(r, t)
+		for row, texture in enumerate(md.textures):
+			self._update_texture_row(row, texture)
 		self.textures_table.blockSignals(False)
-
-	def _populate_param_row_in_table(self, table, row, p):
-		table.setItem(row, 0, QTableWidgetItem(p.name))
-		table.setItem(row, 1, QTableWidgetItem(str(p.component_count)))
-		
-		comp_locked_item = QTableWidgetItem()
-		comp_locked_item.setFlags(comp_locked_item.flags() | Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
-		comp_locked_item.setCheckState(Qt.Checked if p.component_locked else Qt.Unchecked)
-		comp_locked_item.setFlags(comp_locked_item.flags() & ~Qt.ItemIsEditable)
-		table.setItem(row, 2, comp_locked_item)
-		
-		x, y, z, w = p.parameter
-		values = [x, y, z, w]
-		for i in range(4):
-			item = QTableWidgetItem("")
-			if 0 <= i < p.component_count:
-				item.setText(format_display_value(values[i]))
-				item.setFlags(item.flags() | Qt.ItemIsEditable | Qt.ItemIsSelectable | Qt.ItemIsEnabled)
-			else:
-				item.setText("")
-				item.setFlags((item.flags() | Qt.ItemIsEnabled) & ~(Qt.ItemIsEditable | Qt.ItemIsSelectable))
-			table.setItem(row, 3 + i, item)
-		
-		table.setItem(row, 7, self._parameter_color_item(p, values))
-
-	def _parameter_color_item(self, parameter, values) -> QTableWidgetItem:
-		item = QTableWidgetItem("")
-		name = (parameter.name or "").lower()
-		is_color = (
-			"color" in name
-			and parameter.component_count in (3, 4)
-		)
-		if not is_color:
-			item.setFlags(
-				(item.flags() | Qt.ItemIsEnabled)
-				& ~(Qt.ItemIsEditable | Qt.ItemIsSelectable)
-			)
-			return item
-
-		red, green, blue = (
-			int(self._clamp01(value) * 255)
-			for value in values[:3]
-		)
-		alpha_value = values[3] if parameter.component_count == 4 else 1.0
-		alpha = int(self._clamp01(alpha_value) * 255)
-		item.setBackground(get_color_preview_brush(red, green, blue, alpha))
-		if parameter.component_count == 4:
-			item.setToolTip(f"RGBA: {red},{green},{blue},{alpha}")
-		else:
-			item.setToolTip(f"RGB: {red},{green},{blue}")
-		item.setFlags(
-			(item.flags() | Qt.ItemIsSelectable | Qt.ItemIsEnabled)
-			& ~Qt.ItemIsEditable
-		)
-		return item
-
-	@staticmethod
-	def _clamp01(value) -> float:
-		try:
-			return max(0.0, min(1.0, float(value)))
-		except Exception:
-			return 0.0
 
 	def _refresh_gpbf_table(self, md):
 		self.gpbf_table.blockSignals(True)
@@ -1007,197 +910,248 @@ class MdfViewer(QWidget):
 		self.shaderLODRedirects_table.blockSignals(False)
 
 	def _on_tab_changed(self, index):
-		self._refresh_details_for_current_material()
+		if (md := self._current_material()) is not None:
+			if index == self.overview_tab_idx:
+				self._refresh_overview(md)
+			self._refresh_tab(md)
+
+	def _current_material(self):
+		m = self.handler.mdf
+		if m and 0 <= self._current_index < len(m.materials):
+			return m.materials[self._current_index]
+		return None
+
+	def _material_edited(self, md, *, textures=False):
+		self._refresh_material_row(self._current_index)
+		if textures:
+			self._refresh_textures_table(md)
+		else:
+			self._update_params_info(md)
+		self.modified = True
 
 	def _on_add_texture(self):
-		from .mdf_file import TexHeader
-		m = self.handler.mdf
-		rows = self.materials_table.selectionModel().selectedRows()
-		if not m or not rows:
+		md = self._current_material()
+		if md is None:
 			return
-		i = rows[0].row()
-		md = m.materials[i]
 		md.textures.append(TexHeader())
-		self._refresh_material_row(i)
-		self._refresh_details_for_current_material()
-		self.modified = True
+		self._material_edited(md, textures=True)
+
+	def _delete_selected_rows(self, md, items: list, table, *, textures=False):
+		selected = sorted({index.row() for index in table.selectionModel().selectedIndexes()}, reverse=True)
+		for row in selected:
+			if 0 <= row < len(items):
+				del items[row]
+		if selected:
+			if not textures:
+				self.parameter_model.set_material(md)
+			self._material_edited(md, textures=textures)
 
 	def _on_delete_texture(self):
-		m = self.handler.mdf
-		rows = self.materials_table.selectionModel().selectedRows()
-		if not m or not rows:
-			return
-		i = rows[0].row()
-		md = m.materials[i]
-		sel = sorted({r.row() for r in self.textures_table.selectedIndexes()}, reverse=True)
-		for r in sel:
-			if 0 <= r < len(md.textures):
-				del md.textures[r]
-		self._refresh_material_row(i)
-		self._refresh_details_for_current_material()
-		if sel:
-			self.modified = True
+		md = self._current_material()
+		if md is not None:
+			self._delete_selected_rows(md, md.textures, self.textures_table, textures=True)
+
+	@staticmethod
+	def _new_parameter(name="Param"):
+		return ParamHeader(name=name, component_count=1)
 
 	def _on_add_param(self):
-		from .mdf_file import ParamHeader
-		m = self.handler.mdf
-		if not m or self._current_index < 0:
+		md = self._current_material()
+		if md is None:
 			return
-		i = self._current_index
-		md = m.materials[i]
-		table = self._get_or_create_params_table(i)
-		if not table:
-			return
-		
-		ph = ParamHeader()
-		ph.name = "Param"
-		ph.component_count = 1
-		ph.parameter = (0.0, 0.0, 0.0, 0.0)
-		ph.gap_size = 0
-		
-		row_idx = table.currentRow()
-		if 0 <= row_idx < len(md.parameters):
-			before = md.parameters[max(0, row_idx-1)].name if row_idx > 0 else ""
-			is_layer, cidx = self._is_layercolor_name(before)
-			if is_layer and cidx is not None and cidx < 2:
-				ph.name = ["LayerColor_Red","LayerColor_Green","LayerColor_Blue"][cidx+1]
-		
-		md.parameters.append(ph)
-		table.blockSignals(True)
-		new_row = table.rowCount()
-		table.insertRow(new_row)
-		self._populate_param_row_in_table(table, new_row, ph)
-		table.blockSignals(False)
-		self._refresh_material_row(i)
-		self._update_params_info(md)
-		self.modified = True
+		name = "Param"
+		row = self.params_table.currentIndex().row()
+		if 0 <= row < len(md.parameters):
+			previous = md.parameters[row - 1].name if row > 0 else ""
+			is_layer, color_index = layer_color_channel(previous)
+			if is_layer and color_index is not None and color_index < 2:
+				name = ("LayerColor_Red", "LayerColor_Green", "LayerColor_Blue")[color_index + 1]
+		self.parameter_model.insert(len(md.parameters), self._new_parameter(name))
+		self._material_edited(md)
 
 	def _on_add_param_above(self):
-		from .mdf_file import ParamHeader
-		m = self.handler.mdf
-		if not m or self._current_index < 0:
+		md = self._current_material()
+		if md is None:
 			return
-		i = self._current_index
-		md = m.materials[i]
-		table = self._get_or_create_params_table(i)
-		if not table:
-			return
-		
-		insert_at = 0
-		if table.currentRow() >= 0:
-			insert_at = max(0, min(table.currentRow(), len(md.parameters)))
-		
-		ph = ParamHeader()
-		ph.name = "Param"
-		ph.component_count = 1
-		ph.parameter = (0.0, 0.0, 0.0, 0.0)
-		ph.gap_size = 0
-		md.parameters.insert(insert_at, ph)
-		
-		table.blockSignals(True)
-		table.insertRow(insert_at)
-		for r in range(insert_at, len(md.parameters)):
-			self._populate_param_row_in_table(table, r, md.parameters[r])
-		table.blockSignals(False)
-		
-		self._refresh_material_row(i)
-		self._update_params_info(md)
-		self.modified = True
-
-	def _update_params_info(self, md):
-		names = [(p.name or "") for p in md.parameters]
-		msg: list[str] = []
-		segments = []
-		cur_seg: list[int] = []
-		for n in names:
-			ln = n.lower()
-			if ln.startswith("layercolor_"):
-				if "red" in ln:
-					idx = 0
-				elif "green" in ln:
-					idx = 1
-				elif "blue" in ln:
-					idx = 2
-				else:
-					idx = -1
-				cur_seg.append(idx)
-			else:
-				if cur_seg:
-					segments.append(cur_seg)
-					cur_seg = []
-		if cur_seg:
-			segments.append(cur_seg)
-
-		seen_colors = set()
-		for seg in segments:
-			for idx in seg:
-				if idx in (0,1,2):
-					key = idx
-					if key in seen_colors:
-						msg.append(self.tr("LayerColor: Only one of each (Red, Green, Blue) is allowed."))
-					else:
-						seen_colors.add(key)
-		if len(segments) > 1:
-			msg.append(self.tr("LayerColor: Only one RGB sequence is allowed."))
-		for seg in segments:
-			prev_idx = None
-			for idx in seg:
-				if idx < 0:
-					continue
-				if prev_idx is None:
-					prev_idx = idx
-					continue
-				if prev_idx == 0 and idx == 2:
-					prev_idx = idx
-					continue
-				if idx > prev_idx and (idx - prev_idx) > 1:
-					msg.append(self.tr("LayerColor: Only Green may be between Red and Blue."))
-				prev_idx = idx
-
-		if msg:
-			self.params_info_label.setStyleSheet("color:#c00;font-weight:600;")
-			self.params_info_label.setText("\n".join(sorted(set(msg))))
-		else:
-			self.params_info_label.setStyleSheet("")
-			self.params_info_label.setText("")
-
-
-	def _is_layercolor_name(self, name: str) -> tuple[bool, int | None]:
-		ln = (name or "").lower()
-		if not ln.startswith("layercolor_"):
-			return False, None
-		if "red" in ln: return True, 0
-		if "green" in ln: return True, 1
-		if "blue" in ln: return True, 2
-		return True, None
+		insert_at = max(0, min(self.params_table.currentIndex().row(), len(md.parameters)))
+		self.parameter_model.insert(insert_at, self._new_parameter())
+		self._material_edited(md)
+		self.params_table.selectRow(insert_at)
 
 	def _on_delete_param(self):
+		md = self._current_material()
+		if md is not None:
+			self._delete_selected_rows(md, md.parameters, self.params_table)
+
+	def _update_params_info(self, md):
+		segments = []
+		current = []
+		for parameter in md.parameters:
+			is_layer, color_index = layer_color_channel(parameter.name)
+			if is_layer:
+				current.append(color_index)
+			elif current:
+				segments.append(current)
+				current = []
+		if current:
+			segments.append(current)
+
+		messages = []
+		seen = set()
+		for segment in segments:
+			for color_index in segment:
+				if color_index in (0, 1, 2):
+					if color_index in seen:
+						messages.append(self.tr("LayerColor: Only one of each (Red, Green, Blue) is allowed."))
+					seen.add(color_index)
+			previous = None
+			for color_index in segment:
+				if color_index is None:
+					continue
+				if previous is not None and previous != 0 and color_index > previous + 1:
+					messages.append(self.tr("LayerColor: Only Green may be between Red and Blue."))
+				previous = color_index
+		if len(segments) > 1:
+			messages.append(self.tr("LayerColor: Only one RGB sequence is allowed."))
+		if messages:
+			self.params_info_label.setText("\n".join(sorted(set(messages))))
+		else:
+			self.params_info_label.setText("")
+		self.params_info_label.setVisible(bool(messages))
+
+	def _edit_shader(self):
 		m = self.handler.mdf
-		if not m or self._current_index < 0:
+		idx = self._get_current_index()
+		app = getattr(self.handler, "app", None)
+		if not (0 <= idx < len(m.materials)) or app is None:
 			return
-		i = self._current_index
-		md = m.materials[i]
-		table = self._get_or_create_params_table(i)
-		if not table:
+		material = m.materials[idx]
+		resource_path = str(material.header.mmtr_path or "").replace("\\", "/").strip()
+		resolved = MeshMaterialResolver._resolve_mmtr_resource(self.handler, resource_path) if resource_path else None
+		if resolved is None:
+			QMessageBox.warning(self, self.tr("Master material not found"), self.tr(
+				"The master material {path} is not in the project or the game PAKs.").format(
+				path=resource_path or self.tr("(none)")))
 			return
-		
-		sel = sorted({r.row() for r in table.selectedIndexes()}, reverse=True)
-		if not sel:
+		path, data = resolved
+		choice = QMessageBox(self)
+		choice.setWindowTitle(self.tr("Edit Shader"))
+		choice.setText(self.tr("Change the shader of {material} only, or of every object using its master material?")
+				.format(material=material.header.mat_name or self.tr("this material")))
+		choice.setInformativeText(self.tr(
+			"This object only: REasy saves a copy of the master for this MDF material with Create Variant.\n"
+			"Every object: saving changes the master itself."))
+		only = choice.addButton(self.tr("This Object Only"), QMessageBox.ButtonRole.AcceptRole)
+		every = choice.addButton(self.tr("Every Object Using It"), QMessageBox.ButtonRole.AcceptRole)
+		choice.addButton(QMessageBox.StandardButton.Cancel)
+		choice.exec()
+		if choice.clickedButton() not in {only, every}:
 			return
-		
-		table.blockSignals(True)
-		for r in sel:
-			if 0 <= r < len(md.parameters):
-				del md.parameters[r]
-				table.removeRow(r)
-		table.blockSignals(False)
-		
-		self._refresh_material_row(i)
-		self._update_params_info(md)
+		scope = ObjectScope(material, self.handler if choice.clickedButton() is only else None, idx,
+				lambda path: MeshMaterialResolver._resolve_resource(self.handler, path))
+		context = resource_context_for_handler(self.handler)
+		in_paks = not Path(path).is_file()
+		open_master_for_object(app, path, data, scope,
+				pak_project_dir=str(getattr(context, "project_dir", "") or "") if in_paks else "")
+
+	def cleanup(self):
+		self._master_jobs.close()
+
+	def _master_error(self, error) -> str:
+		return self.tr("Could not resolve the compiled master material: {error}").format(error=error)
+
+	def _bound_master(self, material):
+		path = str(material.header.mmtr_path or "").replace("\\", "/").strip()
+		if not path:
+			return None, ""
+		key = resource_path_key(path)
+		if key not in self._masters and self._loading_master != key:
+			found = {}
+			if _master_loader(self.handler, found)(path) is None:
+				self._masters[key] = self._master_error(path)
+			else:
+				self._loading_master = key
+				self._master_jobs.start(partial(_load_master, self.handler, self._game(), path, found),
+						self._master_loaded, self._master_failed)
+		loaded = self._masters.get(key)
+		if loaded is None:
+			return None
+		if isinstance(loaded, str):
+			return None, loaded
+		found, parsed, bound = loaded
+		try:
+			context = MaterialInstanceContext.from_material(material)
+			if context not in bound:
+				bound[context] = bind_drawn_master(context, path, _master_loader(self.handler, found),
+						lambda resource, _data: parsed[resource])
+			return bound[context], ""
+		except Exception as exc:
+			return None, self._master_error(exc)
+
+	def _master_loaded(self, result):
+		self._masters[self._loading_master] = *result, {}
+		self._show_loaded_master()
+
+	def _master_failed(self, error):
+		self._masters[self._loading_master] = self._master_error(error)
+		self._show_loaded_master()
+
+	def _show_loaded_master(self):
+		key, self._loading_master = self._loading_master, None
+		material = self._current_material()
+		if (material is not None and self.tabs.currentIndex() == self.material_graph_tab_idx
+				and resource_path_key(material.header.mmtr_path) == key):
+			self._show_material_graph(material)
+
+	def _resolve_texture_preview(self, texture):
+		resource_path = str(texture.tex_path or "").replace("\\", "/").strip()
+		cache_key = resource_path.casefold()
+		if not resource_path:
+			return QPixmap()
+		if cache_key in self._texture_preview_cache:
+			return self._texture_preview_cache[cache_key]
+		try:
+			resolved = MeshMaterialResolver.resolve_texture_path(self.handler, resource_path, prefer_streaming=False)
+			if resolved is None:
+				preview = self.tr("The texture {path} was not found.").format(path=resource_path)
+			else:
+				preview = decode_tex_bytes_to_qpixmap(
+					resolved[1], mip_selector=lambda tex: choose_texture_mip(tex, DEFAULT_TEXTURE_QUALITY))
+				if preview is None:
+					preview = self.tr("The texture {path} has no image this preview can show.").format(
+						path=resource_path)
+		except (OSError, ValueError) as error:
+			preview = self.tr("The texture {path} cannot be read: {error}").format(path=resource_path, error=error)
+		self._texture_preview_cache[cache_key] = preview
+		return preview
+
+	def _on_graph_material_changed(self, kind: str, item_index: int):
+		material = self._current_material()
+		if material is None:
+			return
+		if kind == "texture" and 0 <= item_index < len(material.textures):
+			self._texture_preview_cache.clear()
+			self._refresh_textures_table(material)
+		elif kind == "parameter" and 0 <= item_index < len(material.parameters):
+			self.parameter_model.rows_changed()
+		elif kind == "header":
+			self._update_flags_ui(material.header)
 		self.modified = True
 
+	def _show_material_graph(self, material):
+		if (master := self._bound_master(material)) is None:
+			self.material_graph.show_loading()
+			return
+		document, error = master
+		viewer = weakref.ref(self)
+		self.material_graph.set_material(material, document,
+				flag_fields=material_flag_layout(self._current_file_version()),
+				texture_preview_provider=lambda texture: viewer()._resolve_texture_preview(texture))
+		if error:
+			self.material_graph.status.setToolTip(error)
+
+
 	def _on_add_gpbf(self):
-		from .mdf_file import GpbfHeader
 		m = self.handler.mdf
 		rows = self.materials_table.selectionModel().selectedRows()
 		if not m or not rows:
@@ -1276,73 +1230,27 @@ class MdfViewer(QWidget):
 
 	def _on_texture_changed(self, item):
 		m = self.handler.mdf
-		mi = self._get_current_index()
-		if not (0 <= mi < len(m.materials)):
+		material_index = self._get_current_index()
+		if not m or not (0 <= material_index < len(m.materials)):
 			return
-		tmi = item.row()
-		if not (0 <= tmi < len(m.materials[mi].textures)):
+		row = item.row()
+		material = m.materials[material_index]
+		if not (0 <= row < len(material.textures)):
 			return
-		tex = m.materials[mi].textures[tmi]
+		texture = material.textures[row]
 		if item.column() == 0:
-			tex.tex_type = item.text()
+			texture.tex_type = item.text()
 		elif item.column() == 1:
-			tex.tex_path = item.text()
+			texture.tex_path = item.text()
+			self._texture_preview_cache.clear()
 		elif item.column() == 2:
-			tex.locked = 1 if item.checkState() == Qt.Checked else 0
+			texture.locked = 1 if item.checkState() == Qt.Checked else 0
 		self.modified = True
 
-	def _on_param_changed(self, item):
-		table = item.tableWidget()
-		mat_index = self.params_stack.indexOf(table)
-		if mat_index < 0:
-			return
-		
-		m = self.handler.mdf
-		if not (0 <= mat_index < len(m.materials)):
-			return
-		
-		pi = item.row()
-		if not (0 <= pi < len(m.materials[mat_index].parameters)):
-			return
-		
-		p = m.materials[mat_index].parameters[pi]
-		val = item.text()
-		c = item.column()
-		
-		if c == 0:
-			p.name = val
-			self._update_params_info(m.materials[mat_index])
-		elif c == 1:
-			new_cc = max(1, min(4, int(val)))
-			old_cc = p.component_count
-			if new_cc != old_cc:
-				p.component_count = new_cc
-				arr = list(p.parameter)
-				for i in range(4):
-					if i >= new_cc:
-						arr[i] = 0.0
-				p.parameter = tuple(arr)
-				table.blockSignals(True)
-				self._populate_param_row_in_table(table, pi, p)
-				table.blockSignals(False)
-				self._update_params_info(m.materials[mat_index])
-		elif c == 2:
-			p.component_locked = 1 if item.checkState() == Qt.Checked else 0
-		elif c >= 3 and c <= 6:
-			idx = c - 3
-			if idx < 0 or idx >= p.component_count:
-				return
-			arr = list(p.parameter)
-			arr[idx] = float(val)
-			p.parameter = tuple(arr)
-			name_lower = (p.name or "").lower()
-			if "color" in name_lower and p.component_count in (3, 4):
-				table.blockSignals(True)
-				self._populate_param_row_in_table(table, pi, p)
-				table.blockSignals(False)
-			self._update_params_info(m.materials[mat_index])
-		
+	def _on_parameter_edited(self, _row: int):
+		self._update_params_info(self.parameter_model.material)
 		self.modified = True
+
 
 	def _update_table_rows(self, table: QTableWidget, target_count: int):
 		current_count = table.rowCount()
@@ -1356,27 +1264,20 @@ class MdfViewer(QWidget):
 				table.removeRow(table.rowCount() - 1)
 
 	def _update_texture_row(self, row: int, texture):
-		item = self.textures_table.item(row, 0)
-		if item is None:
-			item = QTableWidgetItem(texture.tex_type)
-			self.textures_table.setItem(row, 0, item)
-		else:
-			item.setText(texture.tex_type)
-		
-		item = self.textures_table.item(row, 1)
-		if item is None:
-			item = QTableWidgetItem(texture.tex_path)
-			self.textures_table.setItem(row, 1, item)
-		else:
-			item.setText(texture.tex_path)
-		
-		item = self.textures_table.item(row, 2)
-		if item is None:
-			item = QTableWidgetItem()
-			item.setFlags(item.flags() | Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
-			item.setFlags(item.flags() & ~Qt.ItemIsEditable)
-			self.textures_table.setItem(row, 2, item)
-		item.setCheckState(Qt.Checked if texture.locked else Qt.Unchecked)
+		for column, value in ((0, texture.tex_type), (1, texture.tex_path)):
+			item = self.textures_table.item(row, column)
+			if item is None:
+				item = QTableWidgetItem(value)
+				self.textures_table.setItem(row, column, item)
+			else:
+				item.setText(value)
+		locked = self.textures_table.item(row, 2)
+		if locked is None:
+			locked = QTableWidgetItem()
+			locked.setFlags((locked.flags() | Qt.ItemIsUserCheckable | Qt.ItemIsEnabled) & ~Qt.ItemIsEditable)
+			self.textures_table.setItem(row, 2, locked)
+		locked.setCheckState(Qt.Checked if texture.locked else Qt.Unchecked)
+
 
 	def _update_gpbf_row(self, row: int, name_str: str, data_str: str):
 		item = self.gpbf_table.item(row, 0)
@@ -1410,83 +1311,10 @@ class MdfViewer(QWidget):
 		else:
 			item.setText(elems_str)
 
-
-	def _on_param_clicked(self, item):
-		if item.column() != 7:
-			return
-		
-		table = item.tableWidget()
-		mat_index = self.params_stack.indexOf(table)
-		if mat_index < 0:
-			return
-		
-		m = self.handler.mdf
-		if not (0 <= mat_index < len(m.materials)):
-			return
-		
-		pi = item.row()
-		if not (0 <= pi < len(m.materials[mat_index].parameters)):
-			return
-		
-		md = m.materials[mat_index]
-		p = md.parameters[pi]
-		name_lower = (p.name or "").lower()
-		is_layer = name_lower.startswith("layercolor_")
-		is_normal_color = "color" in name_lower and p.component_count in (3, 4)
-
-		if is_normal_color and not is_layer:
-			x, y, z, w = p.parameter
-			col = QColor(int(max(0.0, min(1.0, x)) * 255), int(max(0.0, min(1.0, y)) * 255), 
-						 int(max(0.0, min(1.0, z)) * 255), int(max(0.0, min(1.0, w if p.component_count == 4 else 1.0)) * 255))
-			dlg = QColorDialog(self)
-			dlg.setOption(QColorDialog.ShowAlphaChannel, p.component_count == 4)
-			dlg.setCurrentColor(col)
-			if dlg.exec():
-				picked = dlg.currentColor()
-				if p.component_count == 4:
-					p.parameter = (picked.redF(), picked.greenF(), picked.blueF(), picked.alphaF())
-				else:
-					p.parameter = (picked.redF(), picked.greenF(), picked.blueF(), 0.0)
-				table.blockSignals(True)
-				self._populate_param_row_in_table(table, pi, p)
-				table.blockSignals(False)
-				self.modified = True
-			return
-
-		if is_layer:
-			rows = table.rowCount()
-			start = pi
-			while start > 0 and (md.parameters[start-1].name or "").lower().startswith("layercolor_"):
-				start -= 1
-			end = pi
-			while end + 1 < rows and (md.parameters[end+1].name or "").lower().startswith("layercolor_"):
-				end += 1
-			R = G = B = 1.0
-			for rr in range(start, end + 1):
-				nl = (md.parameters[rr].name or "").lower()
-				val = float(md.parameters[rr].parameter[0]) if md.parameters[rr].component_count >= 1 else 0.0
-				if "red" in nl: R = val
-				elif "green" in nl: G = val
-				elif "blue" in nl: B = val
-			col = QColor(int(max(0.0, min(1.0, R)) * 255), int(max(0.0, min(1.0, G)) * 255), int(max(0.0, min(1.0, B)) * 255))
-			dlg = QColorDialog(self)
-			dlg.setOption(QColorDialog.ShowAlphaChannel, False)
-			dlg.setCurrentColor(col)
-			if dlg.exec():
-				picked = dlg.currentColor()
-				for rr in range(start, end + 1):
-					nl = (md.parameters[rr].name or "").lower()
-					if "red" in nl:
-						md.parameters[rr].parameter = (picked.redF(), 0.0, 0.0, 0.0)
-					elif "green" in nl:
-						md.parameters[rr].parameter = (picked.greenF(), 0.0, 0.0, 0.0)
-					elif "blue" in nl:
-						md.parameters[rr].parameter = (picked.blueF(), 0.0, 0.0, 0.0)
-				table.blockSignals(True)
-				for rr in range(start, end + 1):
-					self._populate_param_row_in_table(table, rr, md.parameters[rr])
-				table.blockSignals(False)
-				self.modified = True
+	def _on_param_clicked(self, index):
+		if index.column() == 7 and pick_parameter_color(self, self.parameter_model.material, index.row()):
+			self.parameter_model.rows_changed()
+			self.modified = True
 
 	def _on_gpbf_changed(self, item):
 		m = self.handler.mdf
@@ -1539,7 +1367,6 @@ class MdfViewer(QWidget):
 		m = self.handler.mdf
 		if not m:
 			return
-		from .mdf_file import MatData
 		
 		existing_names = self._get_existing_material_names()
 		new_name = self._generate_unique_material_name("Material", existing_names)
@@ -1547,15 +1374,12 @@ class MdfViewer(QWidget):
 		mat = MatData()
 		mat.header.mat_name = new_name
 		m.materials.append(mat)
-		
-		self._clear_params_cache()
-		
 		self.materials_table.blockSignals(True)
 		r = self.materials_table.rowCount()
 		self.materials_table.insertRow(r)
-		for c, txt in enumerate([new_name, "0", "0", "0", "0"]):
-			self.materials_table.setItem(r, c, QTableWidgetItem(txt))
+		self.materials_table.setItem(r, 0, QTableWidgetItem(new_name))
 		self.materials_table.blockSignals(False)
+		self.materials_table.selectRow(r)
 		self.modified = True
 	
 	def _on_delete_material(self):
@@ -1568,7 +1392,10 @@ class MdfViewer(QWidget):
 				del m.materials[r]
 				self.materials_table.removeRow(r)
 		if rows:
-			self._clear_params_cache()
+			self._current_index = min(rows[-1], len(m.materials) - 1)
+			if self._current_index >= 0:
+				self.materials_table.selectRow(self._current_index)
+			self._refresh_details_for_current_material()
 			self.modified = True
 
 	def _on_copy_materials(self):
@@ -1594,6 +1421,7 @@ class MdfViewer(QWidget):
 			materials,
 			self._current_file_version(),
 			self._current_file_name(),
+			self._game(),
 		)
 		QMessageBox.information(
 			self,
@@ -1621,6 +1449,7 @@ class MdfViewer(QWidget):
 			data["description"],
 			data["tags"],
 			source_name,
+			self._game(),
 		)
 		if not result.get("success"):
 			QMessageBox.warning(
@@ -1640,7 +1469,24 @@ class MdfViewer(QWidget):
 		if not m:
 			return
 		target_version = self._current_file_version()
-		materials, metadata = MdfClipboard.load_materials(target_version)
+		try:
+			materials, metadata = MdfClipboard.load_materials(target_version, self._game())
+		except ShadingTypeError as exc:
+			QMessageBox.warning(
+				self,
+				self.tr("Paste Materials"),
+				self.tr("Nothing was pasted. These shading types cannot be converted to this file's game:\n\n{reasons}")
+				.format(reasons=exc),
+			)
+			return
+		except MaterialFlagError as exc:
+			QMessageBox.warning(
+				self,
+				self.tr("Paste Materials"),
+				self.tr("Nothing was pasted. These flags cannot be laid out for this file's MDF version:\n\n{reasons}")
+				.format(reasons=exc),
+			)
+			return
 		if not materials:
 			QMessageBox.warning(
 				self,
@@ -1677,5 +1523,6 @@ class MdfViewer(QWidget):
 			msg += "\n\n" + self.tr(
 				"{count} material(s) were renamed to avoid duplicate names."
 			).format(count=renamed_count)
+		msg += self._conversion_note(metadata)
 		
 		QMessageBox.information(self, self.tr("Paste Materials"), msg)

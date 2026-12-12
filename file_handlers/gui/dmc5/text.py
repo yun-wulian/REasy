@@ -15,61 +15,108 @@ from collections.abc import Callable, Sequence
 from bisect import bisect_right
 from dataclasses import dataclass
 from enum import Enum, IntEnum
-import math
+from functools import cache, partial
 import re
 import struct
 
+import numpy as np
+
 from file_handlers.ift.model import IconGlyph
 
+lazy from file_handlers.engine_math import crt
 
-DMC5_ARABIC_LANGUAGE_INDEX = 21
-DMC5_DEFAULT_RUBY_SIZE_RATIO = 0.375
+lazy from ..profiles import runtime_for_game
 
-# Exact output of DMC5's embedded Unicode property trie at RVA 0x27F9610.
-# Keeping the compact positive ranges makes preview behavior independent from
-# the host Python Unicode version (which disagrees with this build at 519
-# codepoints).
-DMC5_RTL_TRIGGER_RANGES = (
-    (0x5BE, 0x5BE), (0x5C0, 0x5C0), (0x5C3, 0x5C3), (0x5C6, 0x5C6),
-    (0x5D0, 0x5EA), (0x5F0, 0x5F4), (0x600, 0x605), (0x608, 0x608),
-    (0x60B, 0x60B), (0x60D, 0x60D), (0x61B, 0x61C), (0x61E, 0x64A),
-    (0x660, 0x669), (0x66B, 0x66F), (0x671, 0x6D5), (0x6DD, 0x6DD),
-    (0x6E5, 0x6E6), (0x6EE, 0x6EF), (0x6FA, 0x70D), (0x70F, 0x710),
-    (0x712, 0x72F), (0x74D, 0x7A5), (0x7B1, 0x7B1), (0x7C0, 0x7EA),
-    (0x7F4, 0x7F5), (0x7FA, 0x7FA), (0x800, 0x815), (0x81A, 0x81A),
-    (0x824, 0x824), (0x828, 0x828), (0x830, 0x83E), (0x840, 0x858),
-    (0x85E, 0x85E), (0x8A0, 0x8B4), (0x200F, 0x200F),
-    (0x202B, 0x202B), (0x202E, 0x202E), (0xFB1D, 0xFB1D),
-    (0xFB1F, 0xFB28), (0xFB2A, 0xFB36), (0xFB38, 0xFB3C),
-    (0xFB3E, 0xFB3E), (0xFB40, 0xFB41), (0xFB43, 0xFB44),
-    (0xFB46, 0xFBC1), (0xFBD3, 0xFD3D), (0xFD50, 0xFD8F),
-    (0xFD92, 0xFDC7), (0xFDF0, 0xFDFC), (0xFE70, 0xFE74),
-    (0xFE76, 0xFEFC), (0x10800, 0x10805), (0x10808, 0x10808),
-    (0x1080A, 0x10835), (0x10837, 0x10838), (0x1083C, 0x1083C),
-    (0x1083F, 0x10855), (0x10857, 0x1089E), (0x108A7, 0x108AF),
-    (0x108E0, 0x108F2), (0x108F4, 0x108F5), (0x108FB, 0x1091B),
-    (0x10920, 0x10939), (0x1093F, 0x1093F), (0x10980, 0x109B7),
-    (0x109BC, 0x109CF), (0x109D2, 0x10A00), (0x10A10, 0x10A13),
-    (0x10A15, 0x10A17), (0x10A19, 0x10A33), (0x10A40, 0x10A47),
-    (0x10A50, 0x10A58), (0x10A60, 0x10A9F), (0x10AC0, 0x10AE4),
-    (0x10AEB, 0x10AF6), (0x10B00, 0x10B35), (0x10B40, 0x10B55),
-    (0x10B58, 0x10B72), (0x10B78, 0x10B91), (0x10B99, 0x10B9C),
-    (0x10BA9, 0x10BAF), (0x10C00, 0x10C48), (0x10C80, 0x10CB2),
-    (0x10CC0, 0x10CF2), (0x10CFA, 0x10CFF), (0x10E60, 0x10E7E),
-    (0x1E800, 0x1E8C4), (0x1E8C7, 0x1E8CF), (0x1EE00, 0x1EE03),
-    (0x1EE05, 0x1EE1F), (0x1EE21, 0x1EE22), (0x1EE24, 0x1EE24),
-    (0x1EE27, 0x1EE27), (0x1EE29, 0x1EE32), (0x1EE34, 0x1EE37),
-    (0x1EE39, 0x1EE39), (0x1EE3B, 0x1EE3B), (0x1EE42, 0x1EE42),
-    (0x1EE47, 0x1EE47), (0x1EE49, 0x1EE49), (0x1EE4B, 0x1EE4B),
-    (0x1EE4D, 0x1EE4F), (0x1EE51, 0x1EE52), (0x1EE54, 0x1EE54),
-    (0x1EE57, 0x1EE57), (0x1EE59, 0x1EE59), (0x1EE5B, 0x1EE5B),
-    (0x1EE5D, 0x1EE5D), (0x1EE5F, 0x1EE5F), (0x1EE61, 0x1EE62),
-    (0x1EE64, 0x1EE64), (0x1EE67, 0x1EE6A), (0x1EE6C, 0x1EE72),
-    (0x1EE74, 0x1EE77), (0x1EE79, 0x1EE7C), (0x1EE7E, 0x1EE7E),
-    (0x1EE80, 0x1EE89), (0x1EE8B, 0x1EE9B), (0x1EEA1, 0x1EEA3),
-    (0x1EEA5, 0x1EEA9), (0x1EEAB, 0x1EEBB),
-)
-_DMC5_RTL_RANGE_STARTS = tuple(start for start, _end in DMC5_RTL_TRIGGER_RANGES)
+
+class TextLayoutGap(ValueError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class Dmc5TextRules:
+    rtl_language: int
+    rtl_ranges: tuple[tuple[int, int], ...]
+    rtl_starts: tuple[int, ...]
+    space_delimiters: frozenset[int]
+    line_end_openers: frozenset[int]
+    line_starters: frozenset[int]
+    non_break_before: frozenset[int]
+    overflow_punctuation: frozenset[int]
+    cjk_break_ranges: tuple[tuple[int, int], ...]
+    follow_system_language: int
+    ruby_height_language: int
+    overflow_tolerance: np.float32
+    fit_axes: dict[int, tuple[bool, bool]]
+    fit_margin: np.float32
+    fit_upper: np.float32
+    fit_steps: int
+    fit_icon: str | None
+    region_halves: bool
+    font_base: bool
+    quad_margin: int
+    erase_head_space: str | None
+    force_wrap: str | None
+    back_step: bool
+    effect_blur_scaled: bool
+    effect_run_size: bool
+    unported_tags: dict[str, str]
+    script_tags: str | None
+    font_tag: dict[str, int]
+    icon_merge: str | None
+    italic: str | None
+    italic_shear: np.float32
+    bold: str | None
+    style_tags: tuple[str, ...]
+    ref_tag: str | None
+    flush_tags: frozenset[str]
+    page_tags: frozenset[str]
+    color_preset: str | None
+    color_refused: tuple[int, int] | None
+    monospace: str | None
+    full_width: dict[bool, tuple[tuple[int, int], ...]]
+    cjk_languages: frozenset[int]
+    disable_tags: str | None
+    auto_arabic: str | None
+    bidi: tuple[tuple[int, ...], tuple[int, ...], dict[int, int]] | None
+    direction_marks: dict[str, int]
+    shift_tag: str | None
+    extra_rtl: str | None
+    shaping: tuple[int, int] | None
+    script_tag_depth: int | None
+
+
+@cache
+def dmc5_text_rules(game: str) -> Dmc5TextRules:
+    profile = runtime_for_game(game)
+    rules = profile.text
+    fit, italic, mono, bidi = rules["region_fit"], rules["italic"], rules["monospace"], rules["bidi"]
+    return Dmc5TextRules(
+        profile.language(rules["rtl_language"]),
+        rules["rtl_ranges"],
+        tuple(start for start, _end in rules["rtl_ranges"]),
+        *(frozenset(rules[name]) for name in (
+            "space_delimiters", "line_end_openers", "line_starters", "non_break_before", "overflow_punctuation")),
+        rules["cjk_break_ranges"],
+        profile.language(rules["follow_system_language"]),
+        profile.language(rules["ruby_height_language"]),
+        np.float32(rules["overflow_tolerance"]),
+        {profile.enum("RegionFitType")[label]: tuple(axes) for label, axes in fit["axes"].items()},
+        np.float32(fit["margin"]), np.float32(fit["upper"]), fit["steps"], fit["icon"],
+        *(rules[name] for name in ("region_halves", "font_base", "quad_margin", "erase_head_space", "force_wrap",
+                                   "back_step", "effect_blur_scaled", "effect_run_size", "unported_tags",
+                                   "script_tags", "font_tag", "icon_merge")),
+        italic and italic["property"], np.float32(-crt("sinf")(italic["angle"]) if italic else 0.0), rules["bold"],
+        tuple(rules["style_tags"]), rules["ref_tag"], frozenset(rules["flush_tags"]), frozenset(rules["page_tags"]),
+        rules["color_preset"], rules["color_refused"] and tuple(rules["color_refused"]), mono and mono["property"],
+        {cjk: tuple(map(tuple, mono[key] if mono else ())) for cjk, key in (
+            (False, "full_width"), (True, "cjk_full_width"))},
+        frozenset(map(profile.language, mono["cjk_languages"] if mono else ())), rules["disable_tags"],
+        rules["auto_arabic"], bidi and (tuple(start for start, _end, _kind in bidi["classes"]),
+                                        tuple(bidi["masks"][kind] for _start, _end, kind in bidi["classes"]),
+                                        dict(map(tuple, bidi["mirrors"]))),
+        rules["direction_marks"], rules["shift_tag"], rules["extra_rtl"],
+        rules["shaping"] and (rules["shaping"]["script"], rules["shaping"]["anchor"]), rules["script_tag_depth"],
+    )
 
 
 class MarkupTokenKind(Enum):
@@ -97,6 +144,9 @@ class TextOpcode(IntEnum):
     RUBY = 0x0F
     RUBY_BASE = 0x10
     RUBY_TEXT = 0x11
+    SHIFT = 0x1A
+    ITALIC = 0x1E
+    BOLD = 0x1F
 
 
 class RubyState(IntEnum):
@@ -143,6 +193,9 @@ class TextInstruction:
     wrap_disable: bool | None = None
     icon_name: str | None = None
     icon_glyph: IconGlyph | None = None
+    icon_merged: bool = False
+    style: bool = False
+    shift: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -172,6 +225,7 @@ class Dmc5TextDirection:
     auto_rtl_alignment_flip: bool
     requested_vertical_layout: bool
     effective_vertical_layout: bool
+    arabic: bool
 
 
 @dataclass(frozen=True)
@@ -182,140 +236,11 @@ class Dmc5TextProgram:
     page_timings: tuple[PageTiming, ...]
     final_ruby_state: RubyState
     direction: Dmc5TextDirection
+    flushes: tuple[tuple[int, bool, bool], ...]
+    rtl: bool
 
 
-@dataclass(frozen=True)
-class RubyLayoutPlan:
-    base_width: float
-    measured_reading_width: float
-    reading_advances: tuple[float, ...]
-    reading_alignment_metrics: tuple[float, ...]
-    assigned_advances: tuple[float, ...]
-    marker_offset: float
-    reading_wider_than_base: bool
-
-
-# Data at RVAs 0x4641730, 0x4641738, 0x4641760, 0x464180C, and
-# 0x4641818.  The duplicate U+31F7 in the native starter array is naturally
-# irrelevant to membership testing.
-DMC5_SPACE_DELIMITERS = frozenset((0x0020, 0x3000, 0x0009))
-DMC5_PROHIBITED_LINE_END_OPENERS = frozenset(
-    (
-        0x0028,
-        0xFF08,
-        0x005B,
-        0xFF3B,
-        0x007B,
-        0xFF5B,
-        0x3014,
-        0x3008,
-        0x300A,
-        0x300C,
-        0x300E,
-        0x3010,
-        0x3018,
-        0x3016,
-        0x301D,
-        0x2018,
-        0x201C,
-        0xFF5F,
-        0x00AB,
-    )
-)
-DMC5_PROHIBITED_LINE_STARTERS = frozenset(
-    (
-        0x002C,
-        0x3001,
-        0x0029,
-        0xFF09,
-        0x005D,
-        0xFF3D,
-        0x007D,
-        0xFF5D,
-        0x3015,
-        0x3009,
-        0x300B,
-        0x300D,
-        0x300F,
-        0x3011,
-        0x3019,
-        0x3017,
-        0x301F,
-        0x2019,
-        0x201D,
-        0xFF60,
-        0x00BB,
-        0x2010,
-        0x30A0,
-        0x2013,
-        0x301C,
-        0xFF5E,
-        0x003F,
-        0x0021,
-        0x203C,
-        0x2047,
-        0x2048,
-        0x2049,
-        0x30FB,
-        0x003A,
-        0x003B,
-        0x002F,
-        0x3002,
-        0x002E,
-        0x309D,
-        0x309E,
-        0x30FC,
-        0x30A1,
-        0x30A3,
-        0x30A5,
-        0x30A7,
-        0x30A9,
-        0x30C3,
-        0x30E3,
-        0x30E5,
-        0x30E7,
-        0x30EE,
-        0x30F5,
-        0x30F6,
-        0x3041,
-        0x3043,
-        0x3045,
-        0x3047,
-        0x3049,
-        0x3063,
-        0x3083,
-        0x3085,
-        0x3087,
-        0x308E,
-        0x3095,
-        0x3096,
-        0x31F0,
-        0x31F1,
-        0x31F2,
-        0x31F3,
-        0x31F4,
-        0x31F5,
-        0x31F6,
-        0x31F7,
-        0x31F8,
-        0x31F9,
-        0x309A,
-        0x31FA,
-        0x31FB,
-        0x31FC,
-        0x31FD,
-        0x31FE,
-        0x31FF,
-        0x3005,
-        0x303B,
-    )
-)
-DMC5_NON_BREAK_BEFORE = frozenset(
-    (0x2014, 0x2026, 0x2025, 0x3033, 0x3034, 0x3035)
-)
-DMC5_OVERFLOW_PUNCTUATION = frozenset((0x3001, 0x3002))
-
-
+_REF_SPACE = "".join(map(chr, (*range(0x09, 0x0E), *range(0x1C, 0x21))))
 _FLOAT_PREFIX = re.compile(
     r"^[\t\n\v\f\r ]*([+-]?(?:(?:\d+(?:\.\d*)?)|(?:\.\d+))"
     r"(?:[eE][+-]?\d+)?|[+-]?(?:inf(?:inity)?|nan))",
@@ -444,7 +369,7 @@ def _scan_tag(text: str, start: int) -> tuple[MarkupToken, int]:
     )
 
 
-def scan_dmc5_markup(text: str) -> MarkupScan:
+def scan_dmc5_markup(text: str, tags: bool = True) -> MarkupScan:
     """Lex one DMC5 UTF-16 message into scalar, newline, and tag tokens."""
 
     tokens: list[MarkupToken] = []
@@ -467,7 +392,7 @@ def scan_dmc5_markup(text: str) -> MarkupScan:
                 )
                 cursor += 3
                 continue
-        if character == "<":
+        if character == "<" and tags:
             token, cursor = _scan_tag(text, cursor)
             tokens.append(token)
             if token.error:
@@ -562,11 +487,11 @@ def dmc5_float_to_half_bits(value: float) -> int:
     return sign | ((exponent & 0x1F) << 10) | (mantissa >> 13)
 
 
-def _default_language_21_predicate(codepoint: int) -> bool:
+def _rtl_trigger(rules: Dmc5TextRules, codepoint: int) -> bool:
     if codepoint < 0 or codepoint > 0x10FFFF:
         return False
-    index = bisect_right(_DMC5_RTL_RANGE_STARTS, codepoint) - 1
-    return index >= 0 and codepoint <= DMC5_RTL_TRIGGER_RANGES[index][1]
+    index = bisect_right(rules.rtl_starts, codepoint) - 1
+    return index >= 0 and codepoint <= rules.rtl_ranges[index][1]
 
 
 def _utf16_codepoints(text: str) -> tuple[int, ...]:
@@ -583,15 +508,18 @@ def dmc5_text_direction(
     *,
     auto_rtl: bool,
     vertical_layout: bool,
+    rules: Dmc5TextRules,
+    auto_arabic: bool = False,
     language_21_predicate: Callable[[int], bool] | None = None,
 ) -> Dmc5TextDirection:
     """Compute native context bytes +0x2F5, +0x2F6, and +0x2F7."""
 
-    predicate = language_21_predicate or _default_language_21_predicate
+    predicate = language_21_predicate or partial(_rtl_trigger, rules)
     present = any(predicate(codepoint) for codepoint in _utf16_codepoints(text))
-    is_language_21 = language_index == DMC5_ARABIC_LANGUAGE_INDEX
-    effective_rtl = is_language_21 and present
-    auto_flip = is_language_21 and auto_rtl
+    is_language_21 = language_index == rules.rtl_language
+    arabic = is_language_21 or auto_arabic
+    effective_rtl = arabic and present
+    auto_flip = (is_language_21 or effective_rtl) and auto_rtl
     effective_vertical = vertical_layout and not effective_rtl
     return Dmc5TextDirection(
         language_index,
@@ -600,11 +528,14 @@ def dmc5_text_direction(
         auto_flip,
         vertical_layout,
         effective_vertical,
+        arabic,
     )
 
 
 TagResolver = Callable[[str, str], str | None]
 IconResolver = Callable[[str], str | Sequence[int] | IconGlyph | None]
+MessageResolver = Callable[[str], str | None]
+ColorResolver = Callable[[str], int | None]
 
 
 class _Compiler:
@@ -614,7 +545,9 @@ class _Compiler:
         *,
         language_index: int,
         auto_rtl: bool,
+        auto_arabic: bool,
         vertical_layout: bool,
+        rules: Dmc5TextRules,
         language_21_predicate: Callable[[int], bool] | None,
         font_slot: int,
         size: tuple[float, float],
@@ -622,21 +555,33 @@ class _Compiler:
         ruby_size_ratio: float,
         tag_resolver: TagResolver | None,
         icon_resolver: IconResolver | None,
+        message_resolver: MessageResolver | None,
+        color_resolver: ColorResolver | None,
         time_scale: float,
         include_initial_state: bool,
+        page: int,
+        tags: bool,
     ) -> None:
-        self.text = text
+        self.text, self.rules, self.tags = text, rules, tags
+        self.page, self.page_counter, self.pending, self.flushes = page, 0, 0, []
         self.direction = dmc5_text_direction(
             text,
             language_index,
             auto_rtl=auto_rtl,
             vertical_layout=vertical_layout,
+            rules=rules,
+            auto_arabic=auto_arabic,
             language_21_predicate=language_21_predicate,
         )
+        self.predicate = language_21_predicate or partial(_rtl_trigger, rules)
+        self.rtl_text = self.rtl = self.rtl_any = self.direction.effective_rtl
+        self.pending_rtl, self.shifts, self.tag_depth = False, [0.0], 0
         self.size_scale = size_scale
         self.default_ruby_size_ratio = ruby_size_ratio
         self.tag_resolver = tag_resolver
         self.icon_resolver = icon_resolver
+        self.message_resolver, self.refs = message_resolver, []
+        self.color_resolver = color_resolver
         self.time_scale = time_scale
         self.instructions: list[TextInstruction] = []
         self.diagnostics: list[str] = []
@@ -648,6 +593,7 @@ class _Compiler:
         self.ruby_state = RubyState.NONE
         self.ruby_ratio = ruby_size_ratio
         self.current_line_index: int | None = None
+        self.styles: dict[str, list[bool]] = {}
         if include_initial_state:
             self._append(TextOpcode.PAGE)
             self._line_break()
@@ -703,12 +649,12 @@ class _Compiler:
         self.ruby_state = RubyState.RUBY
 
     def _ruby(self, token: MarkupToken) -> None:
-        if self.direction.effective_rtl:
+        if self.rtl:
             return
         if not token.closing:
             if self.ruby_state != RubyState.NONE:
                 return
-            ratio = _parse_float_prefix(token.parameter)
+            ratio = float(np.float32(_parse_float_prefix(token.parameter)))
             if not ratio > 0.0:
                 ratio = self.default_ruby_size_ratio
             self.ruby_ratio = ratio
@@ -736,7 +682,7 @@ class _Compiler:
         self.ruby_state = RubyState.NONE
 
     def _rb(self, token: MarkupToken) -> None:
-        if self.direction.effective_rtl:
+        if self.rtl:
             return
         if token.closing:
             self._close_rb(token)
@@ -753,7 +699,7 @@ class _Compiler:
         self.ruby_state = RubyState.BASE
 
     def _rt(self, token: MarkupToken) -> None:
-        if self.direction.effective_rtl:
+        if self.rtl:
             return
         if token.closing:
             self._close_rt(token)
@@ -782,19 +728,19 @@ class _Compiler:
                 )
             return
         first, separator, second_text = token.parameter.partition(" ")
-        x = _parse_float_prefix(first)
+        x = np.float32(_parse_float_prefix(first))
         if not x > 0.0:
             self.diagnostics.append(
                 f"offset {token.source_start}: SIZE requires a positive first value"
             )
             return
-        y = _parse_float_prefix(second_text) if separator else x
+        y = np.float32(_parse_float_prefix(second_text)) if separator else x
         if not y > 0.0:
             y = x
         if self.size_scale is not None:
-            x *= self.size_scale[0]
-            y *= self.size_scale[1]
-        value = (x, y)
+            x *= np.float32(self.size_scale[0])
+            y *= np.float32(self.size_scale[1])
+        value = (float(x), float(y))
         self._append(
             TextOpcode.SIZE,
             source_start=token.source_start,
@@ -815,16 +761,14 @@ class _Compiler:
                     font_slot=self.font_stack[-1],
                 )
             return
-        if _utf16_units(token.parameter) != 1:
-            self.diagnostics.append(
-                f"offset {token.source_start}: FONT parameter must be one UTF-16 unit"
-            )
+        digits, slots = self.rules.font_tag["digits"], self.rules.font_tag["slots"]
+        if not 1 <= _utf16_units(token.parameter) <= digits:
+            self.diagnostics.append(f"offset {token.source_start}: FONT parameter must be 1 to {digits} UTF-16 units")
             return
-        value = int(token.parameter) if token.parameter.isdecimal() else 0
-        if value >= 10:
-            self.diagnostics.append(
-                f"offset {token.source_start}: FONT slot is outside 0..9"
-            )
+        sign, number = re.match(r"[\t\n\v\f\r ]*([+-]?)([0-9]*)", token.parameter).groups()
+        value = int(number or 0)
+        if sign == "-" and value or value >= slots:
+            self.diagnostics.append(f"offset {token.source_start}: FONT slot is outside 0..{slots - 1}")
             return
         self._append(
             TextOpcode.FONT,
@@ -858,11 +802,12 @@ class _Compiler:
                 f"offset {token.source_start}: COLOR requires six hexadecimal units"
             )
             return
-        top = _packed_rgb_native(token.parameter[:6])
-        remainder = token.parameter[6:]
+        top, remainder = self._color_value(token.parameter, None)
         space = remainder.find(" ")
-        second = remainder[space + 1 :] if space >= 0 else ""
-        bottom = _packed_rgb_native(second[:6]) if len(second) >= 6 else top
+        bottom = top if top is None else self._color_value(remainder[space + 1:] if space >= 0 else "", top)[0]
+        if bottom is None:
+            self.diagnostics.append(f"offset {token.source_start}: COLOR names an unknown preset or a refused colour")
+            return
         self._append(
             TextOpcode.COLOR,
             source_start=token.source_start,
@@ -871,6 +816,16 @@ class _Compiler:
             color_bottom=bottom,
         )
         self.color_stack.append((top, bottom))
+
+    def _color_value(self, text: str, short: int | None) -> tuple[int | None, str]:
+        preset, refused = self.rules.color_preset, self.rules.color_refused
+        if preset and text.startswith(preset):
+            end = text.find('"', len(preset))
+            found = self.color_resolver(text[len(preset):end]) if end >= 0 and self.color_resolver else None
+            return found, text[end + 1:]
+        if refused and text and refused[0] <= ord(text[0]) <= refused[1]:
+            return None, text
+        return (_packed_rgb_native(text[:6]) if len(text) >= 6 else short), text[6:]
 
     def _page(self, token: MarkupToken) -> None:
         self._append(
@@ -897,6 +852,16 @@ class _Compiler:
                 f"offset {token.source_start}: PAGE has no active FONT/SIZE state"
             )
 
+    def _shift(self, token: MarkupToken) -> None:
+        if token.closing:
+            self.shifts[-1:] = []
+            if not self.shifts:
+                return
+        else:
+            self.shifts.append(float(np.float32(_parse_float_prefix(token.parameter))))
+        self._append(TextOpcode.SHIFT, source_start=token.source_start, source_end=token.source_end,
+                     shift=self.shifts[-1])
+
     def _time(self, token: MarkupToken) -> None:
         parameter = token.parameter
         split_at = parameter.find(",")
@@ -921,6 +886,17 @@ class _Compiler:
         )
 
     def _icon(self, token: MarkupToken) -> None:
+        merge = self.rules.icon_merge
+        if merge is not None and token.parameter.startswith(merge):
+            names = [name for name in token.parameter[len(merge):].replace('"', "").split(",") if name]
+            if len(names) != 2:
+                self.diagnostics.append(f"offset {token.source_start}: ICON {merge} takes two names")
+                return
+            glyphs = [self.icon_resolver(name) if self.icon_resolver else None for name in names]
+            for name, glyph, merged in zip(names[::-1], glyphs[::-1] if None not in glyphs else (), (True, False)):
+                self._append(TextOpcode.GLYPH, source_start=token.source_start, source_end=token.source_end,
+                             icon_name=name, icon_glyph=glyph, icon_merged=merged)
+            return
         for raw_name in token.parameter.split(","):
             name = raw_name.strip("\t\n\v\f\r \x1c\x1d\x1e\x1f\x20")
             if not name:
@@ -971,19 +947,36 @@ class _Compiler:
                 recursion_suppressed,
             )
         )
-        if recursion_suppressed:
+        depth = self.rules.script_tag_depth
+        if recursion_suppressed if depth is None else self.tag_depth >= depth:
             return
+        if self.tag_resolver is None and self.rules.script_tags:
+            raise TextLayoutGap(self.rules.script_tags.format(name=name))
         if self.tag_resolver is None:
             self.diagnostics.append(
                 f"offset {token.source_start}: no resolver for tag {name or '<empty>'}"
             )
             return
         replacement = self.tag_resolver(name, token.parameter)
-        if replacement is not None:
+        if replacement is not None and depth is None:
             self._compile_fragment(replacement, recursion_suppressed=True)
+        elif replacement is not None:
+            self.tag_depth += 1
+            self._nested(replacement, recursion_suppressed=False)
+            self.tag_depth = 0
+
+    def _flush(self) -> None:
+        shaped = self.direction.arabic and self.pending_rtl
+        self.flushes.append((len(self.instructions), self.rtl, shaped))
+        self.rtl_any |= shaped
+        self.pending, self.pending_rtl = 0, False
 
     def _tag(self, token: MarkupToken, *, recursion_suppressed: bool) -> None:
         name = token.name or ""
+        if name in self.rules.unported_tags:
+            raise TextLayoutGap(self.rules.unported_tags[name])
+        if self.ruby_state == RubyState.NONE and name in self.rules.flush_tags and self.page_counter == self.page:
+            self._flush()
         if name == "PAGE":
             self._page(token)
         elif name == "TOP":
@@ -998,6 +991,15 @@ class _Compiler:
             self._size(token)
         elif name == "ICON":
             self._icon(token)
+        elif name in self.rules.style_tags:
+            stack = self.styles.setdefault(name, [False])
+            if token.closing:
+                stack[-1:] = []
+            else:
+                stack.append(True)
+            if stack:
+                self._append(TextOpcode[name], source_start=token.source_start, source_end=token.source_end,
+                             style=stack[-1])
         elif name == "WRAP":
             self._append(
                 TextOpcode.WRAP,
@@ -1016,36 +1018,87 @@ class _Compiler:
             self._ruby(token)
         elif name == "BLANK":
             return
+        elif name == self.rules.ref_tag:
+            self._ref(token, recursion_suppressed=recursion_suppressed)
         elif name == "RIGHT":
             self._insert_alignment(TextOpcode.RIGHT, token)
         elif name == "BOTTOM":
             self._insert_alignment(TextOpcode.BOTTOM, token)
         elif name == "CENTER":
             self._insert_alignment(TextOpcode.CENTER, token)
+        elif name in self.rules.direction_marks:
+            mark = self.rules.direction_marks[name]
+            self._append(TextOpcode.GLYPH, source_start=token.source_start, source_end=token.source_end, codepoint=mark)
+            self.pending += 1
+            self.pending_rtl |= self.predicate(mark)
+        elif name == self.rules.shift_tag:
+            self._shift(token)
         else:
             self._unknown(token, recursion_suppressed=recursion_suppressed)
+
+    def _ref(self, token: MarkupToken, *, recursion_suppressed: bool) -> None:
+        name = token.parameter.strip(_REF_SPACE)
+        text = self.message_resolver(name) if self.message_resolver else None
+        if text is None:
+            raise TextLayoutGap("a REF tag's message is not in the loaded message files")
+        if name in self.refs:
+            return
+        self.refs.append(name)
+        self._nested(text, recursion_suppressed=recursion_suppressed)
+        self.refs.pop()
+
+    def _nested(self, text: str, *, recursion_suppressed: bool) -> None:
+        outer = self.rtl_text
+        self.rtl_text = self.direction.arabic and any(map(self.predicate, _utf16_codepoints(text)))
+        self.rtl_any |= self.rtl_text
+        self.rtl = self.rtl_text or self.rtl_any
+        self._compile_fragment(text, recursion_suppressed=recursion_suppressed)
+        self.rtl = self.rtl_text = outer
 
     def _compile_fragment(
         self, fragment: str, *, recursion_suppressed: bool
     ) -> None:
-        scan = scan_dmc5_markup(fragment)
+        scan = scan_dmc5_markup(fragment, self.tags)
         self.diagnostics.extend(scan.diagnostics)
+        after_page = False
         for token in scan.tokens:
+            if after_page and token.kind == MarkupTokenKind.NEWLINE:
+                after_page = False
+                continue
+            after_page = False
+            if self.page_counter != self.page and (
+                token.kind != MarkupTokenKind.TAG or token.name not in self.rules.page_tags
+            ):
+                continue
             if token.kind == MarkupTokenKind.MALFORMED_TAG:
                 continue
             if token.kind == MarkupTokenKind.TAG:
                 self._tag(token, recursion_suppressed=recursion_suppressed)
+                if token.name == "PAGE":
+                    self.page_counter += 1
+                    after_page = True
+                if self.page_counter > self.page:
+                    break
                 continue
             if token.kind == MarkupTokenKind.NEWLINE:
                 if self.ruby_state == RubyState.NONE:
+                    self._flush()
                     self._line_break(token)
                 continue
+            if not token.codepoint:
+                break
+            if token.codepoint < 0x20 and token.codepoint not in (9, 10) or self.ruby_state == RubyState.RUBY:
+                continue
+            self.pending += self.ruby_state == RubyState.NONE
+            self.pending_rtl |= self.ruby_state == RubyState.NONE and self.predicate(token.codepoint)
             self._append(
                 TextOpcode.GLYPH,
                 source_start=token.source_start,
                 source_end=token.source_end,
                 codepoint=token.codepoint,
             )
+        if self.pending and self.ruby_state == RubyState.NONE:
+            self._flush()
 
     def compile(self) -> Dmc5TextProgram:
         self._compile_fragment(self.text, recursion_suppressed=False)
@@ -1060,24 +1113,32 @@ class _Compiler:
             tuple(self.timings),
             self.ruby_state,
             self.direction,
+            tuple(self.flushes),
+            self.rtl_any,
         )
 
 
 def compile_dmc5_markup(
     text: str,
     *,
-    language_index: int = 1,
-    auto_rtl: bool = True,
-    vertical_layout: bool = False,
+    rules: Dmc5TextRules,
+    language_index: int,
+    auto_rtl: bool,
+    vertical_layout: bool,
+    auto_arabic: bool = False,
     language_21_predicate: Callable[[int], bool] | None = None,
-    font_slot: int = 0,
-    size: tuple[float, float] = (32.0, 32.0),
+    font_slot: int,
+    size: tuple[float, float],
     size_scale: tuple[float, float] | None = None,
-    ruby_size_ratio: float = DMC5_DEFAULT_RUBY_SIZE_RATIO,
+    ruby_size_ratio: float,
     tag_resolver: TagResolver | None = None,
     icon_resolver: IconResolver | None = None,
+    message_resolver: MessageResolver | None = None,
+    color_resolver: ColorResolver | None = None,
     time_scale: float = 1.0,
     include_initial_state: bool = True,
+    page: int,
+    tags: bool = True,
 ) -> Dmc5TextProgram:
     """Compile message text into the native DMC5 instruction-node model."""
 
@@ -1085,7 +1146,9 @@ def compile_dmc5_markup(
         text,
         language_index=language_index,
         auto_rtl=auto_rtl,
+        auto_arabic=auto_arabic,
         vertical_layout=vertical_layout,
+        rules=rules,
         language_21_predicate=language_21_predicate,
         font_slot=font_slot,
         size=size,
@@ -1093,118 +1156,14 @@ def compile_dmc5_markup(
         ruby_size_ratio=ruby_size_ratio,
         tag_resolver=tag_resolver,
         icon_resolver=icon_resolver,
+        message_resolver=message_resolver,
+        color_resolver=color_resolver,
         time_scale=time_scale,
         include_initial_state=include_initial_state,
+        page=page,
+        tags=tags,
     ).compile()
 
 
-def is_dmc5_cjk_break_character(codepoint: int) -> bool:
-    """Transcribe the range predicate at native RVA ``0x27D1590``."""
-
-    return any(
-        start <= codepoint <= end
-        for start, end in (
-            (0x2E80, 0x2FFF),
-            (0x3040, 0x30FF),
-            (0x31F0, 0x31FF),
-            (0xFF01, 0xFF5A),
-            (0xFF61, 0xFF9F),
-            (0x4E00, 0x9FCF),
-            (0x3400, 0x4DBF),
-            (0x20000, 0x2A6DF),
-            (0xF900, 0xFAFF),
-            (0x2F800, 0x2FA1F),
-            (0xA000, 0xA4CF),
-            (0xFE62, 0xFE66),
-            (0xAC00, 0xD7AF),
-        )
-    )
-
-
-def dmc5_break_opportunity(previous: int | None, current: int) -> bool:
-    """Return whether RVA ``0x27D1230`` records a break before ``current``."""
-
-    if previous is None:
-        return False
-    if previous in DMC5_PROHIBITED_LINE_END_OPENERS:
-        return False
-    if current in DMC5_PROHIBITED_LINE_STARTERS:
-        return False
-    if current in DMC5_NON_BREAK_BEFORE:
-        return False
-    if current in DMC5_SPACE_DELIMITERS:
-        return True
-    if is_dmc5_cjk_break_character(current):
-        return True
-    if is_dmc5_cjk_break_character(previous):
-        return True
-    if current in DMC5_PROHIBITED_LINE_END_OPENERS:
-        return True
-    if previous in DMC5_PROHIBITED_LINE_STARTERS:
-        return True
-    return False
-
-
-def find_dmc5_wrap_break(
-    codepoints: Sequence[int], widths: Sequence[float], maximum_width: float
-) -> int | None:
-    """Return the glyph index after which DMC5 inserts its wrap line node.
-
-    ``widths`` contains the already measured per-glyph contribution used by the
-    native loop.  Ruby sub-runs are laid out separately and should be supplied
-    as their resolved base-run contributions.
-    """
-
-    if len(codepoints) != len(widths):
-        raise ValueError("codepoints and widths must have equal lengths")
-    accumulated = 0.0
-    candidate: int | None = None
-    previous: int | None = None
-    for index, (codepoint, width) in enumerate(zip(codepoints, widths)):
-        if dmc5_break_opportunity(previous, codepoint):
-            candidate = index - 1
-        accumulated += width
-        if accumulated > maximum_width and codepoint not in DMC5_OVERFLOW_PUNCTUATION:
-            return candidate
-        previous = codepoint
-    return None
-
-
-def ruby_layout_plan(
-    base_width: float,
-    reading_advances: Sequence[float],
-    *,
-    reading_alignment_metrics: Sequence[float] | None = None,
-) -> RubyLayoutPlan:
-    """Transcribe the width distribution branch at RVAs 0x27D3049..30DC."""
-
-    advances = tuple(float(value) for value in reading_advances)
-    if reading_alignment_metrics is None:
-        metrics = advances
-    else:
-        metrics = tuple(float(value) for value in reading_alignment_metrics)
-        if len(metrics) != len(advances):
-            raise ValueError("reading metrics and advances must have equal lengths")
-    measured = math.fsum(advances)
-    if measured > base_width:
-        assigned = advances
-        offset = -0.5 * (measured - base_width)
-        wider = True
-    elif advances:
-        assigned = (base_width / len(advances),) * len(advances)
-        offset = 0.5 * (base_width - math.fsum(metrics))
-        wider = False
-    else:
-        assigned = ()
-        offset = 0.0
-        wider = False
-    return RubyLayoutPlan(
-        float(base_width),
-        measured,
-        advances,
-        metrics,
-        assigned,
-        offset,
-        wider,
-    )
-
+def is_cjk_break_character(codepoint: int, rules: Dmc5TextRules) -> bool:
+    return any(start <= codepoint <= end for start, end in rules.cjk_break_ranges)

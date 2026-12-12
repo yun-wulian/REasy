@@ -170,7 +170,7 @@ class TextureAnimation:
         self.doc.read(raw, version)
 
     def snapshot(self):
-        return dict(version=self.doc.version, attributes=self.doc.header.attributes,
+        return dict(version=self.doc.version, attributes=self.doc.effective_attributes(),
                     textures=[{k: getattr(t, k) for k in ('path', 'normal_path', 'specular_path', 'alpha_path')}
                               for t in self.doc.textures],
                     sequences=[dict(patterns=[_pattern(p) for p in s.patterns]) for s in self.doc.sequences])

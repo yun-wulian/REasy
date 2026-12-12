@@ -1,20 +1,180 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPoint, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QPainter
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QSizePolicy,
     QStyle,
-    QStyledItemDelegate,
     QStyleOptionViewItem,
+    QStyledItemDelegate,
+    QStyleOptionComboBox,
+    QToolButton,
     QWidget,
 )
 from shiboken6 import isValid
 
+lazy from ui.icons import line_icon
+lazy from ui.styles import current_colors, set_style_role
 
-EDITOR_TITLE_ROLE = int(Qt.ItemDataRole.UserRole) + 100
-EDITOR_META_ROLE = EDITOR_TITLE_ROLE + 1
+
+def styled_label(text: str = "", parent=None, **roles) -> QLabel:
+    label = QLabel(text, parent)
+    if roles:
+        set_style_role(label, **roles)
+    return label
+
+
+def toolbar_separator(height: int = 16) -> QFrame:
+    line = QFrame()
+    line.setFrameShape(QFrame.Shape.VLine)
+    line.setFixedHeight(height)
+    return line
+
+
+def tool_button(icon: str, tooltip: str = "", slot=None, *, text: str = "", parent=None) -> QToolButton:
+    """Flat icon button; with `text` it shows the text beside the icon."""
+    button = QToolButton(parent)
+    button.setAutoRaise(True)
+    button.setIcon(line_icon(icon))
+    button.setToolTip(tooltip)
+    if text:
+        button.setText(text)
+        button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+    else:
+        button.setAccessibleName(tooltip)
+    if slot is not None:
+        button.clicked.connect(slot)
+    return button
+
+
+def editor_strip(surface: str = "toolbar", margins=(8, 4, 8, 4), spacing: int = 4) -> tuple[QWidget, QHBoxLayout]:
+    strip = QWidget()
+    set_style_role(strip, surface=surface)
+    row = QHBoxLayout(strip)
+    row.setContentsMargins(*margins)
+    row.setSpacing(spacing)
+    return strip, row
+
+
+def strip_button(button, icon: str, *, variant: str = "ghost", tooltip: str = ""):
+    button.setIcon(line_icon(icon))
+    if tooltip:
+        button.setToolTip(tooltip)
+    set_style_role(button, variant=variant, compact=True)
+    return button
+
+
+def pane_header(title, *trailing) -> QWidget:
+    """Header strip with a panel title (text or label) and trailing widgets on the right."""
+    header, row = editor_strip("header")
+    label = title if isinstance(title, QLabel) else QLabel(title)
+    set_style_role(label, heading="panel")
+    row.addWidget(label, 1)
+    for widget in trailing:
+        row.addWidget(widget)
+    return header
+
+
+def delete_button(text: str) -> QPushButton:
+    button = QPushButton(text)
+    button.setIcon(line_icon("delete", current_colors()["danger"]))
+    set_style_role(button, variant="danger")
+    button.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+    return button
+
+
+def icon_action(menu, icon: str, text: str, danger: bool = False):
+    return menu.addAction(line_icon(icon, current_colors()["danger"] if danger else None), text)
+
+
+def set_invalid(widget, invalid: bool) -> None:
+    if bool(widget.property("invalid")) != invalid:
+        set_style_role(widget, invalid=invalid)
+
+
+def search_field(edit: QLineEdit) -> QLineEdit:
+    edit.setClearButtonEnabled(True)
+    edit.addAction(line_icon("search"), QLineEdit.ActionPosition.LeadingPosition)
+    return edit
+
+
+class DisclosureButton(QToolButton):
+    """Checkable text button with a chevron that follows its checked state."""
+
+    def __init__(self, text: str = "", parent=None):
+        super().__init__(parent)
+        self.setText(text)
+        self.setCheckable(True)
+        self.setAutoRaise(True)
+        self.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        set_style_role(self, variant="disclosure")
+        self.toggled.connect(self._update_icon)
+        self._update_icon(False)
+
+    def _update_icon(self, expanded: bool) -> None:
+        self.setIcon(line_icon("chevron_down" if expanded else "chevron_right"))
+
+
+class ElidedLabel(QLabel):
+    """One-line label that elides its text instead of widening the layout."""
+
+    def __init__(self, parent=None, mode=Qt.ElideRight):
+        super().__init__(parent)
+        self._mode = mode
+        self.setTextFormat(Qt.PlainText)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(0, super().minimumSizeHint().height())
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        rect = self.contentsRect()
+        text = self.fontMetrics().elidedText(self.text(), self._mode, rect.width())
+        self.style().drawItemText(painter, rect, Qt.AlignLeft | Qt.AlignVCenter, self.palette(),
+                                  self.isEnabled(), text, self.foregroundRole())
+
+
+class FitImage(QLabel):
+    sample_selected = Signal(int, int)
+
+    def __init__(self):
+        super().__init__()
+        self.setAlignment(Qt.AlignCenter)
+        self.setMinimumSize(220, 220)
+        colors = current_colors()
+        self.setStyleSheet(f"QLabel {{ background: {colors['canvas_bg']}; border: 1px solid {colors['border_subtle']};"
+                           " border-radius: 3px; }")
+        self._source = QPixmap()
+        self.setMouseTracking(True)
+
+    def set_image(self, image):
+        self._source = QPixmap.fromImage(image)
+        self._scale()
+
+    def _scale(self):
+        self.setPixmap(self._source if self._source.isNull() else
+                       self._source.scaled(self.size(), Qt.KeepAspectRatio, Qt.FastTransformation))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._scale()
+
+    def mouseMoveEvent(self, event):
+        pixmap = self.pixmap()
+        if pixmap is not None and not pixmap.isNull():
+            x = event.position().x()-(self.width()-pixmap.width())/2
+            y = event.position().y()-(self.height()-pixmap.height())/2
+            if 0 <= x < pixmap.width() and 0 <= y < pixmap.height():
+                self.sample_selected.emit(int(x*self._source.width()/pixmap.width()),
+                                          int(y*self._source.height()/pixmap.height()))
 
 
 class EmbeddedPopupComboBox(QComboBox):
@@ -40,7 +200,11 @@ class EmbeddedPopupComboBox(QComboBox):
         popup = self._popup_container
         popup.setParent(parent, Qt.WindowType.Widget)
         rows = min(self.count(), max(1, self.maxVisibleItems()))
-        height = rows * max(1, view.sizeHintForRow(0)) + 2 * popup.frameWidth()
+        option, style = QStyleOptionComboBox(), self.style()
+        self.initStyleOption(option)
+        margin = style.pixelMetric(QStyle.PixelMetric.PM_MenuVMargin, option, self) if style.styleHint(
+            QStyle.StyleHint.SH_ComboBox_Popup, option, self) else 0
+        height = rows * max(1, view.sizeHintForRow(0)) + 2 * (popup.frameWidth() + view.frameWidth() + margin)
         text_width = max(
             view.fontMetrics().horizontalAdvance(self.itemText(row))
             for row in range(self.count())
@@ -106,6 +270,10 @@ class EmbeddedPopupComboBox(QComboBox):
         ):
             self.hidePopup()
         return False
+
+
+EDITOR_TITLE_ROLE = int(Qt.ItemDataRole.UserRole) + 100
+EDITOR_META_ROLE = EDITOR_TITLE_ROLE + 1
 
 
 class EditorListItemDelegate(QStyledItemDelegate):

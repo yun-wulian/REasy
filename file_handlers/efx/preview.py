@@ -7,6 +7,8 @@ import numpy as np
 from PySide6.QtCore import Qt, QRectF, QTimer, QElapsedTimer
 from PySide6.QtGui import QImage, QPainter, QColor, QPen
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QSlider, QComboBox, QSpinBox, QDoubleSpinBox, QLabel
+from .channels import curve_snapshot
+from .curves import ChannelRules, channel_property, sample
 
 
 def load_entry_frames(handler, entry, parent=None):
@@ -57,18 +59,73 @@ class PreviewParticle:
     size: tuple
     alpha: float
     age: float
+    color: tuple
+
+
+class AnimatedChannels:
+    def __init__(self, attributes):
+        self.attributes = attributes
+        self.curves = {}
+        self.unsampled = {}
+        for name in ('Transform3DClip', 'PtTransform3DClip', 'EmitterColorClip', 'PtColorClip'):
+            if name not in self.attributes:
+                continue
+            body = self.attributes[name]
+            clip = body['clipData']
+            period = clip['clipDuration'] if clip['loopType'] == -1 else 0
+            channels = {}
+            supported = range(4) if name.endswith('ColorClip') else (0, 1, 2, 6, 7, 8)
+            for row in curve_snapshot(body):
+                channel = row['channel']
+                if channel in supported and row['keys'] and all(
+                        key['interpolation'] in (1, 2, 5) for key in row['keys']):
+                    channels[channel] = channel_property(row['value_type'], row['keys'])
+                else:
+                    self.unsampled.setdefault(name, []).append(channel)
+            self.curves[name] = ChannelRules(body.version), period, channels
+
+    def values(self, name, frame):
+        if name not in self.curves:
+            return
+        rules, period, channels = self.curves[name]
+        if period > 0:
+            frame %= period
+        for channel, prop in channels.items():
+            yield channel, sample(rules, prop, frame)
+
+    def transform(self, name, frame, position, scale):
+        position, scale = list(position), list(scale)
+        for channel, value in self.values(name, frame):
+            values = position if channel < 3 else scale
+            values[channel % 3] = value
+        return position, scale
+
+    def color(self, base, birth, age):
+        rgba = list(int(base).to_bytes(4, 'little'))
+        for attr, time in (('EmitterColor', birth), ('PtColor', age)):
+            body = self.attributes.get(attr)
+            if body is None:
+                continue
+            channels = list(int(body['Color']).to_bytes(4, 'little'))
+            for i, value in self.values(attr + 'Clip', time):
+                channels[i] = min(255, max(0, round(value)))
+            for i, value in enumerate(channels):
+                op = body['AlphaOperator' if i == 3 else 'ColorOperator']
+                if op == 0:
+                    rgba[i] = value
+                elif op == 1:
+                    rgba[i] = round(rgba[i] * value / 255.)
+        return tuple(rgba)
 
 
 class ParticlePreview:
-    """Analytical point/box/sphere/cylinder emission, linear velocity and fade.
+    """Approximate point, box, sphere and cylinder emission with seeded particles."""
 
-    Ranges are sampled using a deterministic editor convention. Native random,
-    interval, gravity, shader, curve and attachment semantics are not emulated.
-    """
     def __init__(self, entry, seed=0):
         self.attributes = {a.name: a.body for a in entry.attributes}
         self.seed = seed
         self.limit = 2048
+        self.animation = AnimatedChannels(self.attributes)
 
     def get(self, attr, field, default):
         body = self.attributes.get(attr)
@@ -88,7 +145,10 @@ class ParticlePreview:
 
     def coverage(self):
         approximate = {'Spawn', 'Life', 'Transform3D', 'EmitterShape3D', 'Velocity3D', 'TypeBillboard3D', 'UVSequence'}
+        approximate.update(self.animation.curves)
+        approximate.update(('PtColor', 'EmitterColor'))
         return {'mode': 'Basic particle approximation', 'approximate': sorted(set(self.attributes) & approximate),
+                'unsampled_channels': self.animation.unsampled,
                 'unrendered': sorted(set(self.attributes) - approximate), 'particle_limit': self.limit,
                 'shader_fidelity': False, 'native_random_fidelity': False}
 
@@ -114,10 +174,14 @@ class ParticlePreview:
         scale = self.get('Transform3D', 'LocalScale', (1., 1., 1.))
         result = []
         for cycle in range(first, last+1):
+            birth = delay + cycle * interval
+            age = frame - birth
+            center, emitter_scale = self.animation.transform('Transform3DClip', birth, origin, scale)
+            delta, particle_scale = self.animation.transform('PtTransform3DClip', age, (0., 0., 0.), (1., 1., 1.))
+            color = self.animation.color(self.tint, birth, age)
             for member in range(max(0, count - maximum), count):
                 identity = cycle * count + member
                 rng = random.Random((self.seed << 32) ^ identity)
-                age = frame - delay - cycle * interval
                 position = [rng.uniform(-1, 1) for _ in range(3)]
                 if self.shape == 1:
                     z, angle = rng.uniform(-1, 1), rng.uniform(0, math.tau)
@@ -130,13 +194,15 @@ class ParticlePreview:
                 norm = math.sqrt(sum(v*v for v in direction))
                 speed = self.get('Velocity3D', 'Speed', (0., 0.))[0]
                 offset = self.get('Velocity3D', 'Offset', (0., 0., 0.))
-                position = tuple(origin[i] + position[i]*self.extent[i]*scale[i] + offset[i] + (direction[i]/norm*speed*age if norm else 0.) for i in range(3))
+                position = tuple(center[i] + (position[i]*self.extent[i] + delta[i])*emitter_scale[i]
+                                 + offset[i] + (direction[i]/norm*speed*age if norm else 0.) for i in range(3))
                 scalar = self.get('TypeBillboard3D', 'SizeScalar', (1., 0.))[0]
-                size = tuple(abs(scalar * self.get('TypeBillboard3D', 'Size'+axis, (1., 0.))[0] * scale[i]) for i, axis in enumerate('XY'))
+                size = tuple(abs(scalar * self.get('TypeBillboard3D', 'Size'+axis, (1., 0.))[0]
+                                 * emitter_scale[i] * particle_scale[i]) for i, axis in enumerate('XY'))
                 alpha = min(1., age/appear) if appear else 1.
                 if vanish and age > appear+keep:
                     alpha *= max(0., (life-age)/vanish)
-                result.append(PreviewParticle(identity, position, size, alpha, age))
+                result.append(PreviewParticle(identity, position, size, alpha, age, color))
         return result[-maximum:]
 
 
@@ -146,7 +212,8 @@ class PreviewCanvas(QWidget):
         self.frames = []; self.frame = 0.; self.fps = 60.; self.model = None; self.particles = False; self.zoom = 50.
 
     def set_frames(self, frames):
-        self.frames = [QImage(frame.data, frame.shape[1], frame.shape[0], frame.strides[0], QImage.Format_RGBA8888).copy() for frame in frames]
+        self.frames = [QImage(frame.data, frame.shape[1], frame.shape[0], frame.strides[0], QImage.Format_RGBA8888).copy()
+                       for frame in map(np.ascontiguousarray, frames)]
         self.update()
 
     def paintEvent(self, event):
@@ -172,14 +239,26 @@ class PreviewCanvas(QWidget):
         painter.setPen(QPen(QColor('#59b8a7'), 1, Qt.DashLine)); painter.setBrush(Qt.NoBrush)
         region = QRectF(cx-ex*self.zoom, cy-ey*self.zoom, ex*2*self.zoom, ey*2*self.zoom)
         painter.drawEllipse(region) if self.model.shape else painter.drawRect(region)
+        tinted = {}
         for particle in self.model.sample(self.frame):
             x, y = project(particle.position); w, h = (max(1., n*self.zoom) for n in particle.size)
-            painter.setOpacity(particle.alpha)
+            painter.setOpacity(particle.alpha * particle.color[3] / 255.)
             if self.frames:
-                image = self.frames[int(particle.age*self.fps/60) % len(self.frames)]
+                index = int(particle.age*self.fps/60) % len(self.frames)
+                rgb = particle.color[:3]
+                if rgb == (255, 255, 255):
+                    image = self.frames[index]
+                elif (index, rgb) in tinted:
+                    image = tinted[index, rgb]
+                else:
+                    image = self.frames[index].copy()
+                    pixels = np.frombuffer(image.bits(), dtype=np.uint8).reshape(image.height(), image.width(), 4)
+                    pixels[:, :, :3] = pixels[:, :, :3] * (np.asarray(rgb, dtype=np.float32) / 255.)
+                    if len(tinted) < 16:
+                        tinted[index, rgb] = image
                 painter.drawImage(QRectF(x-w/2, y-h/2, w, h), image)
             else:
-                color = QColor(*int(self.model.tint).to_bytes(4, 'little')); painter.setBrush(color); painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(*particle.color[:3])); painter.setPen(Qt.NoPen)
                 painter.drawEllipse(QRectF(x-w/2, y-h/2, w, h))
 
 
@@ -187,9 +266,7 @@ class PreviewPanel(QWidget):
     def __init__(self, entry=None, frames=(), fps=60., parent=None):
         super().__init__(parent)
         layout = QVBoxLayout(self); layout.setContentsMargins(0, 0, 0, 0)
-        self.canvas = PreviewCanvas(); self.canvas.set_frames(frames); self.canvas.fps = fps
-        if entry is not None:
-            self.canvas.model = ParticlePreview(entry)
+        self.canvas = PreviewCanvas()
         layout.addWidget(self.canvas)
         controls = QHBoxLayout(); self.play = QPushButton('Play'); self.play.setCheckable(True); controls.addWidget(self.play)
         self.mode = QComboBox(); self.mode.addItems(['Sequence', 'Basic particle approximation']); controls.addWidget(self.mode)
@@ -203,11 +280,25 @@ class PreviewPanel(QWidget):
         self.mode.currentIndexChanged.connect(self._mode); self.seed.valueChanged.connect(self._seed)
         self.zoom.valueChanged.connect(self._zoom)
         self.time_label = QLabel('0.00 s'); layout.addWidget(self.time_label)
-        if entry is not None:
-            self.coverage = QLabel(', '.join(self.canvas.model.coverage()['unrendered'])); self.coverage.setWordWrap(True)
-            self.coverage.setToolTip('Attributes outside preview coverage'); layout.addWidget(self.coverage)
-        if entry is not None and not frames:
+        self.coverage = QLabel(); self.coverage.setWordWrap(True)
+        self.coverage.setToolTip('Attributes outside preview coverage'); layout.addWidget(self.coverage)
+        self.set_entry(entry, frames, fps)
+
+    def set_entry(self, entry, frames=(), fps=60., error=''):
+        self.canvas.model = ParticlePreview(entry, self.seed.value()) if entry is not None else None
+        self.canvas.set_frames(frames)
+        self.canvas.fps = fps
+        if not frames:
             self.mode.setCurrentIndex(1)
+        self.mode.model().item(0).setEnabled(bool(frames))
+        messages = [error] if error else []
+        if self.canvas.model:
+            report = self.canvas.model.coverage()
+            omitted = report['unrendered'] + [f"{k} {v}" for k, v in report['unsampled_channels'].items()]
+            if omitted:
+                messages.append(self.tr("Not previewed") + " · " + ", ".join(omitted))
+        self.coverage.setText("\n".join(messages))
+        self.canvas.update()
 
     def _play(self, enabled):
         self.play.setText('Pause' if enabled else 'Play')

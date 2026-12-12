@@ -6,7 +6,6 @@ keeps both their pointers and their absolute alignment valid.
 import struct
 
 from file_handlers.uvar.uvar_types import TypeKind
-from file_handlers.uvar.node_parameter import RAW_TYPE_TO_NODE_VALUE
 
 
 class BhvtPointers:
@@ -59,8 +58,8 @@ class BhvtPointers:
                 raise ValueError(f'Unsupported UVAR node extension at 0x{node:X}')
             self.array(parameters, parameter_count, 16)
             for _ in range(parameter_count):
-                kind = self.read('i', parameters + 4)
-                if kind not in RAW_TYPE_TO_NODE_VALUE:
+                kind = self.read('B', parameters + 4)
+                if kind not in (6, 7, 8, 10, 18, 20):
                     raise ValueError(f'Unsupported UVAR parameter type {kind} at 0x{parameters:X}')
                 if kind in (18, 20):
                     guid = self.pointer(parameters + 8)

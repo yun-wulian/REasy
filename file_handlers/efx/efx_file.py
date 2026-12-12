@@ -582,6 +582,8 @@ class EfxFile:
             else:
                 for name, kind in (("value2", "U32"), ("value3", "U32"), ("value4", "F32"), ("value5", "F32"), ("value6", "F32")):
                     item.fields[name] = read_value(reader, {"Name": name, "FieldType": kind}, {})
+                if version == 6227468 and item["type"] == 217:
+                    item.fields["value7"] = read_value(reader, {"Name": "value7", "FieldType": "F32"}, {})
                 if item["type"] in (110, 144, 183, 184, 202, 194, 215, 217):
                     item.fields["filePath"] = read_string(reader, "filePath", {"StringEncoding": "utf-16le"}, {})
             fields.append(item)

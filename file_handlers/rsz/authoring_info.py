@@ -1,6 +1,6 @@
 """Describe the native type and graph constraints used for RSZ authoring."""
 from .authoring import locate
-from .effect_inspection import _element_type
+from .inspection import element_type
 from .inspection import field_record, type_name
 from .rsz_data_types import ArrayData, StructData, ObjectData, UserDataData
 from .rsz_instance_operations import RszInstanceOperations
@@ -18,7 +18,7 @@ def describe(doc, field, enums):
     name = type(field).__name__
     native = getattr(field, 'orig_type', '') or ''
     if isinstance(field, (ArrayData, StructData)):
-        record = dict(type=name, count=len(field.values), native_type=native, element_type=_element_type(native),
+        record = dict(type=name, count=len(field.values), native_type=native, element_type=element_type(native),
                       operations=['insert', 'copy', 'move', 'delete'])
         if isinstance(field, ArrayData) and field.element_class:
             record['element_class'] = field.element_class.__name__
@@ -32,7 +32,7 @@ def describe(doc, field, enums):
         record['operations'] = ['set']
     reference = _reference_type(field)
     if reference:
-        record.update(reference_kind=reference, expected_type=_element_type(native), nullable=True,
+        record.update(reference_kind=reference, expected_type=element_type(native), nullable=True,
                       target_range=[0, len(doc.instance_infos) - 1])
         if not isinstance(field, ArrayData):
             record['operations'] = ['link']
@@ -83,7 +83,7 @@ def graph(doc, instance):
             raise ValueError(f'Invalid RSZ reference {owner}.{field} -> {ref.value}')
         yield dict(owner=owner, owner_type=type_name(doc, owner), path=field if pos is None else f'{field}/{pos}',
                    target=ref.value, target_type=type_name(doc, ref.value) if ref.value else None,
-                   kind=_reference_type(ref), expected_type=_element_type(ref.orig_type or ''))
+                   kind=_reference_type(ref), expected_type=element_type(ref.orig_type or ''))
 
 
 def targets(doc, instance, path, donor=None):
@@ -93,7 +93,7 @@ def targets(doc, instance, path, donor=None):
         raise ValueError('Expected an object or userdata reference field or array')
     if donor is not None and kind != 'object':
         raise ValueError('Only object graphs can be imported')
-    expected = _element_type(field.orig_type or '')
+    expected = element_type(field.orig_type or '')
     other = donor if donor is not None else doc
     for i in range(1, len(other.instance_infos)):
         external = i in other._rsz_userdata_set

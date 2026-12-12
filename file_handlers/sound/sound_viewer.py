@@ -2,23 +2,24 @@
 
 from __future__ import annotations
 
-import os
-import shutil
-import subprocess
+import io
+import math
 import tempfile
 import threading
-import wave
+from collections import Counter
 from contextlib import suppress
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import QEventLoop, QPoint, QRect, QSize, QT_TRANSLATE_NOOP, Qt, QTimer, QUrl, Signal
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtCore import QEventLoop, QPoint, QRect, QSize, QT_TRANSLATE_NOOP, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
     QDialog,
+    QDialogButtonBox,
     QDoubleSpinBox,
     QFileDialog,
     QFrame,
@@ -36,16 +37,20 @@ from PySide6.QtWidgets import (
     QProgressDialog,
     QPushButton,
     QSlider,
+    QSpacerItem,
     QSplitter,
     QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QTabWidget,
     QTableWidget,
     QTableWidgetItem,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
-from services.audio.wem_converter import (
+lazy from services.audio.wem_converter import (
     CHANNEL_AS_INPUT,
     CHANNEL_MONO,
     CHANNEL_STEREO,
@@ -61,16 +66,16 @@ from services.audio.wem_converter import (
     prepare_wwise_project,
     wem_codec_tag,
 )
-from services.audio.wwise_ir_converter import (
+lazy from services.audio.wwise_ir_converter import (
     convert_file_to_convolution_reverb_ir,
     convert_file_to_hybrid_reverb_ir,
 )
-from file_handlers.sound.riff_metadata import (
+lazy from file_handlers.sound.riff_metadata import (
     RiffMetadataInheritanceError,
     read_riff_metadata,
     write_riff_metadata,
 )
-from services.audio.wwise_toolchain import (
+lazy from services.audio.wwise_toolchain import (
     WwiseToolchainError,
     configured_wwise_path,
     set_configured_wwise_path,
@@ -78,6 +83,10 @@ from services.audio.wwise_toolchain import (
     validate_wwise_installation,
     wwise_profile_for_game,
 )
+lazy from ui.editor_widgets import editor_strip, styled_label, toolbar_separator
+lazy from ui.icons import line_icon
+lazy from ui.qt_timers import call_later
+lazy from ui.styles import current_colors, set_style_role
 
 from .bnk_parser import (
     WWISE_ANY_OBJECT_ID,
@@ -91,33 +100,45 @@ from .bnk_parser import (
     embedded_wem_view,
     extract_embedded_wem,
     format_bnk_property_value,
+    HircReference,
+    object_users,
     parse_wem_metadata,
     patch_hirc_reference,
     set_action_fields,
     set_hirc_children,
     wwise_id_from_name,
 )
-from .sound_graph import EventFlowGraph
-from .sound_hirc_editor import ActionPickerDialog, HircPropertiesDialog, WwiseFieldsEditor
+from .pck_codec import pck_language_names
+lazy from .sound_graph import EventFlowGraph
+lazy from .sound_hirc_editor import ActionPickerDialog, HircPropertiesDialog
+lazy from .sound_property_editor import chunk_editor
 from .sound_metadata import SoundMetadata
 from .sound_profile import sound_profile_for_handler
-from .sound_riff_editor import RiffMetadataDialog
-from .sound_resources import (
+lazy from .sound_riff_editor import RiffMetadataDialog
+lazy from .sound_resources import (
     local_sound_path,
     open_sound_resource,
     resource_key,
 )
-from .sound_waveform import (
+lazy from .audio_player import AudioPlayer, PlaybackState, playback_unavailable, wake_output
+lazy from .pcm import Pcm, write_wav
+lazy from .sound_waveform import (
     WaveformWidget,
     analyze_wave_activity,
-    write_wave_channel,
+    wave_edit,
+    wave_preview,
 )
-from .wwise_schema import STRUCTURED_BANK_VERSIONS, is_hirc_bus, is_hirc_plugin
-from .wwise_v132 import set_v132_fields
-from .wwise_media import (
+from .wwise_schema import STRUCTURED_BANK_VERSIONS, _hirc_type_name, is_hirc_bus, is_hirc_plugin
+from .wwise_v132 import (
+    hirc_layout_exists,
+    new_structured_object,
+)
+lazy from .wwise_media import (
     WwiseMediaKind,
+    convolution_reverb_pcm,
     convolution_reverb_to_wav,
     detect_media_kind,
+    hybrid_reverb_pcm,
     hybrid_reverb_to_wav,
     midi_to_wwise,
     parse_convolution_reverb_media,
@@ -126,6 +147,7 @@ from .wwise_media import (
     validate_crankcase_rev_model,
     wwise_to_midi,
 )
+lazy from .wem_decoder import decode_wem
 
 
 _COLUMNS = [
@@ -136,12 +158,11 @@ _COLUMNS = [
     QT_TRANSLATE_NOOP("SoundViewer", "Format"),
     QT_TRANSLATE_NOOP("SoundViewer", "Used by"),
 ]
-_MUTED_TEXT_STYLE = "color: #b8bdc7;"
 _AUDIO_FILTER = "Sound Replacement (*.wem *.wav);;WEM Files (*.wem);;WAV Files (*.wav)"
 _MIDI_FILTER = "MIDI Replacement (*.mid *.wmid);;MIDI Files (*.mid);;Wwise MIDI (*.wmid)"
 _IR_FILTER = "Impulse Response (*.wav *.wir);;WAV Files (*.wav);;Compiled IR (*.wir)"
 _REV_FILTER = "Crankcase REV Model (*.model *.adm);;REV Model Files (*.model *.adm)"
-_vgmstream_downloader = None
+_NODE_TYPES = frozenset({0x02, 0x05, 0x06, 0x07, 0x09, 0x0A, 0x0B, 0x0C, 0x0D})
 
 
 def _sound_surface(widget: QWidget) -> QWidget:
@@ -149,38 +170,114 @@ def _sound_surface(widget: QWidget) -> QWidget:
     return widget
 
 
-def _asset_preferences(system: str, machine: str) -> list[str]:
-    if system == "windows" or os.name == "nt":
-        return ["win64" if "64" in machine else "win32"]
-    return {"darwin": ["macos", "mac"], "linux": ["linux"]}.get(system, ["win64"])
+def _panel(title: str = "") -> tuple[QFrame, QHBoxLayout, QVBoxLayout]:
+    panel = QFrame()
+    outer = QVBoxLayout(panel)
+    outer.setContentsMargins(0, 0, 0, 0)
+    outer.setSpacing(0)
+    header = QFrame()
+    header.setFixedHeight(32)
+    set_style_role(header, surface="header")
+    header_layout = QHBoxLayout(header)
+    header_layout.setContentsMargins(8, 0, 6, 0)
+    header_layout.setSpacing(6)
+    if title:
+        header_layout.addWidget(styled_label(title, heading="panel"))
+    outer.addWidget(header)
+    body = QVBoxLayout()
+    body.setContentsMargins(6, 6, 6, 6)
+    body.setSpacing(6)
+    outer.addLayout(body, 1)
+    return panel, header_layout, body
 
 
-def _vgmstream_asset_url(tag, assets):
-    import platform
-
-    for preference in _asset_preferences(platform.system().lower(), platform.machine().lower()):
-        for asset in assets:
-            name = asset.get("name", "").lower()
-            if preference in name and name.endswith((".zip", ".tar.gz")):
-                return asset.get("browser_download_url", "")
-    archive = "vgmstream-win64.zip" if os.name == "nt" else "vgmstream-linux-cli.tar.gz"
-    base = "https://github.com/vgmstream/vgmstream/releases"
-    return f"{base}/download/{tag}/{archive}" if tag else f"{base}/latest/download/{archive}"
+def _paint_empty_hint(view, text: str):
+    painter = QPainter(view.viewport())
+    painter.setPen(QColor(current_colors()["text_subtle"]))
+    painter.drawText(
+        view.viewport().rect().adjusted(12, 16, -12, -12),
+        int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap),
+        text,
+    )
+    painter.end()
 
 
-def _get_vgmstream_downloader():
-    global _vgmstream_downloader
-    if _vgmstream_downloader is None:
-        from services.pak.github_downloader import GitHubToolDownloader
+class _HintListWidget(QListWidget):
+    def __init__(self, hint: str):
+        super().__init__()
+        self._hint = hint
 
-        _vgmstream_downloader = GitHubToolDownloader(
-            owner_repo="vgmstream/vgmstream",
-            cache_subdir="vgmstream_cli",
-            exe_name="vgmstream-cli.exe" if os.name == "nt" else "vgmstream-cli",
-            asset_url_fn=_vgmstream_asset_url,
-            display_name="vgmstream-cli",
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.count():
+            _paint_empty_hint(self, self._hint)
+
+
+class _HintTableWidget(QTableWidget):
+    def __init__(self, rows: int, columns: int, hint: str):
+        super().__init__(rows, columns)
+        self._hint = hint
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.rowCount():
+            _paint_empty_hint(self, self._hint)
+
+
+class _TwoLineDelegate(QStyledItemDelegate):
+    """Draws "title\\ndetail" item text as a title line over a smaller muted detail."""
+
+    @staticmethod
+    def _detail_font(font: QFont) -> QFont:
+        detail = QFont(font)
+        if font.pointSizeF() > 0:
+            detail.setPointSizeF(max(7.0, font.pointSizeF() - 1))
+        return detail
+
+    @staticmethod
+    def _metrics(font: QFont, widget) -> QFontMetrics:
+        return QFontMetrics(font, widget) if widget is not None else QFontMetrics(font)
+
+    def sizeHint(self, option, index):
+        lines = str(index.data(Qt.ItemDataRole.DisplayRole) or "").split("\n")
+        height = (
+            self._metrics(option.font, option.widget).height()
+            + self._metrics(self._detail_font(option.font), option.widget).height() * (len(lines) - 1)
         )
-    return _vgmstream_downloader
+        return QSize(super().sizeHint(option, index).width(), height + 8)
+
+    def paint(self, painter, option, index):
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        title, _, detail = str(index.data(Qt.ItemDataRole.DisplayRole) or "").partition("\n")
+        opt.text = ""
+        widget = opt.widget
+        style = widget.style() if widget is not None else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, widget)
+        colors = current_colors()
+        selected = bool(opt.state & QStyle.StateFlag.State_Selected)
+        rect = opt.rect.adjusted(8, 4, -6, -4)
+        painter.save()
+        painter.setFont(opt.font)
+        metrics = painter.fontMetrics()
+        painter.setPen(QColor(colors["text_bright" if selected else "text"]))
+        painter.drawText(
+            QRect(rect.left(), rect.top(), rect.width(), metrics.height()),
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            metrics.elidedText(title, Qt.TextElideMode.ElideRight, rect.width()),
+        )
+        top = rect.top() + metrics.height()
+        painter.setFont(self._detail_font(opt.font))
+        metrics = painter.fontMetrics()
+        painter.setPen(QColor(colors["text_muted"]))
+        for line in detail.split("\n") if detail else ():
+            painter.drawText(
+                QRect(rect.left(), top, rect.width(), metrics.height()),
+                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                metrics.elidedText(line, Qt.TextElideMode.ElideRight, rect.width()),
+            )
+            top += metrics.height()
+        painter.restore()
 
 
 class FlowLayout(QLayout):
@@ -238,20 +335,30 @@ class FlowLayout(QLayout):
         x = effective.x()
         y = effective.y()
         line_height = 0
+        line = []
         h_spacing = self._h_spacing if self._h_spacing >= 0 else self.spacing()
         v_spacing = self._v_spacing if self._v_spacing >= 0 else self.spacing()
+
+        def place_line():
+            for item, item_x in line:
+                size = item.sizeHint()
+                item.setGeometry(QRect(QPoint(item_x, y + (line_height - size.height()) // 2), size))
 
         for item in self._items:
             next_x = x + item.sizeHint().width() + h_spacing
             if next_x - h_spacing > effective.right() and line_height > 0:
+                if not test_only:
+                    place_line()
+                line = []
                 x = effective.x()
                 y += line_height + v_spacing
                 next_x = x + item.sizeHint().width() + h_spacing
                 line_height = 0
-            if not test_only:
-                item.setGeometry(QRect(QPoint(x, y), item.sizeHint()))
+            line.append((item, x))
             x = next_x
             line_height = max(line_height, item.sizeHint().height())
+        if not test_only:
+            place_line()
         return y + line_height - rect.y() + margins.bottom()
 
 
@@ -272,16 +379,20 @@ class SoundViewer(QWidget):
         self._modified = False
         self._parse_result = None
         self._parsed_tracks = []
+        self._object_users: dict[int, tuple[str, ...]] = {}
         self._visible_tracks = []
         self._resolved_media = {}
         self._active_event_id = None
         self._selected_flow_node = (None, None)
         self._event_filter_initialized = False
-        self._temp_dir = tempfile.mkdtemp(prefix="reasy_sound_")
-        self._current_audio: tuple[str | None, str | None] = (None, None)
-        self._preview_audio_path = None
-        self._channel_audio_path = None
+        self._rep_settings_host = QWidget()
+        self._settings_dialog = None
+        self._current_audio: Pcm | None = None
+        self._decoded: tuple[int | None, Pcm | None] = (None, None)
+        self._wave_edits: dict[int, list[tuple[str, float, float]]] = {}
         self._preview_source_id = None
+        self._resume_position_ms = 0
+        self._stopped_source_id = None
         self._duration_ms = 0
         self._is_seeking = False
         self._active_ms = []
@@ -291,10 +402,7 @@ class SoundViewer(QWidget):
         self._update_profile_text()
         self._start_wwise_project_warmup()
         self.waveform_ready.connect(self._on_waveform_ready)
-        self.destroyed.connect(
-            lambda *_args, path=self._temp_dir: shutil.rmtree(path, ignore_errors=True)
-        )
-        QTimer.singleShot(0, self, self._on_analyze)
+        call_later(self, 0, self._on_analyze)
 
     @property
     def modified(self):
@@ -474,8 +582,6 @@ class SoundViewer(QWidget):
             self.quality_combo.setCurrentIndex(0)
 
     def _start_wwise_project_warmup(self):
-        """Hide one-time Wwise project setup behind normal source selection time."""
-
         profile = wwise_profile_for_game(self._wwise_game())
         app = getattr(self.handler, "app", None)
         settings = getattr(app, "settings", None)
@@ -512,31 +618,48 @@ class SoundViewer(QWidget):
         self.event_graph.cleanup()
         self.bank_graph.cleanup()
         self._cleanup_audio()
-        shutil.rmtree(self._temp_dir, ignore_errors=True)
+        self._purge_decoded_cache()
 
-    def _make_btn(self, text, icon, callback, *, enabled=True):
+    def _make_btn(self, text, icon, callback, *, enabled=True, compact=False, variant=None):
         button = QPushButton(text)
-        button.setIcon(self.style().standardIcon(icon))
+        # Icons on primary and danger buttons follow the button's text color.
+        tint = {"primary": "accent_text", "danger": "danger"}.get(variant)
+        button.setIcon(line_icon(icon, current_colors()[tint] if tint else None))
         button.setEnabled(enabled)
         button.clicked.connect(callback)
+        roles = {"compact": True} if compact else {}
+        if variant:
+            roles["variant"] = variant
+        if roles:
+            set_style_role(button, **roles)
+        return button
+
+    def _make_tool_btn(self, icon, callback, tooltip, *, enabled=True):
+        button = QToolButton()
+        button.setIcon(self.style().standardIcon(icon))
+        button.setIconSize(QSize(18, 18))
+        button.setEnabled(enabled)
+        button.clicked.connect(callback)
+        button.setToolTip(tooltip)
+        button.setAutoRaise(True)
+        button.setFixedSize(28, 28)
         return button
 
     def _setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
-        header = QHBoxLayout()
-        header.setSpacing(12)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        header_bar, header = editor_strip("toolbar", (10, 6, 10, 6), 12)
         heading = QVBoxLayout()
-        title = QLabel(self.tr("Sound Modding"))
-        title.setStyleSheet("font-weight: 600; font-size: 18px;")
-        self.summary_label = QLabel(self.tr("Reading the sound container…"))
-        self.summary_label.setStyleSheet(_MUTED_TEXT_STYLE)
+        heading.setSpacing(2)
+        title = styled_label(self.tr("Sound Modding"), heading="section")
+        self.summary_label = styled_label(self.tr("Reading the sound container…"), tone="muted")
         heading.addWidget(title)
         heading.addWidget(self.summary_label)
+        heading.addStretch()
         header.addLayout(heading, 1)
-        header.addWidget(self._build_role_header())
-        layout.addLayout(header)
+        header.addLayout(self._build_role_header())
+        layout.addWidget(header_bar)
 
         self.tabs = QTabWidget()
         self.tabs.setObjectName("soundEditorTabs")
@@ -552,31 +675,31 @@ class SoundViewer(QWidget):
             index = self.tabs.addTab(page, title)
             self.tabs.setTabVisible(index, False)
         layout.addWidget(self.tabs, 1)
-        self.status = QLabel("")
+        footer, footer_layout = editor_strip("footer", (10, 4, 10, 4), 6)
+        self.status = styled_label("", tone="muted")
         self.status.setWordWrap(True)
-        self.status.setStyleSheet(_MUTED_TEXT_STYLE)
-        layout.addWidget(self.status)
+        footer_layout.addWidget(self.status)
+        layout.addWidget(footer)
         self._setup_player()
 
     def _build_role_header(self):
-        container = _sound_surface(QWidget())
-        container.setMaximumWidth(520)
-        layout = QHBoxLayout(container)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout = QHBoxLayout()
         layout.setSpacing(12)
         text = QVBoxLayout()
         text.setSpacing(2)
-        self.role_title = QLabel(self.tr("Sound container"))
-        self.role_title.setStyleSheet("font-weight: 600;")
-        self.role_help = QLabel("")
+        self.role_title = styled_label(self.tr("Sound container"), heading="panel")
+        self.role_help = styled_label("", tone="muted")
         self.role_help.setWordWrap(True)
+        self.role_help.setMaximumWidth(420)
         text.addWidget(self.role_title)
         text.addWidget(self.role_help)
-        layout.addLayout(text, 1)
+        text.addStretch()
+        layout.addLayout(text)
         actions = QVBoxLayout()
+        actions.setSpacing(4)
         self.streaming_pck_btn = self._make_btn(
             self.tr("Open Full Streaming PCK…"),
-            QStyle.SP_DirOpenIcon,
+            "folder_open",
             self._on_open_streaming_pck,
         )
         self.streaming_pck_btn.setToolTip(self.tr(
@@ -586,139 +709,152 @@ class SoundViewer(QWidget):
         actions.addWidget(self.streaming_pck_btn)
         self.companion_btn = self._make_btn(
             self.tr("Open Companion…"),
-            QStyle.SP_DirOpenIcon,
+            "folder_open",
             self._on_open_companion,
         )
         self.companion_btn.hide()
         actions.addWidget(self.companion_btn)
+        actions.addStretch()
         layout.addLayout(actions)
-        return container
+        return layout
 
     def _build_mod_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setChildrenCollapsible(False)
-        splitter.setHandleWidth(6)
+        splitter.setHandleWidth(4)
 
-        self.event_panel = QGroupBox(self.tr("1. Choose an event"))
+        self.event_panel, _event_header, event_layout = _panel(self.tr("1. Choose an event"))
         self.event_panel.setMinimumWidth(230)
         self.event_panel.setMaximumWidth(340)
-        event_layout = QVBoxLayout(self.event_panel)
         self.event_search = QLineEdit()
         self.event_search.setPlaceholderText(self.tr("Find event name, ShortID, or source ID"))
+        self.event_search.setClearButtonEnabled(True)
         self.event_search.textChanged.connect(self._on_event_search_changed)
         event_layout.addWidget(self.event_search)
         self.event_list = QListWidget()
-        self.event_list.setMinimumWidth(220)
+        self.event_list.setMinimumWidth(210)
+        self.event_list.setItemDelegate(_TwoLineDelegate(self.event_list))
         self.event_list.currentItemChanged.connect(self._on_event_filter_changed)
         event_layout.addWidget(self.event_list)
         row = QHBoxLayout()
-        self.quick_add_event_btn = self._make_btn(self.tr("New Event…"), QStyle.SP_FileDialogNewFolder, self._on_add_event)
-        self.quick_edit_event_btn = self._make_btn(self.tr("Edit Actions…"), QStyle.SP_FileDialogDetailedView, self._on_edit_filtered_event, enabled=False)
+        row.setSpacing(6)
+        self.quick_add_event_btn = self._make_btn(self.tr("New Event…"), "add", self._on_add_event)
+        self.quick_edit_event_btn = self._make_btn(self.tr("Edit Actions…"), "edit", self._on_edit_filtered_event, enabled=False)
         row.addWidget(self.quick_add_event_btn)
         row.addWidget(self.quick_edit_event_btn)
         event_layout.addLayout(row)
-        self.profile_note = QLabel()
+        self.profile_note = styled_label(banner="warning")
         self.profile_note.setWordWrap(True)
-        self.profile_note.setStyleSheet(_MUTED_TEXT_STYLE)
         event_layout.addWidget(self.profile_note)
-        self.event_context_label = QLabel("")
+        self.event_context_label = styled_label("", tone="muted")
         self.event_context_label.setWordWrap(True)
-        self.event_context_label.setStyleSheet(_MUTED_TEXT_STYLE)
         event_layout.addWidget(self.event_context_label)
         splitter.addWidget(self.event_panel)
 
-        source_panel = QGroupBox(self.tr("2. Edit playback flow and audio"))
-        source_layout = QVBoxLayout(source_panel)
-        search = QHBoxLayout()
-        self.source_context_label = QLabel(self.tr("All media sources"))
-        self.source_context_label.setStyleSheet("font-weight: 600;")
+        source_panel, source_header, source_layout = _panel(self.tr("2. Edit playback flow and audio"))
+        source_layout.setContentsMargins(0, 0, 0, 0)
+        self.source_context_label = styled_label(self.tr("All media sources"), tone="muted")
         self.source_search = QLineEdit()
-        self.source_search.setPlaceholderText(self.tr("Filter source ID"))
+        self.source_search.setPlaceholderText(self.tr("Filter source ID or used by"))
+        self.source_search.setClearButtonEnabled(True)
         self.source_search.setMaximumWidth(220)
         self.source_search.textChanged.connect(lambda _text: self._populate(self._parsed_tracks))
-        search.addWidget(self.source_context_label)
-        search.addStretch()
-        search.addWidget(self.source_search)
-        source_layout.addLayout(search)
+        source_header.addStretch()
+        source_header.addWidget(self.source_context_label)
+        source_header.addWidget(self.source_search)
 
         self.mod_content_splitter = QSplitter(Qt.Orientation.Horizontal)
         self.mod_content_splitter.setChildrenCollapsible(False)
-        self.mod_content_splitter.setHandleWidth(6)
+        self.mod_content_splitter.setHandleWidth(4)
         source_layout.addWidget(self.mod_content_splitter, 1)
 
-        self.flow_group = QGroupBox(self.tr("Event playback graph"))
+        self.flow_group = QFrame()
         flow = QVBoxLayout(self.flow_group)
-        graph_help = QLabel(self.tr(
-            "Hover a node to trace its links. Double-click to edit; scroll to zoom; "
-            "drag to move the graph."
-        ))
-        graph_help.setWordWrap(True)
-        graph_help.setStyleSheet(_MUTED_TEXT_STYLE)
-        flow.addWidget(graph_help)
+        flow.setContentsMargins(6, 6, 6, 6)
+        flow.setSpacing(6)
         flow_header = QHBoxLayout()
-        self.flow_context_label = QLabel("")
-        self.flow_context_label.setStyleSheet("font-weight: 600;")
-        flow_header.addWidget(self.flow_context_label)
+        flow_header.setSpacing(6)
+        flow_header.addWidget(styled_label(self.tr("Event playback graph"), heading="caption"))
         flow_header.addStretch()
         self.flow_all_objects_btn = self._make_btn(
-            self.tr("All Objects"), QStyle.SP_FileDialogDetailedView,
-            self._show_flow_in_all_objects,
+            self.tr("All Objects"), "graph",
+            self._show_flow_in_all_objects, compact=True,
         )
         flow_header.addWidget(self.flow_all_objects_btn)
-        flow_header.addWidget(self._make_btn(self.tr("Fit"), QStyle.SP_DesktopIcon, lambda: self.event_graph.fit_graph()))
+        flow_header.addWidget(self._make_btn(self.tr("Fit"), "fit", lambda: self.event_graph.fit_graph(), compact=True))
         flow.addLayout(flow_header)
+        self.flow_context_label = styled_label("", heading="section")
+        flow.addWidget(self.flow_context_label)
+        graph_help = styled_label(self.tr(
+            "Hover a node to trace its links. Double-click to edit; scroll to zoom; "
+            "drag to move the graph."
+        ), tone="subtle")
+        graph_help.setWordWrap(True)
+        flow.addWidget(graph_help)
         self.event_graph = EventFlowGraph()
         self.event_graph.node_selected.connect(self._on_flow_node_selected)
         self.event_graph.node_activated.connect(self._on_flow_node_activated)
         flow.addWidget(self.event_graph)
-        self.flow_selection_label = QLabel(self.tr("Select a node for details; double-click to edit or preview."))
+        self.flow_selection_label = styled_label(self.tr("Select a node for details; double-click to edit or preview."), tone="muted")
         self.flow_selection_label.setWordWrap(True)
-        self.flow_selection_label.setStyleSheet(_MUTED_TEXT_STYLE)
         flow.addWidget(self.flow_selection_label)
         context_actions = QHBoxLayout()
-        self.flow_edit_btn = self._make_btn(self.tr("Edit…"), QStyle.SP_FileDialogContentsView, self._on_edit_flow_node, enabled=False)
-        self.flow_add_action_btn = self._make_btn(self.tr("Add Action…"), QStyle.SP_FileDialogNewFolder, self._on_add_action, enabled=False)
-        self.flow_detach_btn = self._make_btn(self.tr("Detach Action"), QStyle.SP_ArrowLeft, self._on_detach_flow_action, enabled=False)
-        self.flow_connect_btn = self._make_btn(self.tr("Connect Child…"), QStyle.SP_ArrowRight, self._on_connect_flow_child, enabled=False)
-        self.flow_disconnect_btn = self._make_btn(self.tr("Disconnect Child…"), QStyle.SP_ArrowLeft, self._on_disconnect_flow_child, enabled=False)
-        self.flow_delete_btn = self._make_btn(self.tr("Delete Event"), QStyle.SP_TrashIcon, self._on_delete_filtered_event, enabled=False)
+        context_actions.setSpacing(6)
+        self.flow_edit_btn = self._make_btn(self.tr("Edit…"), "edit", self._on_edit_flow_node, enabled=False, compact=True)
+        self.flow_add_action_btn = self._make_btn(self.tr("Add Action…"), "add", self._on_add_action, enabled=False, compact=True)
+        self.flow_detach_btn = self._make_btn(self.tr("Detach Action"), "unlink", self._on_detach_flow_action, enabled=False, compact=True)
+        self.flow_connect_btn = self._make_btn(self.tr("Connect Child…"), "link", self._on_connect_flow_child, enabled=False, compact=True)
+        self.flow_disconnect_btn = self._make_btn(self.tr("Disconnect Child…"), "unlink", self._on_disconnect_flow_child, enabled=False, compact=True)
+        self.flow_delete_btn = self._make_btn(
+            self.tr("Delete Event"), "delete", self._on_delete_filtered_event,
+            enabled=False, compact=True, variant="danger",
+        )
         for button in (
             self.flow_edit_btn, self.flow_add_action_btn, self.flow_detach_btn,
             self.flow_connect_btn, self.flow_disconnect_btn, self.flow_delete_btn,
         ):
             context_actions.addWidget(button)
+        context_actions.addStretch()
         flow.addLayout(context_actions)
         self.mod_content_splitter.addWidget(self.flow_group)
 
         media_panel = _sound_surface(QWidget())
         media_layout = QVBoxLayout(media_panel)
-        media_layout.setContentsMargins(0, 0, 0, 0)
+        media_layout.setContentsMargins(6, 6, 6, 6)
         media_layout.setSpacing(6)
 
         media_layout.addWidget(self._build_table(), 1)
         card = QFrame()
-        card.setFrameShape(QFrame.Shape.StyledPanel)
+        set_style_role(card, surface="card")
         card_layout = QVBoxLayout(card)
-        self.source_title = QLabel(self.tr("Select a media source"))
-        self.source_title.setStyleSheet("font-weight: 600;")
+        card_layout.setContentsMargins(8, 6, 8, 6)
+        card_layout.setSpacing(2)
+        self.source_title = styled_label(self.tr("Select a media source"), heading="section")
         self.source_help = QLabel("")
         self.source_help.setWordWrap(True)
-        self.source_usage = QLabel("")
+        self.source_usage = styled_label("", tone="muted")
         self.source_usage.setWordWrap(True)
-        self.source_usage.setStyleSheet(_MUTED_TEXT_STYLE)
         card_layout.addWidget(self.source_title)
         card_layout.addWidget(self.source_help)
         card_layout.addWidget(self.source_usage)
         media_layout.addWidget(card)
 
+        settings_layout = QVBoxLayout(self._rep_settings_host)
+        settings_layout.setContentsMargins(0, 0, 0, 0)
         import_row = QHBoxLayout()
-        import_row.setSpacing(12)
+        import_row.setSpacing(6)
 
-        rate_column = QVBoxLayout()
-        rate_column.setSpacing(2)
-        rate_column.addWidget(QLabel(self.tr("WAV import rate")))
+        def import_control(label, combo):
+            caption = styled_label(label, tone="muted")
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+            if import_row.count():
+                import_row.addSpacing(10)
+            import_row.addWidget(caption)
+            import_row.addWidget(combo)
+
         self.sample_rate_combo = QComboBox()
         self.sample_rate_combo.addItem(
             self.tr("Match original WEM (Recommended)"),
@@ -731,13 +867,8 @@ class SoundViewer(QWidget):
             "Matching the original keeps the game's storage and runtime profile. "
             "A codec-required rate, such as RE4 WEM Opus at 48 kHz, always wins."
         ))
-        self.sample_rate_combo.setMinimumWidth(140)
-        rate_column.addWidget(self.sample_rate_combo)
-        import_row.addLayout(rate_column, 1)
+        import_control(self.tr("Rate"), self.sample_rate_combo)
 
-        codec_column = QVBoxLayout()
-        codec_column.setSpacing(2)
-        codec_column.addWidget(QLabel(self.tr("WAV Import Codec")))
         self.codec_combo = QComboBox()
         self.codec_combo.currentIndexChanged.connect(
             self._on_encoding_codec_changed
@@ -746,13 +877,8 @@ class SoundViewer(QWidget):
             "Match the original WEM for safest replacement, or explicitly choose "
             "another codec supported by this game's Wwise version."
         ))
-        self.codec_combo.setMinimumWidth(140)
-        codec_column.addWidget(self.codec_combo)
-        import_row.addLayout(codec_column, 1)
+        import_control(self.tr("Codec"), self.codec_combo)
 
-        quality_column = QVBoxLayout()
-        quality_column.setSpacing(2)
-        quality_column.addWidget(QLabel(self.tr("Encoding quality")))
         self.quality_combo = QComboBox()
         for label, value in (
             (self.tr("Current default (Recommended)"), None),
@@ -765,11 +891,10 @@ class SoundViewer(QWidget):
             "10; WEM Opus uses 32, 64, 128, and 256. PCM and ADPCM have no "
             "adjustable compression quality."
         ))
-        self.quality_combo.setMinimumWidth(140)
-        quality_column.addWidget(self.quality_combo)
-        import_row.addLayout(quality_column, 1)
+        import_control(self.tr("Quality"), self.quality_combo)
+        import_row.addStretch()
 
-        media_layout.addLayout(import_row)
+        settings_layout.addLayout(import_row)
 
         self.advanced_compression_group = QGroupBox(self.tr("Advanced compression"))
         self.advanced_compression_group.setCheckable(True)
@@ -831,47 +956,62 @@ class SoundViewer(QWidget):
         ))
         advanced.addWidget(self.compression_channels_combo, 4, 1)
 
-        self.advanced_compression_note = QLabel("")
+        self.advanced_compression_note = styled_label("", tone="muted")
         self.advanced_compression_note.setWordWrap(True)
-        self.advanced_compression_note.setStyleSheet(_MUTED_TEXT_STYLE)
         advanced.addWidget(self.advanced_compression_note, 5, 0, 1, 3)
         advanced.setColumnStretch(2, 1)
         group_layout.addWidget(self.advanced_compression_host)
-        media_layout.addWidget(self.advanced_compression_group)
+        settings_layout.addWidget(self.advanced_compression_group)
+        settings_layout.addStretch()
         self.advanced_compression_group.toggled.connect(
             self._sync_advanced_compression_controls
         )
         self._populate_encoding_controls()
 
-        self.play_btn = self._make_btn(self.tr("Preview"), QStyle.SP_MediaPlay, self._on_play, enabled=False)
-        self.stop_btn = self._make_btn(self.tr("Stop"), QStyle.SP_MediaStop, self._on_stop, enabled=False)
-        self.rep_wem = self._make_btn(self.tr("Replace Audio…"), QStyle.SP_BrowserReload, self._on_replace, enabled=False)
+        self.play_btn = self._make_tool_btn(QStyle.SP_MediaPlay, self._on_play, self.tr("Play"), enabled=False)
+        self.stop_btn = self._make_tool_btn(QStyle.SP_MediaStop, self._on_stop, self.tr("Stop"), enabled=False)
+        self.rep_settings_btn = self._make_btn(
+            self.tr("Replacement Settings…"), "settings",
+            self._on_replacement_settings, compact=True,
+        )
+        self.rep_wem = self._make_btn(self.tr("Replace Audio…"), "import", self._on_replace, enabled=False, compact=True)
         self.rep_wem.setToolTip(self.tr(
-            "WAV import uses the codec, quality, and sample-rate controls above. "
-            "The defaults match the original WEM. WAV metadata wins when provided; "
-            "otherwise REasy inherits the original loops, cue points, and marker "
-            "labels and verifies the authored WEM."
+            "WAV import uses the codec, quality and sample rate from Replacement Settings; the defaults match the "
+            "original WEM. Loops, cue points and markers come from the WAV, or from the original WEM when the WAV "
+            "has none."
         ))
-        self.meta_wem = self._make_btn(self.tr("Loop / Markers…"), QStyle.SP_FileDialogDetailedView, self._on_edit_wem_metadata, enabled=False)
-        self.exp_wem = self._make_btn(self.tr("Export WEM…"), QStyle.SP_DialogSaveButton, self._on_export_wem, enabled=False)
-        self.exp_wav = self._make_btn(self.tr("Export WAV…"), QStyle.SP_DialogSaveButton, self._on_export_wav, enabled=False)
-        self.rep_bulk = self._make_btn(self.tr("Bulk Replace…"), QStyle.SP_DirOpenIcon, self._on_bulk_replace)
+        self.meta_wem = self._make_btn(self.tr("Loop / Markers…"), "bookmark", self._on_edit_wem_metadata, enabled=False, compact=True)
+        self.exp_wem = self._make_btn(self.tr("Export WEM…"), "export", self._on_export_wem, enabled=False, compact=True)
+        self.remove_media_btn = self._make_btn(
+            self.tr("Remove Media"), "delete", self._on_remove_media, enabled=False, compact=True,
+        )
+        self.exp_wav = self._make_btn(self.tr("Export WAV…"), "export", self._on_export_wav, enabled=False, compact=True)
+        self.rep_bulk = self._make_btn(self.tr("Bulk Replace…"), "layers", self._on_bulk_replace, compact=True)
         self.add_audio_source = self._make_btn(
-            self.tr("Add Audio Source…"), QStyle.SP_FileDialogNewFolder,
-            self._on_add_audio_source,
+            self.tr("Add Audio Source…"), "add",
+            self._on_add_audio_source, compact=True,
         )
         self.add_pck_source = self.add_audio_source  # Legacy UI attribute.
-        self.exp_all = self._make_btn(self.tr("Export All…"), QStyle.SP_DialogSaveButton, self._on_export_all)
+        self.exp_all = self._make_btn(self.tr("Export All…"), "export", self._on_export_all, compact=True)
 
-        actions_flow = FlowLayout()
-        actions_flow.setSpacing(6)
-        for button in (
-            self.play_btn, self.stop_btn, self.rep_wem,
-            self.meta_wem, self.exp_wem, self.exp_wav,
-            self.rep_bulk, self.exp_all, self.add_audio_source,
-        ):
-            actions_flow.addWidget(button)
-        media_layout.addLayout(actions_flow)
+        actions = QGridLayout()
+        actions.setContentsMargins(0, 0, 0, 0)
+        actions.setHorizontalSpacing(8)
+        actions.setVerticalSpacing(4)
+        for row, (caption, buttons) in enumerate((
+            (self.tr("Selected source"), (self.rep_wem, self.meta_wem, self.exp_wem, self.exp_wav, self.remove_media_btn)),
+            (self.tr("Container"), (self.rep_settings_btn, self.rep_bulk, self.exp_all, self.add_audio_source)),
+        )):
+            label = styled_label(caption, heading="caption")
+            label.setMinimumHeight(22)
+            actions.addWidget(label, row, 0, Qt.AlignmentFlag.AlignTop)
+            actions_flow = FlowLayout()
+            actions_flow.setSpacing(4)
+            for button in buttons:
+                actions_flow.addWidget(button)
+            actions.addLayout(actions_flow, row, 1)
+        actions.setColumnStretch(1, 1)
+        media_layout.addLayout(actions)
         media_layout.addWidget(self._build_preview_controls())
         self.mod_content_splitter.addWidget(media_panel)
         self.mod_content_splitter.setStretchFactor(0, 3)
@@ -888,26 +1028,30 @@ class SoundViewer(QWidget):
     def _build_bank_graph_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
-        self.bank_capability_label = QLabel("")
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        summary, summary_layout = editor_strip("toolbar", (10, 5, 10, 5), 6)
+        self.bank_capability_label = styled_label("", tone="muted")
         self.bank_capability_label.setWordWrap(True)
-        self.bank_capability_label.setStyleSheet("font-weight: 600;")
-        layout.addWidget(self.bank_capability_label)
+        summary_layout.addWidget(self.bank_capability_label)
+        layout.addWidget(summary)
         splitter = QSplitter(Qt.Horizontal)
         splitter.setChildrenCollapsible(False)
-        splitter.setHandleWidth(6)
-        browser = _sound_surface(QWidget())
+        splitter.setHandleWidth(4)
+        browser, browser_header, browser_layout = _panel()
         browser.setMinimumWidth(230)
         browser.setMaximumWidth(340)
-        browser_layout = QVBoxLayout(browser)
-        browser_layout.setContentsMargins(0, 0, 0, 0)
         self.bank_type_filter = QComboBox()
         self.bank_type_filter.currentIndexChanged.connect(self._populate_bank_objects)
-        browser_layout.addWidget(self.bank_type_filter)
+        browser_header.setContentsMargins(6, 0, 6, 0)
+        browser_header.addWidget(self.bank_type_filter, 1)
         self.bank_search = QLineEdit()
         self.bank_search.setPlaceholderText(self.tr("Find type, ShortID, source ID, or capability"))
+        self.bank_search.setClearButtonEnabled(True)
         self.bank_search.textChanged.connect(self._populate_bank_objects)
         browser_layout.addWidget(self.bank_search)
-        self.bank_object_list = QListWidget()
+        self.bank_object_list = _HintListWidget(self.tr("No objects match the current filter."))
+        self.bank_object_list.setItemDelegate(_TwoLineDelegate(self.bank_object_list))
         self.bank_object_list.currentItemChanged.connect(self._on_bank_object_changed)
         browser_layout.addWidget(self.bank_object_list)
         splitter.addWidget(browser)
@@ -915,45 +1059,55 @@ class SoundViewer(QWidget):
         editor = _sound_surface(QWidget())
         editor_layout = QVBoxLayout(editor)
         editor_layout.setContentsMargins(0, 0, 0, 0)
-        self.hirc_duplicate_btn = self._make_btn(self.tr("Duplicate…"), QStyle.SP_FileDialogNewFolder, self._on_duplicate_hirc, enabled=False)
-        self.hirc_rename_btn = self._make_btn(self.tr("Rename ID…"), QStyle.SP_FileDialogDetailedView, self._on_rename_hirc, enabled=False)
-        self.hirc_delete_btn = self._make_btn(self.tr("Delete"), QStyle.SP_TrashIcon, self._on_delete_hirc, enabled=False)
-        self.hirc_properties_btn = self._make_btn(self.tr("Properties…"), QStyle.SP_FileDialogContentsView, self._on_edit_hirc, enabled=False)
-        self.hirc_connect_btn = self._make_btn(self.tr("Connect Child…"), QStyle.SP_ArrowRight, self._on_connect_hirc, enabled=False)
-        self.hirc_disconnect_btn = self._make_btn(self.tr("Disconnect Child…"), QStyle.SP_ArrowLeft, self._on_disconnect_hirc, enabled=False)
-        self.hirc_reference_btn = self._make_btn(self.tr("Retarget Link…"), QStyle.SP_BrowserReload, self._on_retarget_hirc_reference, enabled=False)
-        common = QHBoxLayout()
+        editor_layout.setSpacing(0)
+        self.hirc_duplicate_btn = self._make_btn(self.tr("Duplicate…"), "copy", self._on_duplicate_hirc, enabled=False, compact=True)
+        self.hirc_rename_btn = self._make_btn(self.tr("Rename ID…"), "hash", self._on_rename_hirc, enabled=False, compact=True)
+        self.hirc_delete_btn = self._make_btn(
+            self.tr("Delete"), "delete", self._on_delete_hirc,
+            enabled=False, compact=True, variant="danger",
+        )
+        self.hirc_properties_btn = self._make_btn(self.tr("Properties…"), "details", self._on_edit_hirc, enabled=False, compact=True)
+        self.hirc_new_btn = self._make_btn(self.tr("New Object…"), "add", self._on_new_hirc, compact=True)
+        self.hirc_connect_btn = self._make_btn(self.tr("Connect Child…"), "link", self._on_connect_hirc, enabled=False, compact=True)
+        self.hirc_disconnect_btn = self._make_btn(self.tr("Disconnect Child…"), "unlink", self._on_disconnect_hirc, enabled=False, compact=True)
+        self.hirc_reference_btn = self._make_btn(self.tr("Retarget Link…"), "target", self._on_retarget_hirc_reference, enabled=False, compact=True)
+        toolbar = QFrame()
+        set_style_role(toolbar, surface="header")
+        tools = FlowLayout(toolbar)
+        tools.setContentsMargins(6, 5, 6, 5)
+        tools.setSpacing(4)
         for button in (
-            self.hirc_properties_btn, self.hirc_duplicate_btn,
+            self.hirc_properties_btn, self.hirc_new_btn, self.hirc_duplicate_btn,
             self.hirc_connect_btn, self.hirc_disconnect_btn,
         ):
-            common.addWidget(button)
-        common.addStretch()
-        editor_layout.addLayout(common)
-        advanced = QGroupBox(self.tr("Advanced / destructive"))
-        advanced_layout = QHBoxLayout(advanced)
+            tools.addWidget(button)
+        tools.addWidget(toolbar_separator(20))
+        advanced = styled_label(self.tr("Advanced / destructive"), heading="caption")
+        advanced.setMinimumHeight(22)
+        tools.addWidget(advanced)
         for button in (
             self.hirc_rename_btn, self.hirc_delete_btn,
             self.hirc_reference_btn,
         ):
-            advanced_layout.addWidget(button)
-        advanced_layout.addStretch()
-        editor_layout.addWidget(advanced)
-        graph_legend = QLabel(self.tr(
+            tools.addWidget(button)
+        editor_layout.addWidget(toolbar)
+        editor_body = QVBoxLayout()
+        editor_body.setContentsMargins(6, 6, 6, 6)
+        editor_body.setSpacing(6)
+        graph_legend = styled_label(self.tr(
             "Direct parents  →  <b>Selected object</b>  →  Direct children"
             " &nbsp; · &nbsp; Hover a node to trace its links"
-        ))
+        ), tone="muted")
         graph_legend.setAlignment(Qt.AlignmentFlag.AlignLeft)
-        graph_legend.setStyleSheet(_MUTED_TEXT_STYLE)
-        editor_layout.addWidget(graph_legend)
+        editor_body.addWidget(graph_legend)
         self.bank_graph = EventFlowGraph()
         self.bank_graph.node_selected.connect(self._on_bank_graph_node_selected)
         self.bank_graph.node_activated.connect(self._on_bank_graph_node_activated)
-        editor_layout.addWidget(self.bank_graph, 1)
-        self.bank_detail = QLabel(self.tr("Select a HIRC object."))
+        editor_body.addWidget(self.bank_graph, 1)
+        self.bank_detail = styled_label(self.tr("Select a HIRC object."), tone="muted")
         self.bank_detail.setWordWrap(True)
-        self.bank_detail.setStyleSheet(_MUTED_TEXT_STYLE)
-        editor_layout.addWidget(self.bank_detail)
+        editor_body.addWidget(self.bank_detail)
+        editor_layout.addLayout(editor_body, 1)
         splitter.addWidget(editor)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
@@ -964,82 +1118,162 @@ class SoundViewer(QWidget):
     def _build_bank_settings_tab(self):
         page = QWidget()
         layout = QVBoxLayout(page)
-        hint = QLabel(self.tr(
-            "Double-click an editable value to change a global SoundBank setting."
-        ))
-        hint.setWordWrap(True)
-        hint.setStyleSheet(_MUTED_TEXT_STYLE)
-        layout.addWidget(hint)
-        selector = QHBoxLayout()
-        selector.addWidget(QLabel(self.tr("Chunk")))
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        toolbar, selector = editor_strip("toolbar", (10, 5, 10, 5), 6)
+        selector.addWidget(styled_label(self.tr("Chunk"), tone="muted"))
         self.bank_chunk_combo = QComboBox()
+        self.bank_chunk_combo.setMinimumContentsLength(28)
         self.bank_chunk_combo.currentIndexChanged.connect(self._show_bank_chunk)
-        selector.addWidget(self.bank_chunk_combo, 1)
+        selector.addWidget(self.bank_chunk_combo)
+        selector.addStretch(1)
         self.bank_chunk_apply = self._make_btn(
-            self.tr("Apply Settings"), QStyle.SP_DialogApplyButton,
-            self._apply_bank_chunk, enabled=False,
+            self.tr("Apply Settings"), "check",
+            self._apply_bank_chunk, enabled=False, variant="primary",
         )
         selector.addWidget(self.bank_chunk_apply)
-        layout.addLayout(selector)
-        self.bank_chunk_note = QLabel("")
+        layout.addWidget(toolbar)
+        body = QVBoxLayout()
+        body.setContentsMargins(8, 6, 8, 8)
+        body.setSpacing(6)
+        self.bank_chunk_note = styled_label("", tone="muted")
         self.bank_chunk_note.setWordWrap(True)
-        self.bank_chunk_note.setStyleSheet(_MUTED_TEXT_STYLE)
-        layout.addWidget(self.bank_chunk_note)
+        body.addWidget(self.bank_chunk_note)
         self.bank_chunk_host = _sound_surface(QWidget())
         self.bank_chunk_layout = QVBoxLayout(self.bank_chunk_host)
         self.bank_chunk_layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.bank_chunk_host, 1)
+        body.addWidget(self.bank_chunk_host, 1)
+        layout.addLayout(body, 1)
         self._bank_chunk_editor = None
         return page
 
+    def _on_replacement_settings(self):
+        if self._settings_dialog is None:
+            dialog = QDialog(self)
+            dialog.setWindowTitle(self.tr("Replacement Settings"))
+            layout = QVBoxLayout(dialog)
+            layout.addWidget(self._rep_settings_host)
+            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+            buttons.rejected.connect(dialog.hide)
+            layout.addWidget(buttons)
+            self._settings_dialog = dialog
+        self._settings_dialog.show()
+        self._settings_dialog.raise_()
+        self._settings_dialog.activateWindow()
+
     def _build_preview_controls(self):
-        group = QGroupBox(self.tr("Preview controls"))
+        group = QFrame()
+        set_style_role(group, surface="card")
         layout = QVBoxLayout(group)
-        position = QHBoxLayout()
-        self.pos_cur = QLabel("0:00")
+        layout.setContentsMargins(8, 6, 8, 8)
+        layout.setSpacing(6)
+        bar = QHBoxLayout()
+        bar.setSpacing(6)
+        bar.addWidget(self.play_btn)
+        bar.addWidget(self.stop_btn)
+        bar.addSpacing(4)
+        self.pos_cur = styled_label("0:00", tone="muted", mono=True)
         self.pos_slider = QSlider(Qt.Horizontal)
         self.pos_slider.setEnabled(False)
-        self.pos_tot = QLabel("0:00")
-        position.addWidget(self.pos_cur)
-        position.addWidget(self.pos_slider, 1)
-        position.addWidget(self.pos_tot)
-        layout.addLayout(position)
-        options = QHBoxLayout()
-        options.addWidget(QLabel(self.tr("Volume")))
+        self.pos_tot = styled_label("0:00", tone="muted", mono=True)
+        bar.addWidget(self.pos_cur)
+        bar.addWidget(self.pos_slider, 1)
+        bar.addWidget(self.pos_tot)
+        bar.addSpacing(8)
+        volume_icon = QLabel()
+        volume_icon.setPixmap(line_icon("sound").pixmap(16, 16))
+        volume_icon.setToolTip(self.tr("Volume."))
         self.vol_slider = QSlider(Qt.Horizontal)
         self.vol_slider.setRange(0, 100)
         self.vol_slider.setValue(70)
-        self.vol_slider.setMaximumWidth(180)
-        options.addWidget(self.vol_slider)
-        options.addWidget(QLabel(self.tr("Speed")))
-        self.speed_combo = QComboBox()
-        for speed in (0.50, 0.75, 1.00, 1.25, 1.50, 2.00):
-            self.speed_combo.addItem(f"{speed:.2f}×", speed)
-        self.speed_combo.setCurrentIndex(2)
-        options.addWidget(self.speed_combo)
-        options.addWidget(QLabel(self.tr("Listen")))
+        self.vol_slider.setFixedWidth(90)
+        self.vol_slider.setToolTip(self.tr("Volume."))
+        bar.addWidget(volume_icon)
+        bar.addWidget(self.vol_slider)
+        layout.addWidget(styled_label(self.tr("Preview controls"), heading="caption"))
+        layout.addLayout(bar)
+        self.waveform = WaveformWidget(selectable=True)
+        layout.addWidget(self.waveform)
+
+        # Flow rows wrap instead of squeezing button text in a narrow panel.
+        options = FlowLayout()
+        options.setSpacing(6)
+        self.skip_btn = self._make_btn(
+            self.tr("Skip Silence"),
+            "skip_forward",
+            self._on_skip,
+            enabled=False,
+            compact=True,
+        )
+        self.skip_btn.setToolTip(self.tr("Jump to the next activity segment."))
+        options.addWidget(self.skip_btn)
         self.channel_combo = QComboBox()
+        self.channel_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.channel_combo.addItem(self.tr("Mix"), -1)
         self.channel_combo.setEnabled(False)
         self.channel_combo.setToolTip(
             self.tr("Preview the complete mix or solo one channel; audio data is not modified.")
         )
         options.addWidget(self.channel_combo)
-        self.skip_btn = self._make_btn(
-            self.tr("Skip Silence"),
-            QStyle.SP_MediaSkipForward,
-            self._on_skip,
-            enabled=False,
+        self.normalize_check = QCheckBox(self.tr("Normalize"))
+        self.normalize_check.setToolTip(
+            self.tr("Boost the preview to full scale; audio data is not modified.")
         )
-        options.addWidget(self.skip_btn)
-        options.addStretch()
+        options.addWidget(self.normalize_check)
+        options.addItem(QSpacerItem(4, 0))
+        self.speed_slider = QSlider(Qt.Horizontal)
+        self.speed_slider.setRange(50, 200)
+        self.speed_slider.setValue(100)
+        self.speed_slider.setSingleStep(25)
+        self.speed_slider.setPageStep(25)
+        self.speed_slider.setFixedWidth(90)
+        self.speed_slider.setToolTip(self.tr("Playback speed (50%–200%)."))
+        self.speed_label = styled_label("1.00×", tone="muted", mono=True)
+        self.speed_label.setToolTip(self.tr("Playback speed (50%–200%)."))
+        options.addWidget(self.speed_slider)
+        options.addWidget(self.speed_label)
         layout.addLayout(options)
-        self.waveform = WaveformWidget()
-        layout.addWidget(self.waveform)
+        layout.addLayout(self._build_wave_edit_bar())
         return group
 
+    def _build_wave_edit_bar(self):
+        bar = FlowLayout()
+        bar.setSpacing(4)
+
+        def add(text, icon, callback, tooltip, variant=None):
+            button = self._make_btn(text, icon, callback, enabled=False, compact=True, variant=variant)
+            button.setToolTip(tooltip)
+            bar.addWidget(button)
+            return button
+
+        self.wave_edit_buttons = [
+            add(self.tr("Silence"), "mute", partial(self._on_wave_edit, "silence"),
+                self.tr("Silence the selected range.")),
+            add(self.tr("Trim"), "cut", partial(self._on_wave_edit, "trim"),
+                self.tr("Remove the selected range.")),
+            add(self.tr("Crop"), "crop", partial(self._on_wave_edit, "crop"),
+                self.tr("Keep only the selected range.")),
+        ]
+        bar.addItem(QSpacerItem(12, 0))
+        self.wave_history_buttons = [
+            add(self.tr("Undo"), "undo", partial(self._drop_wave_edits, start=-1),
+                self.tr("Undo the last edit.")),
+            add(self.tr("Discard"), "reset", partial(self._drop_wave_edits, start=0),
+                self.tr("Discard all edits.")),
+        ]
+        self.wave_apply_btn = add(
+            self.tr("Apply Edits"), "check", self._on_apply_wave_edits,
+            self.tr(
+                "Encode the edited audio with Wwise at maximum quality and replace this "
+                "source. After Trim or Crop the original loop points and markers no "
+                "longer line up, so they are not kept."
+            ),
+            variant="primary",
+        )
+        return bar
+
     def _build_table(self):
-        self.table = QTableWidget(0, len(_COLUMNS))
+        self.table = _HintTableWidget(0, len(_COLUMNS), self.tr("No media sources to show."))
         self.table.setHorizontalHeaderLabels([self.tr(value) for value in _COLUMNS])
         header = self.table.horizontalHeader()
         for column in (0, 1, 3):
@@ -1047,28 +1281,47 @@ class SoundViewer(QWidget):
         for column in (2, 4, 5):
             header.setSectionResizeMode(column, QHeaderView.Stretch)
         self.table.verticalHeader().hide()
+        self.table.setShowGrid(False)
+        self.table.setAlternatingRowColors(True)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.table.itemSelectionChanged.connect(self._on_sel)
-        self.table.itemDoubleClicked.connect(self._on_dbl)
+        self.table.itemDoubleClicked.connect(self._play_highlighted)
+        for key in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter):
+            shortcut = QShortcut(QKeySequence(key), self.table)
+            shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+            shortcut.activated.connect(self._play_highlighted)
+        # Rows are sorted in _populate: QTableWidget's built-in sorting drops
+        # Python-owned items under PySide6, emptying moved rows.
+        header.setSectionsClickable(True)
+        header.setSortIndicatorShown(True)
+        header.sectionClicked.connect(self._on_header_clicked)
+        self._sort_column, self._sort_order = 0, False
+        self._style_sort_header()
         return self.table
 
     def _setup_player(self):
-        self.player = QMediaPlayer(self)
-        self.audio_out = QAudioOutput(self)
-        self.audio_out.setVolume(0.7)
-        self.player.setAudioOutput(self.audio_out)
-        self.vol_slider.valueChanged.connect(lambda value: self.audio_out.setVolume(value / 100))
-        self.speed_combo.currentIndexChanged.connect(lambda index: self.player.setPlaybackRate(float(self.speed_combo.itemData(index))))
-        self.channel_combo.currentIndexChanged.connect(self._on_channel_changed)
+        self.player = AudioPlayer(self)
+        self.player.setVolume(0.7)
+        self.vol_slider.valueChanged.connect(lambda value: self.player.setVolume(value / 100))
+        self.speed_slider.valueChanged.connect(self._on_speed_changed)
+        self.channel_combo.currentIndexChanged.connect(self._on_preview_option_changed)
+        self.normalize_check.toggled.connect(self._on_preview_option_changed)
         self.pos_slider.sliderPressed.connect(lambda: setattr(self, "_is_seeking", True))
         self.pos_slider.sliderReleased.connect(self._on_seek_done)
         self.pos_slider.sliderMoved.connect(lambda value: self.pos_cur.setText(self._fmt_ms(value)))
         self.waveform.seek_requested.connect(self._on_waveform_seek)
+        self.waveform.selection_changed.connect(self._update_wave_edit_buttons)
         self.player.durationChanged.connect(self._on_duration)
         self.player.positionChanged.connect(self._on_position)
         self.player.playbackStateChanged.connect(self._on_state)
+        self.player.errorOccurred.connect(self._on_player_error)
+
+    def _on_player_error(self, message):
+        if self._cleanup_done:
+            return
+        QMessageBox.warning(self, self.tr("Playback Error"), message)
 
     def _on_duration(self, milliseconds):
         if self._cleanup_done:
@@ -1077,6 +1330,11 @@ class SoundViewer(QWidget):
         self.pos_slider.setRange(0, self._duration_ms)
         self.pos_slider.setEnabled(bool(self._duration_ms))
         self.pos_tot.setText(self._fmt_ms(self._duration_ms))
+
+    def _on_speed_changed(self, value):
+        rate = value / 100
+        self.player.setPlaybackRate(rate)
+        self.speed_label.setText(f"{rate:.2f}×")
 
     def _on_position(self, milliseconds):
         if self._cleanup_done:
@@ -1094,7 +1352,10 @@ class SoundViewer(QWidget):
 
     def _on_waveform_seek(self, permille):
         if self._duration_ms:
-            self.player.setPosition(permille * self._duration_ms // 1000)
+            position = permille * self._duration_ms // 1000
+            self.player.setPosition(position)
+            if self.player.playbackState() == PlaybackState.StoppedState:
+                self._resume_position_ms = position
 
     def _on_skip(self):
         next_start = next(
@@ -1112,12 +1373,22 @@ class SoundViewer(QWidget):
     def _on_state(self, state):
         if self._cleanup_done:
             return
-        playing = state == QMediaPlayer.PlaybackState.PlayingState
-        self.stop_btn.setEnabled(playing)
-        if not playing and state == QMediaPlayer.PlaybackState.StoppedState:
-            self.pos_slider.setValue(0)
-            self.pos_cur.setText("0:00")
-            self.waveform.set_position(0.0)
+        active = state != PlaybackState.StoppedState
+        self.stop_btn.setEnabled(active)
+        playing = state == PlaybackState.PlayingState
+        self.play_btn.setIcon(
+            self.style().standardIcon(
+                QStyle.SP_MediaPause if playing else QStyle.SP_MediaPlay
+            )
+        )
+        self.play_btn.setToolTip(self.tr("Pause") if playing else self.tr("Play"))
+        if not active:
+            position = self._resume_position_ms
+            self.pos_slider.setValue(position)
+            self.pos_cur.setText(self._fmt_ms(position))
+            self.waveform.set_position(
+                position / self._duration_ms if self._duration_ms else 0.0
+            )
 
     def _selected(self):
         row = self.table.currentRow()
@@ -1138,51 +1409,13 @@ class SoundViewer(QWidget):
 
     def _on_sel(self):
         self._update_source_card()
+        self._update_wave_edit_buttons()
+        if self._selected()[1]:
+            wake_output()
 
-    def _on_dbl(self, _item):
+    def _play_highlighted(self, _item=None):
         if self.play_btn.isEnabled():
             self._on_play()
-
-    def _vgmstream(self):
-        settings = getattr(self.handler.app, "settings", {}) if self.handler.app else {}
-        configured = str(settings.get("vgmstream_cli_path", "")).strip()
-        return shutil.which(configured) or shutil.which("vgmstream-cli") or shutil.which("vgmstream-cli.exe")
-
-    def _prompt_vgmstream_download(self):
-        downloader = _get_vgmstream_downloader()
-        needs_download, latest = downloader.status()
-        if not needs_download:
-            return str(downloader.exe_path) if downloader.exe_path.exists() else None
-        if QMessageBox.question(
-            self,
-            self.tr("Download VGMStream CLI?"),
-            self.tr("VGMStream is required for preview and WAV export. Download {version} now?").format(version=latest or self.tr("the latest release")),
-            QMessageBox.Yes | QMessageBox.No,
-        ) != QMessageBox.Yes:
-            return None
-        try:
-            from ui.project_manager.pak_status_dialog import progress_runner
-            executable = downloader.ensure(auto_download=True, progress_runner=progress_runner(self))
-        except Exception as exc:
-            QMessageBox.critical(self, self.tr("Download Failed"), str(exc))
-            return None
-        if self.handler.app and isinstance(getattr(self.handler.app, "settings", None), dict):
-            self.handler.app.settings["vgmstream_cli_path"] = str(executable)
-            try:
-                from settings import save_settings
-
-                save_settings(self.handler.app.settings)
-            except Exception:
-                pass
-        return str(executable)
-
-    @staticmethod
-    def _remove_file(path):
-        try:
-            if path:
-                os.remove(path)
-        except OSError:
-            pass
 
     def _cleanup_audio(self):
         self._waveform_job += 1
@@ -1191,30 +1424,18 @@ class SoundViewer(QWidget):
         self.waveform.clear()
         try:
             self.player.stop()
-            self.player.setSource(QUrl())
+            self.player.setSource(None)
         except RuntimeError:
             pass
-        for path in {*self._current_audio, self._channel_audio_path}:
-            self._remove_file(path)
-        self._current_audio = (None, None)
-        self._preview_audio_path = None
-        self._channel_audio_path = None
+        self._current_audio = None
         self._preview_source_id = None
+        self.normalize_check.setText(self.tr("Normalize"))
         self.channel_combo.blockSignals(True)
         self.channel_combo.clear()
         self.channel_combo.addItem(self.tr("Mix"), -1)
         self.channel_combo.setEnabled(False)
         self.channel_combo.blockSignals(False)
-
-    @staticmethod
-    def _run_vgmstream(arguments):
-        kwargs = {"check": False, "capture_output": True, "text": True}
-        if os.name == "nt":
-            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        try:
-            return subprocess.run(arguments, **kwargs)
-        except OSError as exc:
-            return subprocess.CompletedProcess(arguments, 1, stderr=str(exc))
+        self._update_wave_edit_buttons()
 
     def _media_kind(self, track, payload=b""):
         kind = getattr(track, "media_kind", WwiseMediaKind.UNKNOWN)
@@ -1253,50 +1474,15 @@ class SoundViewer(QWidget):
     def _decode_track(self, track):
         media = self._complete_media(track)
         kind = self._media_kind(track, media)
-        ir_exporters = {
-            WwiseMediaKind.HYBRID_REVERB_IR: lambda: hybrid_reverb_to_wav(
-                media, self._media_sample_rate()
-            ),
-            WwiseMediaKind.CONVOLUTION_REVERB_IR: lambda: convolution_reverb_to_wav(media),
-        }
-        if kind in ir_exporters:
-            descriptor, wav_path = tempfile.mkstemp(dir=self._temp_dir, suffix=".wav")
-            os.close(descriptor)
-            try:
-                Path(wav_path).write_bytes(ir_exporters[kind]())
-            except (OSError, ValueError):
-                self._remove_file(wav_path)
-                raise
-            return None, wav_path
-        if kind != WwiseMediaKind.AUDIO:
-            return None, None
-        return self._decode_wem(media)
+        if kind == WwiseMediaKind.AUDIO:
+            return decode_wem(media)
+        if kind == WwiseMediaKind.HYBRID_REVERB_IR:
+            return hybrid_reverb_pcm(media, self._media_sample_rate())
+        if kind == WwiseMediaKind.CONVOLUTION_REVERB_IR:
+            return convolution_reverb_pcm(media)
+        return None
 
-    def _decode_wem(self, wem_data):
-        executable = self._vgmstream() or self._prompt_vgmstream_download()
-        if not wem_data or not executable:
-            return None, None
-        wem_fd, wem_path = tempfile.mkstemp(dir=self._temp_dir, suffix=".wem")
-        wav_fd, wav_path = tempfile.mkstemp(dir=self._temp_dir, suffix=".wav")
-        os.close(wem_fd)
-        os.close(wav_fd)
-        Path(wem_path).write_bytes(wem_data)
-        # vgmstream otherwise renders looped WEMs multiple times and appends a
-        # synthetic fade. Preview and activity analysis need one native pass.
-        result = self._run_vgmstream([executable, "-i", "-o", wav_path, wem_path])
-        if result.returncode or not Path(wav_path).stat().st_size:
-            self._remove_file(wem_path)
-            self._remove_file(wav_path)
-            QMessageBox.warning(self, self.tr("Decode Error"), (result.stderr or result.stdout or self.tr("VGMStream could not decode this WEM.")).strip())
-            return None, None
-        return wem_path, wav_path
-
-    def _configure_channels(self, wav_path):
-        try:
-            with wave.open(str(wav_path), "rb") as source:
-                channels = source.getnchannels()
-        except (OSError, wave.Error):
-            channels = 1
+    def _configure_channels(self, channels):
         self.channel_combo.blockSignals(True)
         self.channel_combo.clear()
         self.channel_combo.addItem(
@@ -1310,14 +1496,15 @@ class SoundViewer(QWidget):
         self.channel_combo.setEnabled(channels > 1)
         self.channel_combo.blockSignals(False)
 
-    def _start_preview(self, wav_path, *, keep_position=False):
-        position = self.player.position() if keep_position else 0
-        self._preview_audio_path = wav_path
-        self.player.setSource(QUrl.fromLocalFile(wav_path))
-        if position:
-            self.player.setPosition(position)
+    def _start_preview(self, audio, *, start_ms=0):
+        if reason := playback_unavailable():
+            self._queue_waveform(audio)
+            QMessageBox.warning(self, self.tr("Playback"), reason)
+            return
+        self.player.setSource(audio)
+        self.player.setPosition(start_ms)
         self.player.play()
-        self._queue_waveform(wav_path)
+        self._queue_waveform(audio)
         self.status.setText(
             self.tr("Playing source {id} — {channels}; analyzing activity…").format(
                 id=self._preview_source_id,
@@ -1325,65 +1512,86 @@ class SoundViewer(QWidget):
             )
         )
 
-    def _on_channel_changed(self, index):
-        mix_path = self._current_audio[1]
-        if not mix_path or index < 0:
-            return
-        channel = int(self.channel_combo.itemData(index))
-        new_path = mix_path
-        try:
-            if channel >= 0:
-                descriptor, new_path = tempfile.mkstemp(dir=self._temp_dir, suffix=".wav")
-                os.close(descriptor)
-                write_wave_channel(mix_path, new_path, channel)
-        except (OSError, ValueError, wave.Error) as exc:
-            self._remove_file(new_path if new_path != mix_path else None)
-            QMessageBox.warning(self, self.tr("Channel Preview"), str(exc))
-            return
-        self._remove_file(self._channel_audio_path)
-        self._channel_audio_path = new_path if new_path != mix_path else None
-        self._start_preview(new_path, keep_position=True)
+    def _on_preview_option_changed(self, _value=None):
+        if self._current_audio and self.channel_combo.currentIndex() >= 0:
+            self._refresh_preview(start_ms=self.player.position())
+
+    def _refresh_preview(self, *, start_ms):
+        normalize = self.normalize_check.isChecked()
+        audio, gain = wave_preview(self._current_audio, int(self.channel_combo.currentData()), normalize)
+        self.normalize_check.setText(
+            self.tr("Normalize ({gain:+.1f} dB)").format(gain=20 * math.log10(gain))
+            if normalize else self.tr("Normalize")
+        )
+        self._start_preview(audio, start_ms=start_ms)
+
+    def _cached_audio(self, track):
+        """Return the decoded audio of ``track``, kept for the last decoded source."""
+
+        if self._decoded[0] != track.source_id:
+            try:
+                self._decoded = track.source_id, self._decode_track(track)
+            except (OSError, ValueError) as exc:
+                QMessageBox.warning(self, self.tr("Preview Error"), str(exc))
+                return None
+        return self._decoded[1]
+
+    def _edited_audio(self, track):
+        audio = self._cached_audio(track)
+        for edit in self._wave_edits.get(track.source_id, ()):
+            audio = wave_edit(audio, *edit)
+        return audio
 
     def _on_play(self):
         selected = self._require_track(self.tr("Playback"))
         if not selected:
             return
-        self._cleanup_audio()
         _, track = selected
-        self.status.setText(self.tr("Decoding source {id}…").format(id=track.source_id))
-        try:
-            self._current_audio = self._decode_track(track)
-        except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, self.tr("Preview Error"), str(exc))
-            self.status.setText(self.tr("Decode failed."))
+        active = self.player.playbackState() != PlaybackState.StoppedState
+        if self._preview_source_id == track.source_id and active:
+            paused = self.player.playbackState() == PlaybackState.PausedState
+            self.player.play() if paused else self.player.pause()
             return
-        if not self._current_audio[1]:
+        if self._preview_source_id != track.source_id:
+            self._cleanup_audio()
+            if self._stopped_source_id != track.source_id:
+                self._resume_position_ms = 0
+        self._stopped_source_id = None
+        self.status.setText(self.tr("Decoding source {id}…").format(id=track.source_id))
+        audio = self._edited_audio(track)
+        if audio is None:
             self.status.setText(self.tr("Decode failed."))
             return
         self._preview_source_id = track.source_id
-        self._configure_channels(self._current_audio[1])
-        self._start_preview(self._current_audio[1])
+        self._play_wave_version(audio, start_ms=self._resume_position_ms)
+        self._resume_position_ms = 0
 
-    def _queue_waveform(self, wav_path):
+    def _play_wave_version(self, audio, *, start_ms=0):
+        """Preview ``audio``: the current source's decoded audio with its edits."""
+
+        self._current_audio = audio
+        self.waveform.clear()
+        self._configure_channels(audio.samples.shape[1])
+        self._refresh_preview(start_ms=start_ms)
+        self._update_wave_edit_buttons()
+
+    def _queue_waveform(self, audio):
         self._waveform_job += 1
         job = self._waveform_job
         width = max(300, self.waveform.width())
 
         def analyze():
-            payload = analyze_wave_activity(wav_path, width)
+            payload = analyze_wave_activity(audio, width)
             with suppress(RuntimeError):
-                self.waveform_ready.emit((job, wav_path, payload))
+                self.waveform_ready.emit((job, payload))
 
         threading.Thread(target=analyze, daemon=True).start()
 
     def _on_waveform_ready(self, result):
         if self._cleanup_done:
             return
-        job, wav_path, payload = result
-        if job != self._waveform_job or wav_path != self._preview_audio_path:
-            return
-        if payload is None:
-            self.status.setText(self.tr("Playing audio; waveform analysis is unavailable."))
+        job, payload = result
+        if job != self._waveform_job:
             return
         self._active_ms = payload["active_ms"]
         skippable = len(self._active_ms) > 1 or any(start > 250 for start, _end in self._active_ms)
@@ -1407,8 +1615,86 @@ class SoundViewer(QWidget):
         )
 
     def _on_stop(self):
+        self._resume_position_ms = self.player.position()
+        self._stopped_source_id = self._preview_source_id
         self._cleanup_audio()
         self.status.clear()
+
+    def _purge_decoded_cache(self):
+        self._decoded = (None, None)
+        self._wave_edits.clear()
+        self._stopped_source_id = None
+
+    def _update_wave_edit_buttons(self):
+        track = self._selected()[1]
+        source_id = track.source_id if track else None
+        editable = (
+            source_id is not None
+            and source_id == self._preview_source_id
+            and self.waveform.selection() is not None
+            and self._media_kind(track) == WwiseMediaKind.AUDIO
+        )
+        pending = bool(self._wave_edits.get(source_id))
+        for button in self.wave_edit_buttons:
+            button.setEnabled(editable)
+        for button in self.wave_history_buttons:
+            button.setEnabled(pending)
+        self.wave_apply_btn.setEnabled(pending and self._can_replace_track(track))
+
+    def _on_wave_edit(self, operation, _checked=False):
+        source_id, selection = self._preview_source_id, self.waveform.selection()
+        if source_id is None or selection is None:
+            return
+        try:
+            audio = wave_edit(self._current_audio, operation, *selection)
+        except ValueError as exc:
+            QMessageBox.warning(self, self.tr("Edit Audio"), str(exc))
+            return
+        self._wave_edits.setdefault(source_id, []).append((operation, *selection))
+        start = 0.0 if operation == "crop" else selection[0]
+        self._play_wave_version(audio, start_ms=round(start * self._duration_ms))
+
+    def _drop_wave_edits(self, _checked=False, *, start):
+        """Delete the selected source's edits from index ``start`` on (undo: -1, discard: 0)."""
+
+        track = self._selected()[1]
+        edits = self._wave_edits.get(track.source_id) if track else None
+        if not edits:
+            return
+        del edits[start:]
+        if track.source_id == self._preview_source_id:
+            self._play_wave_version(self._edited_audio(track), start_ms=self.player.position())
+        else:
+            self._update_wave_edit_buttons()
+
+    def _on_apply_wave_edits(self):
+        action = self.tr("Apply Edits")
+        if not self._ensure_modding_allowed(action):
+            return
+        selected = self._require_track(action)
+        if not selected:
+            return
+        _, track = selected
+        edits = self._wave_edits.get(track.source_id)
+        if not edits:
+            return
+        try:
+            plan = self._replacement_plan(track)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, self.tr("Replace Error"), str(exc))
+            return
+        if not self._confirm_replacement_plans((plan,)):
+            return
+        self._cleanup_audio()
+        edited = self._edited_audio(track)
+        retimed = len(edited.samples) != len(self._cached_audio(track).samples)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            path = Path(folder, f"{track.source_id}.wav")
+            write_wav(edited, path)
+            self._replace_source_with(
+                track, plan, WwiseMediaKind.AUDIO, path,
+                inherit_metadata=not retimed, quality_preset="maximum",
+            )
 
     @staticmethod
     def _save_path(parent, title, default, extension, file_filter):
@@ -1425,6 +1711,30 @@ class SoundViewer(QWidget):
             return False
         self.status.setText(self.tr("{label} exported to {path}").format(label=label, path=path))
         return True
+
+    def _on_remove_media(self):
+        title = self.tr("Remove Media")
+        selected = self._require_track(title)
+        if not selected:
+            return
+        _, track = selected
+        if QMessageBox.question(
+            self, title,
+            self.tr("Remove media {id} from this file? Objects in other banks that stream it lose their audio.").format(
+                id=track.source_id
+            ),
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        ) != QMessageBox.Yes:
+            return
+        try:
+            self.handler.remove_media_source(track.source_id)
+        except ValueError as exc:
+            QMessageBox.warning(self, title, str(exc))
+            return
+        if self._refresh_tracks():
+            if self._parse_result.container_type.lower() == "pck":
+                self._stage_pck_index()
+            self.status.setText(self.tr("Removed media {id}.").format(id=track.source_id))
 
     def _on_export_wem(self):
         selected = self._require_track(self.tr("Export"))
@@ -1508,19 +1818,34 @@ class SoundViewer(QWidget):
         path = self._save_path(self, self.tr("Export WAV"), f"{track.source_id}.wav", ".wav", "WAV Files (*.wav)")
         if not path:
             return
-        temporary = self._decode_track(track)
         try:
-            if not temporary[1]:
-                return
-            shutil.copyfile(temporary[1], path)
+            write_wav(self._decode_track(track), path)
             self.status.setText(self.tr("WAV exported to {path}").format(path=path))
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             QMessageBox.warning(self, self.tr("Export Error"), str(exc))
-        finally:
-            for value in temporary:
-                self._remove_file(value)
+
+    def _ensure_modding_allowed(self, action):
+        """Block sound modding outside a project with the PAK directory configured."""
+        context = getattr(self.handler, "resource_context", None)
+        app = getattr(self.handler, "app", None)
+        project = getattr(app, "proj_dock", None) if app else None
+        pak_dir = str(getattr(project, "pak_dir", "") or "")
+        if not (getattr(context, "project_dir", "") and pak_dir):
+            QMessageBox.warning(
+                self,
+                self.tr("{action} blocked").format(action=action),
+                self.tr(
+                    "Modding requires an active REasy project and a configured PAK "
+                    "directory. Open the Project Browser, create/open a project and "
+                    "set the game folder (PAKs)."
+                ),
+            )
+            return False
+        return True
 
     def _on_edit_wem_metadata(self):
+        if not self._ensure_modding_allowed(self.tr("Loop / Markers")):
+            return
         selected = self._require_track(self.tr("Loop / Markers"), require_available=False)
         if not selected:
             return
@@ -1553,20 +1878,20 @@ class SoundViewer(QWidget):
             return
         if not self._confirm_replacement_plans((plan,)):
             return
-        temporary = self._decode_wem(plan.original_wem)
         try:
-            if not temporary[1]:
-                return
-            wav_path = Path(temporary[1])
-            edited_wav = write_riff_metadata(wav_path.read_bytes(), edited)
-            wav_path.write_bytes(edited_wav)
-            authored = convert_file_to_wwise_wem(
-                wav_path,
-                game=installation.profile.game,
-                installation=installation,
-                preserve_metadata_from=edited_wav,
-                match_codec_from=plan.original_wem,
-            )
+            wav = io.BytesIO()
+            write_wav(decode_wem(plan.original_wem), wav)
+            edited_wav = write_riff_metadata(wav.getvalue(), edited)
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+                wav_path = Path(folder, f"{track.source_id}.wav")
+                wav_path.write_bytes(edited_wav)
+                authored = convert_file_to_wwise_wem(
+                    wav_path,
+                    game=installation.profile.game,
+                    installation=installation,
+                    preserve_metadata_from=edited_wav,
+                    match_codec_from=plan.original_wem,
+                )
             verified = read_riff_metadata(authored)
             if verified.loops != edited.loops or verified.markers != edited.markers:
                 raise ValueError(self.tr("Wwise did not preserve the requested loop/cue metadata."))
@@ -1583,9 +1908,6 @@ class SoundViewer(QWidget):
             )
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, self.tr("Loop / Markers"), str(exc))
-        finally:
-            for value in temporary:
-                self._remove_file(value)
 
     def _on_export_all(self):
         tracks = [track for track in self._parsed_tracks if track.available and track.payload_complete]
@@ -1635,7 +1957,6 @@ class SoundViewer(QWidget):
                     WwiseMediaKind.CRANKCASE_REV_MODEL: ".model",
                 }.get(kind, ".wav")
                 target = Path(directory, f"{track.source_id}{extension}")
-                temporary = (None, None)
                 try:
                     if kind == WwiseMediaKind.MIDI:
                         target.write_bytes(wwise_to_midi(media))
@@ -1649,17 +1970,11 @@ class SoundViewer(QWidget):
                         validate_crankcase_rev_model(media)
                         target.write_bytes(media)
                     elif kind == WwiseMediaKind.AUDIO:
-                        temporary = self._decode_track(track)
-                        if not temporary[1]:
-                            raise OSError("decode failed")
-                        shutil.copyfile(temporary[1], target)
+                        write_wav(self._decode_track(track), target)
                     else:
                         raise ValueError("unknown media")
                 except (OSError, ValueError):
                     failures.append(target.name)
-                finally:
-                    for value in temporary:
-                        self._remove_file(value)
         progress.setValue(len(tracks))
         self.status.setText(self.tr("Export finished: {count} source(s), {failed} failure(s).").format(count=len(tracks), failed=len(failures)))
         if failures:
@@ -1822,6 +2137,7 @@ class SoundViewer(QWidget):
         original_wem=b"",
         preserve_original_metadata=True,
         sample_rate_policy=None,
+        quality_preset=None,
     ):
         suffix = Path(path).suffix.casefold()
         if suffix == ".wem":
@@ -1851,8 +2167,8 @@ class SoundViewer(QWidget):
                 sample_rate_policy or self._sample_rate_policy()
             ),
             codec_tag=self._encoding_codec_tag(),
-            quality_preset=self._encoding_quality_preset(),
-            compression=self._advanced_compression_settings(),
+            quality_preset=quality_preset or self._encoding_quality_preset(),
+            compression=None if quality_preset else self._advanced_compression_settings(),
         )
         return authored, wem_codec_tag(authored)
 
@@ -1865,6 +2181,7 @@ class SoundViewer(QWidget):
         original=b"",
         preserve_original_metadata=True,
         sample_rate_policy=None,
+        quality_preset=None,
     ):
         kind = self._media_kind(track, original)
         suffix = Path(path).suffix.casefold()
@@ -1875,6 +2192,7 @@ class SoundViewer(QWidget):
                 original_wem=original,
                 preserve_original_metadata=preserve_original_metadata,
                 sample_rate_policy=sample_rate_policy,
+                quality_preset=quality_preset,
             )
         if kind == WwiseMediaKind.MIDI:
             if suffix == ".mid":
@@ -2061,6 +2379,8 @@ class SoundViewer(QWidget):
         }.get(kind)
 
     def _on_replace(self):
+        if not self._ensure_modding_allowed(self.tr("Replace")):
+            return
         selected = self._require_track(self.tr("Replace"), require_available=False)
         if not selected:
             return
@@ -2081,8 +2401,12 @@ class SoundViewer(QWidget):
         if not self._confirm_replacement_plans((plan,)):
             return
         path, _ = QFileDialog.getOpenFileName(self, *dialog_spec)
-        if not path:
-            return
+        if path:
+            self._replace_source_with(track, plan, kind, path)
+
+    def _replace_source_with(
+        self, track, plan, kind, path, *, inherit_metadata=True, quality_preset=None
+    ):
         rate_policy = self._sample_rate_policy()
         rate_plan = None
         try:
@@ -2099,7 +2423,9 @@ class SoundViewer(QWidget):
             try:
                 data, codec = self._read_replacement_media(
                     path, track, original=plan.original_wem,
+                    preserve_original_metadata=inherit_metadata,
                     sample_rate_policy=rate_policy,
+                    quality_preset=quality_preset,
                 )
             except RiffMetadataInheritanceError as exc:
                 discard = QMessageBox.question(
@@ -2119,6 +2445,7 @@ class SoundViewer(QWidget):
                     original=plan.original_wem,
                     preserve_original_metadata=False,
                     sample_rate_policy=rate_policy,
+                    quality_preset=quality_preset,
                 )
             if not data:
                 return
@@ -2142,18 +2469,17 @@ class SoundViewer(QWidget):
                     encoding += self.tr(" (matched original)") if (
                         original_codec == authored_codec
                     ) else self.tr(" (profile default)")
+                authored_wav = Path(path).suffix.casefold() == ".wav"
                 advanced_text = (
                     self._advanced_compression_text()
-                    if Path(path).suffix.casefold() == ".wav" else ""
+                    if authored_wav and not quality_preset else ""
                 )
+                quality = quality_preset or self._encoding_quality_preset()
                 if advanced_text:
                     encoding += " · " + advanced_text
-                elif (
-                    Path(path).suffix.casefold() == ".wav"
-                    and self._encoding_quality_preset()
-                ):
+                elif authored_wav and quality and authored_codec.quality is not None:
                     encoding += self.tr(" · {quality} quality").format(
-                        quality=self._encoding_quality_preset().title()
+                        quality=quality.title()
                     )
             self._report_changes(
                 self.tr("Replaced source {id} in {count} verified file(s) with {file} ({encoding}){rates}.").format(
@@ -2170,6 +2496,8 @@ class SoundViewer(QWidget):
             QMessageBox.warning(self, self.tr("Replace Error"), str(exc))
 
     def _on_add_audio_source(self):
+        if not self._ensure_modding_allowed(self.tr("Add Audio Source")):
+            return
         if not self._parse_result:
             return
         is_pck = self._parse_result.container_type.lower() == "pck"
@@ -2201,6 +2529,19 @@ class SoundViewer(QWidget):
             return
         if not self._confirm_replacement_scope((source_id,)):
             return
+        language_id = None
+        used = {entry.language_id for entry in self._parse_result.pck_entries if entry.table_kind == "sounds"}
+        if is_pck and len(used) > 1:
+            names = pck_language_names(self.handler.raw_data)
+            choices = sorted(used | set(names))
+            labels = [f"{names.get(language, '?')} ({language})" for language in choices]
+            choice, accepted = QInputDialog.getItem(
+                self, title, self.tr("This PCK holds media of several languages. Language of the new source:"),
+                labels, 0, False,
+            )
+            if not accepted:
+                return
+            language_id = choices[labels.index(choice)]
         path, _ = QFileDialog.getOpenFileName(
             self, self.tr("Select Audio for Source {id}").format(id=source_id),
             f"{source_id}.wem", _AUDIO_FILTER,
@@ -2225,7 +2566,7 @@ class SoundViewer(QWidget):
             )
             if not data:
                 return
-            self.handler.add_media_source(source_id, data)
+            self.handler.add_media_source(source_id, data, language_id)
             if self._refresh_tracks():
                 if is_pck:
                     self._stage_pck_index()
@@ -2251,6 +2592,8 @@ class SoundViewer(QWidget):
             })
 
     def _on_bulk_replace(self):
+        if not self._ensure_modding_allowed(self.tr("Bulk Replace")):
+            return
         directory = QFileDialog.getExistingDirectory(self, self.tr("Select Replacement Folder"), "")
         if not directory:
             return
@@ -2418,8 +2761,10 @@ class SoundViewer(QWidget):
     def _apply_result(self, result):
         self._refresh_sound_profile(result)
         self._resolved_media.clear()
+        self._purge_decoded_cache()
         self._parse_result = result
         self._parsed_tracks = result.tracks
+        self._object_users = object_users(result)
         self._update_role_banner(result)
         self._populate_event_filters(result)
         self._populate_bank_filters(result)
@@ -2441,7 +2786,7 @@ class SoundViewer(QWidget):
             self.tabs.setTabVisible(index, shown)
         self.tabs.setTabText(
             self.tabs.indexOf(self.sound_graph_page),
-            self.tr("Events & Audio") if result.events and result.tracks else
+            self.tr("Events & Audio").replace("&", "&&") if result.events and result.tracks else
             self.tr("Events") if result.events else self.tr("Audio"),
         )
         self.flow_all_objects_btn.setVisible(available[1][1])
@@ -2499,17 +2844,18 @@ class SoundViewer(QWidget):
             )
             self.bank_chunk_apply.setEnabled(False)
             return
-        editable = sum(field.visible and field.editable for field in structure.fields)
-        self.bank_chunk_note.setText(
-            self.tr("{count} editable setting(s)").format(
-                count=editable
-            )
+        self.bank_chunk_note.clear()
+        self._bank_chunk_editor = chunk_editor(
+            chunk, self._parse_result.objects, self._sound_metadata, self.bank_chunk_host,
         )
-        self._bank_chunk_editor = WwiseFieldsEditor(
-            structure, self._sound_metadata, parent=self.bank_chunk_host
-        )
+        self._bank_chunk_editor.edited.connect(self._bank_chunk_edited)
         self.bank_chunk_layout.addWidget(self._bank_chunk_editor)
-        self.bank_chunk_apply.setEnabled(bool(editable))
+        self.bank_chunk_apply.setEnabled(False)
+
+    def _bank_chunk_edited(self):
+        index = self.bank_chunk_combo.currentData()
+        chunk = self._parse_result.bank_chunks[int(index)]
+        self.bank_chunk_apply.setEnabled(self._bank_chunk_editor.payload() != chunk.payload)
 
     def _apply_bank_chunk(self):
         editor = self._bank_chunk_editor
@@ -2519,11 +2865,10 @@ class SoundViewer(QWidget):
             return
         chunk = chunks[int(index)]
         try:
-            changes = editor.changes()
-            if not changes:
+            payload = editor.payload()
+            if payload == chunk.payload:
                 self.status.setText(self.tr("No bank-setting values changed."))
                 return
-            payload = set_v132_fields(chunk.payload, chunk.structure, changes)
             self.handler.set_bank_chunk_payload(chunk.chunk_id, payload)
             if not self._refresh_tracks():
                 return
@@ -2786,6 +3131,12 @@ class SoundViewer(QWidget):
             return f"{name}{value}"
         if kind == "trigger":
             return self._sound_metadata.id_label("trigger", raw_id)
+        if kind == "all":
+            exceptions = len(settings.exceptions) if settings else 0
+            return (
+                self.tr("All objects except {count}").format(count=exceptions)
+                if exceptions else self.tr("All objects")
+            )
         if kind == "event":
             return self._sound_metadata.id_label("event", target_id, event=True)
         return (
@@ -2872,21 +3223,27 @@ class SoundViewer(QWidget):
         root = add(selected, 1, self.tr("Selected · ShortID {id}").format(id=selected.object_id))
         nodes[root]["tone"] = "selected"
         nodes[root]["selected"] = True
+        shared = len(objects_by_id[selected.object_id]) > 1
         for source in self._parse_result.objects:
             fields = [
                 field for field in source.reference_fields
                 if field.target_id == selected.object_id and field.role != "parent"
+                and (not shared or selected.type_id in compatible_hirc_reference_types(source, field))
             ]
             if not fields or source.index == selected.index:
                 continue
             key = add(source, 0, ", ".join(dict.fromkeys(field.role for field in fields)))
             edges.append((key, root))
-        outgoing: dict[int, list[str]] = {}
+        outgoing: dict[int, list] = {}
         for field in selected.reference_fields:
             if field.role != "parent":
-                outgoing.setdefault(field.target_id, []).append(field.role)
-        for target_id, roles in outgoing.items():
+                outgoing.setdefault(field.target_id, []).append(field)
+        for target_id, fields in outgoing.items():
+            roles = [field.role for field in fields]
             targets = objects_by_id.get(target_id, ())
+            if len(targets) > 1:
+                allowed = set().union(*(compatible_hirc_reference_types(selected, field) for field in fields))
+                targets = [target for target in targets if target.type_id in allowed]
             for target in targets:
                 key = add(target, 2, ", ".join(dict.fromkeys(roles)))
                 edges.append((root, key))
@@ -2951,15 +3308,13 @@ class SoundViewer(QWidget):
             is_bnk and self._bank_edits_supported()
             and typed_count == 1 and structured
         )
-        global_editable = exact_editable and id_count == 1
         safe_children = bool(obj and can_edit_hirc_children(obj))
         self.hirc_duplicate_btn.setEnabled(exact_editable)
-        self.hirc_rename_btn.setEnabled(global_editable)
-        self.hirc_delete_btn.setEnabled(global_editable)
-        event_editable = bool(obj and (obj.type_id != 0x04 or global_editable))
-        self.hirc_properties_btn.setEnabled(exact_editable and structured and event_editable)
-        self.hirc_connect_btn.setEnabled(global_editable and safe_children)
-        self.hirc_disconnect_btn.setEnabled(global_editable and safe_children and bool(obj.child_ids))
+        self.hirc_rename_btn.setEnabled(exact_editable)
+        self.hirc_delete_btn.setEnabled(exact_editable)
+        self.hirc_properties_btn.setEnabled(exact_editable and (obj.type_id == 0x04 or bool(obj.structure and obj.structure.complete)))
+        self.hirc_connect_btn.setEnabled(exact_editable and safe_children)
+        self.hirc_disconnect_btn.setEnabled(exact_editable and safe_children and bool(obj.child_ids))
         scalar_links = bool(
             obj
             and any(
@@ -2974,7 +3329,7 @@ class SoundViewer(QWidget):
                 for field in obj.reference_fields
             )
         )
-        self.hirc_reference_btn.setEnabled(global_editable and scalar_links)
+        self.hirc_reference_btn.setEnabled(exact_editable and scalar_links)
         if obj is None:
             self.bank_graph.clear_message(self.tr("Select a HIRC object."))
             self.bank_detail.setText(self.tr("No object selected."))
@@ -2982,6 +3337,7 @@ class SoundViewer(QWidget):
         self.bank_graph.set_graph(*self._bank_graph_model(obj))
         incoming = sum(
             field.target_id == obj.object_id and field.role != "parent"
+            and (id_count == 1 or obj.type_id in compatible_hirc_reference_types(source, field))
             for source in self._parse_result.objects
             for field in source.reference_fields
             if source.index != obj.index
@@ -3063,6 +3419,43 @@ class SoundViewer(QWidget):
             return None
         return object_id
 
+    def _on_new_hirc(self):
+        result = self._parse_result
+        if result is None or result.bank_version not in STRUCTURED_BANK_VERSIONS:
+            return
+        version, title = result.bank_version, self.tr("New HIRC Object")
+        types = [
+            type_id for type_id in range(1, 0x20)
+            if type_id not in {0x03, 0x04} and hirc_layout_exists(type_id, version)
+        ]
+        labels = [f"{_hirc_type_name(type_id, version)} (0x{type_id:02X})" for type_id in types]
+        choice, accepted = QInputDialog.getItem(self, title, self.tr("Object type:"), labels, 0, False)
+        if not accepted:
+            return
+        type_id = types[labels.index(choice)]
+        new_id = self._prompt_new_hirc_id(title)
+        if new_id is None:
+            return
+        if any(item.object_id == new_id for item in result.objects):
+            QMessageBox.warning(self, title, self.tr("ShortID {id} already exists.").format(id=new_id))
+            return
+        try:
+            payload = new_structured_object(
+                type_id, new_id, version,
+                feedback=any(item.bank_feedback for item in result.objects),
+            )
+        except ValueError as exc:
+            QMessageBox.warning(self, title, str(exc))
+            return
+        self.handler.upsert_hirc_object(type_id, new_id, payload)
+        self._finish_hirc_edit(
+            self.tr("Created {type} {id}; connect it where needed.").format(
+                type=_hirc_type_name(type_id, version), id=new_id
+            ),
+            new_id,
+            type_id,
+        )
+
     def _on_duplicate_hirc(self):
         obj = self._selected_bank_object()
         if obj is None:
@@ -3097,33 +3490,68 @@ class SoundViewer(QWidget):
             QMessageBox.warning(self, self.tr("Rename HIRC ShortID"), self.tr("ShortID {id} already exists.").format(id=new_id))
             return
         old_id = obj.object_id
-        self.handler.rename_hirc_object(old_id, new_id)
+        users = self._outside_users(obj)
+        if users and QMessageBox.warning(
+            self, self.tr("Rename HIRC ShortID"),
+            self.tr(
+                "Files outside this bank use {type} {id}:\n\n{users}\n\nREasy renames it in this bank only, so they "
+                "keep the old ID. Rename anyway?"
+            ).format(type=obj.type_name, id=old_id, users="\n".join(users)),
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        ) != QMessageBox.Yes:
+            return
+        self.handler.rename_hirc_object(old_id, new_id, obj.type_id)
         self._finish_hirc_edit(
             self.tr("Renamed HIRC ShortID {old} to {new} and updated resolved links.").format(old=old_id, new=new_id),
             new_id,
             obj.type_id,
         )
 
+    def _outside_users(self, obj):
+        metadata = self._sound_metadata
+        own = Path(self.handler.filepath or self.handler.filename).name.split(".")[0].casefold()
+        banks = [
+            bank for bank in dict.fromkeys(map(str, metadata.external_object(obj.object_id).get("referenced_by", ())))
+            if bank.casefold() != own
+        ]
+        lines = [self.tr("Banks: {banks}").format(banks=", ".join(banks[:6]))] if banks else []
+        if len(banks) > 6:
+            lines.append(self.tr("and {count} more banks").format(count=len(banks) - 6))
+        if obj.type_id == 0x04:
+            contexts = metadata.event_context_lines(obj.object_id)
+            lines.extend(contexts[:6])
+            if len(contexts) > 6:
+                lines.append(self.tr("and {count} more game files").format(count=len(contexts) - 6))
+        return lines
+
     def _on_delete_hirc(self):
         obj = self._selected_bank_object()
         if obj is None:
             return
+        shared = sum(item.object_id == obj.object_id for item in self._parse_result.objects) > 1
         incoming = [
             source for source in self._parse_result.objects
-            if source.object_id != obj.object_id
-            and any(field.target_id == obj.object_id for field in source.reference_fields)
+            if source is not obj
+            and any(
+                field.target_id == obj.object_id
+                and (not shared or obj.type_id in compatible_hirc_reference_types(source, field))
+                for field in source.reference_fields
+            )
         ]
         warning = self.tr("Delete {type} {id}?").format(type=obj.type_name, id=obj.object_id)
         if incoming:
             warning += "\n\n" + self.tr(
-                "{count} object(s) still link to it. Delete is intentionally low-level and those links will become unresolved; retarget or disconnect them first for a valid graph."
+                "{count} object(s) still link to it. Deleting leaves those links unresolved; retarget or disconnect "
+                "them first."
             ).format(count=len(incoming))
+        if users := self._outside_users(obj):
+            warning += "\n\n" + self.tr("Files outside this bank use it:\n\n{users}").format(users="\n".join(users))
         if QMessageBox.warning(
             self, self.tr("Delete HIRC Object"), warning,
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
         ) != QMessageBox.Yes:
             return
-        self.handler.delete_hirc_objects((obj.object_id,))
+        self.handler.delete_hirc_objects(((obj.object_id, obj.type_id),))
         self._finish_hirc_edit(self.tr("Deleted {type} {id}.").format(type=obj.type_name, id=obj.object_id))
 
     def _on_edit_hirc(self):
@@ -3138,9 +3566,12 @@ class SoundViewer(QWidget):
             self.handler.set_event_actions(obj.object_id, actions)
         else:
             dialog = HircPropertiesDialog(obj, self)
-            if dialog.exec() != QDialog.DialogCode.Accepted:
+            accepted = dialog.exec() == QDialog.DialogCode.Accepted
+            payload = dialog.edited_payload()
+            dialog.deleteLater()
+            if not accepted or payload == obj.payload:
                 return
-            self.handler.upsert_hirc_object(obj.type_id, obj.object_id, dialog.edited_payload())
+            self.handler.upsert_hirc_object(obj.type_id, obj.object_id, payload)
         self._finish_hirc_edit(
             self.tr("Updated {type} {id}.").format(type=obj.type_name, id=obj.object_id),
             obj.object_id,
@@ -3148,10 +3579,7 @@ class SoundViewer(QWidget):
         )
 
     def _child_candidates(self, parent):
-        allowed = (
-            {0x0B} if parent.type_id == 0x0A else
-            {0x02, 0x05, 0x06, 0x07, 0x09}
-        )
+        allowed = compatible_hirc_reference_types(parent, HircReference(0, 0, "child"))
         return [
             obj for obj in self._parse_result.objects
             if obj.object_id != parent.object_id
@@ -3170,7 +3598,7 @@ class SoundViewer(QWidget):
         if not accepted:
             return
         child = candidates[labels.index(choice)]
-        by_id = {obj.object_id: obj for obj in self._parse_result.objects}
+        by_id = {obj.object_id: obj for obj in self._parse_result.objects if obj.type_id in _NODE_TYPES}
         edits = []
         old_parent = by_id.get(child.parent_id)
         if old_parent and old_parent.object_id != parent.object_id and child.object_id in old_parent.child_ids:
@@ -3204,7 +3632,7 @@ class SoundViewer(QWidget):
         parent = self._selected_bank_object()
         if parent is None or not parent.child_ids:
             return
-        by_id = {obj.object_id: obj for obj in self._parse_result.objects}
+        by_id = {obj.object_id: obj for obj in self._parse_result.objects if obj.type_id in _NODE_TYPES}
         labels = [
             f"{by_id[value].type_name if value in by_id else 'Missing'} {value}"
             for value in parent.child_ids
@@ -3249,18 +3677,18 @@ class SoundViewer(QWidget):
         by_id = {}
         for item in self._parse_result.objects:
             by_id.setdefault(item.object_id, []).append(item)
-        labels = [
-            self.tr("offset {offset} · {role} → {type} {id}").format(
+        labels = []
+        for field in fields:
+            allowed = compatible_hirc_reference_types(obj, field)
+            local = [item for item in by_id.get(field.target_id, ()) if item.type_id in allowed]
+            labels.append(self.tr("offset {offset} · {role} → {type} {id}").format(
                 offset=field.offset, role=field.role,
                 type=(
-                    by_id[field.target_id][0].type_name
-                    if len(by_id.get(field.target_id, ())) == 1 else
+                    local[0].type_name if len(local) == 1 else
                     self._sound_metadata.external_object_label(field.target_id)
                 ),
                 id=field.target_id,
-            )
-            for field in fields
-        ]
+            ))
         choice, accepted = QInputDialog.getItem(self, self.tr("Retarget Exact Link"), self.tr("Link field:"), labels, 0, False)
         if not accepted:
             return
@@ -3277,7 +3705,7 @@ class SoundViewer(QWidget):
         if not accepted:
             return
         target = targets[target_labels.index(target_choice)]
-        self.handler.set_hirc_reference(obj.object_id, field.offset, target.object_id)
+        self.handler.set_hirc_reference(obj.object_id, field.offset, target.object_id, obj.type_id)
         self._finish_hirc_edit(
             self.tr("Retargeted {role} in {id} to {target}.").format(
                 role=field.role, id=obj.object_id, target=target.object_id
@@ -3480,11 +3908,14 @@ class SoundViewer(QWidget):
             elif kind == "game_parameter":
                 prefix, object_id = self.tr("Game Parameter"), action.raw_id
                 detail = self._action_summary(action)
+            elif kind == "all":
+                prefix, object_id = self.tr("All objects"), 0
+                detail = self._action_summary(action)
             else:
                 prefix, object_id = self.tr("Trigger"), action.raw_id
                 detail = self._action_summary(action)
             key = (f"external_{kind}", action.object_id)
-            add(key, "external", object_id, prefix, detail, "external", depth)
+            add(key, "external", object_id, prefix, detail, "any" if kind == "all" else "external", depth)
             edges.append((parent, key))
 
         def visit_action(action_id, parent, depth, path):
@@ -3712,28 +4143,21 @@ class SoundViewer(QWidget):
         template = actions[labels.index(choice) - 2] if choice not in {play_label, stop_label} else None
         target_kind = template.action_target_kind if template else "object"
         objects = self._parse_result.objects
-        id_counts = {obj.object_id: 0 for obj in objects}
-        for obj in objects:
-            id_counts[obj.object_id] += 1
-        unique_objects = [obj for obj in objects if id_counts[obj.object_id] == 1]
-        playback_types = {0x02, 0x05, 0x06, 0x07, 0x09, 0x0A, 0x0C, 0x0D}
+        playback_types = _NODE_TYPES - {0x0B}
         if choice == play_label:
-            targets = [obj for obj in unique_objects if obj.type_id in playback_types]
+            allowed = playback_types
         elif choice == stop_label:
-            targets = [
-                obj for obj in unique_objects
-                if obj.type_id in playback_types
-                or is_hirc_bus(obj.type_id, obj.bank_version)
-            ]
+            allowed = playback_types | {obj.type_id for obj in objects if is_hirc_bus(obj.type_id, obj.bank_version)}
         elif target_kind in {"object", "event"}:
             field = next((
                 field for field in template.reference_fields
                 if field.role in {"action target", "event target"}
             ), None)
             allowed = compatible_hirc_reference_types(template, field) if field else ()
-            targets = [obj for obj in unique_objects if obj.type_id in allowed]
         else:
-            targets = []
+            allowed = ()
+        counts = Counter(obj.object_id for obj in objects if obj.type_id in allowed)
+        targets = [obj for obj in objects if obj.type_id in allowed and counts[obj.object_id] == 1]
         target = None
         if targets:
             target_labels = [f"{obj.type_name} {obj.object_id}" for obj in targets]
@@ -3746,13 +4170,15 @@ class SoundViewer(QWidget):
         elif template is None or target_kind in {"object", "event"}:
             QMessageBox.warning(self, self.tr("Add Action"), self.tr("This bank has no compatible target."))
             return
+        version = self._parse_result.bank_version
         if choice == play_label:
-            payload = create_play_action_payload(new_id, target.object_id)
+            payload = create_play_action_payload(new_id, target.object_id, version)
         elif choice == stop_label:
             payload = create_stop_action_payload(
                 new_id,
                 target.object_id,
                 target_is_bus=is_hirc_bus(target.type_id, target.bank_version),
+                bank_version=version,
             )
         else:
             payload = template.payload
@@ -4121,10 +4547,9 @@ class SoundViewer(QWidget):
             ))
         elif kind == WwiseMediaKind.AUDIO:
             self.rep_wem.setToolTip(self.tr(
-                "WAV import uses the codec, quality, and sample-rate settings shown "
-                "below; the defaults match the original WEM. WAV metadata wins when "
-                "provided; otherwise REasy inherits the original loops, cue points, "
-                "and marker labels and verifies the authored WEM."
+                "WAV import uses the codec, quality and sample rate shown below; the defaults match the original "
+                "WEM. Loops, cue points and markers come from the WAV, or from the original WEM when the WAV has "
+                "none."
             ))
         elif kind == WwiseMediaKind.CRANKCASE_REV_MODEL:
             self.rep_wem.setToolTip(self.tr(
@@ -4143,7 +4568,7 @@ class SoundViewer(QWidget):
             self.source_help.setText(self.tr("Select a row to see where its media is stored."))
             self.source_usage.clear()
             self.source_usage.setToolTip("")
-            for button in (self.play_btn, self.rep_wem, self.meta_wem, self.exp_wem, self.exp_wav):
+            for button in (self.play_btn, self.rep_wem, self.meta_wem, self.exp_wem, self.exp_wav, self.remove_media_btn):
                 button.setEnabled(False)
             self._configure_media_buttons(None)
             return
@@ -4176,6 +4601,10 @@ class SoundViewer(QWidget):
             and (kind == WwiseMediaKind.AUDIO or (kind == WwiseMediaKind.UNKNOWN and not ready))
         )
         self.exp_wem.setEnabled(ready)
+        self.remove_media_btn.setEnabled(
+            track.available and not track.object_ids and self._parse_result is not None
+            and (self._parse_result.container_type.lower() == "pck" or self._bank_edits_supported())
+        )
         self.exp_wav.setEnabled(
             ready and kind in (
                 WwiseMediaKind.AUDIO,
@@ -4183,6 +4612,25 @@ class SoundViewer(QWidget):
                 WwiseMediaKind.HYBRID_REVERB_IR,
                 WwiseMediaKind.CONVOLUTION_REVERB_IR,
             )
+        )
+
+    def _on_header_clicked(self, column):
+        if column == self._sort_column:
+            self._sort_order = not self._sort_order
+        else:
+            self._sort_column, self._sort_order = column, False
+        self._style_sort_header()
+        self._populate(self._parsed_tracks)
+
+    def _style_sort_header(self):
+        for column in range(len(_COLUMNS)):
+            item = self.table.horizontalHeaderItem(column)
+            font = item.font()
+            font.setBold(column == self._sort_column)
+            item.setFont(font)
+        self.table.horizontalHeader().setSortIndicator(
+            self._sort_column,
+            Qt.SortOrder.DescendingOrder if self._sort_order else Qt.SortOrder.AscendingOrder,
         )
 
     def _populate(self, tracks):
@@ -4194,34 +4642,40 @@ class SoundViewer(QWidget):
         if event:
             source_ids = set(event.source_ids)
             visible = [track for track in visible if track.source_id in source_ids]
-        needle = self.source_search.text().strip()
-        if needle:
-            visible = [track for track in visible if needle in str(track.source_id)]
-        self._visible_tracks = visible
+        needle = self.source_search.text().strip().casefold()
         self.table.blockSignals(True)
         self.table.setRowCount(0)
         selected_row = -1
+        prepared = []
         media_path = (
             self.handler.filepath or getattr(self.handler, "filename", "")
             if self._is_media_bank(self._parse_result) else None
         )
         for track in visible:
+            used_by_values = tuple(
+                self._sound_metadata.label("event", event_id, event=True)
+                for event_id in track.event_ids
+            ) or self._sound_metadata.source_event_labels(
+                track.source_id, media_path
+            ) or self._object_users.get(
+                track.source_id, ()
+            ) or self._sound_metadata.object_user_labels(track.source_id)
+            if needle and needle not in str(track.source_id) and not any(
+                needle in value.casefold() for value in used_by_values
+            ):
+                continue
             split_prefetch = self._is_split_prefetch(track)
-            wem = (
-                embedded_wem_view(self.handler.raw_data, track)
-                if track.available and not split_prefetch else b""
-            )
+            wem = embedded_wem_view(self.handler.raw_data, track)
             metadata = (
                 parse_wem_metadata(wem, track.plugin_id, track.media_kind)
                 if wem else None
             )
             location, guidance = self._track_status(track)
-            duration = (
-                self.tr("Full media in PCK") if split_prefetch else
-                self._fmt_duration(metadata.duration_seconds)
-                if metadata and track.payload_complete else
-                self.tr("Partial") if track.available else "—"
-            )
+            duration, duration_key = (self.tr("Partial") if track.available else "—"), float("inf")
+            if metadata and track.payload_complete:
+                duration = self._fmt_duration(metadata.duration_seconds)
+                if metadata.duration_seconds is not None:
+                    duration_key = metadata.duration_seconds
             format_text = self.tr("Prefetch fragment") if split_prefetch else " · ".join(
                 value for value in (
                     metadata.codec if metadata else "",
@@ -4230,12 +4684,6 @@ class SoundViewer(QWidget):
                     metadata.details if metadata else "",
                 ) if value
             ) or "—"
-            used_by_values = tuple(
-                self._sound_metadata.label("event", event_id, event=True)
-                for event_id in track.event_ids
-            ) or self._sound_metadata.source_event_labels(
-                track.source_id, media_path
-            )
             used_by = ", ".join(used_by_values[:3])
             if len(used_by_values) > 3:
                 used_by += self.tr(" · +{count} more").format(
@@ -4243,22 +4691,30 @@ class SoundViewer(QWidget):
                 )
             if not used_by:
                 used_by = self.tr("Not resolved")
+            prepared.append((
+                (track.index, track.source_id, location, duration_key, format_text.casefold(), used_by),
+                (str(track.index), str(track.source_id), location, duration, format_text, used_by),
+                guidance,
+                "\n".join(used_by_values),
+                track,
+            ))
+        prepared.sort(
+            key=lambda value: value[0][self._sort_column],
+            reverse=self._sort_order,
+        )
+        self._visible_tracks = [value[4] for value in prepared]
+        for keys, cells, guidance, used_by_tooltip, track in prepared:
             row = self.table.rowCount()
             self.table.insertRow(row)
-            for column, value in enumerate((str(track.index), str(track.source_id), location, duration, format_text, used_by)):
-                item = QTableWidgetItem(value)
-                tooltip = (
-                    guidance if column == 2 else
-                    "\n".join(used_by_values) if column == 5 and used_by_values else
-                    value
-                )
-                item.setToolTip(tooltip)
-                if column == 1:
+            for col, text in enumerate(cells):
+                item = QTableWidgetItem(text)
+                item.setToolTip(used_by_tooltip if col == 5 and used_by_tooltip else guidance if col == 2 else text)
+                if col == 1:
                     item.setData(Qt.UserRole, track.source_id)
-                self.table.setItem(row, column, item)
+                self.table.setItem(row, col, item)
             if track.source_id == selected_id:
                 selected_row = row
-        if selected_row < 0 and visible:
+        if selected_row < 0 and prepared:
             selected_row = 0
         if selected_row >= 0:
             self.table.selectRow(selected_row)

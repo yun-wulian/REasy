@@ -38,6 +38,10 @@ def set_scalar_fields(rsz: RszFile, instance: int, assignments) -> bytes:
             item.value = text
         else:
             raise ValueError(f'Unsupported scalar type for {name}')
+    return verified_bytes(rsz)
+
+
+def verified_bytes(rsz):
     expected = {index: fields_record(values) for index, values in rsz.parsed_elements.items()}
     output = rsz.build_validated()
     reopened = RszFile()

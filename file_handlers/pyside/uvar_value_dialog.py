@@ -6,11 +6,14 @@ from PySide6.QtWidgets import (
     QDialogButtonBox, QWidget
 )
 from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt
-from PySide6.QtGui import QDoubleValidator, QIntValidator
+lazy from PySide6.QtGui import QDoubleValidator, QIntValidator
 
 import uuid
 
-from utils.number_format import format_float_sequence, format_full_float
+lazy from utils.number_format import format_float_sequence, format_full_float
+lazy from file_handlers.uvar import TypeKind, UvarFlags, ValueRange, Vec3
+lazy from file_handlers.pyside.value_widgets import AxisLineEdit
+lazy from ui.editor_widgets import styled_label
 
 
 VALUE_LABEL_TEXT = QT_TRANSLATE_NOOP(
@@ -34,10 +37,11 @@ class UvarValueEditDialog(QDialog):
         
         # Main layout
         layout = QVBoxLayout(self)
-        
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
+
         # Type label
-        type_label = QLabel(self.tr("Type: {type}").format(type=var_type.name))
-        type_label.setStyleSheet("font-weight: bold; color: #4EC9B0;")
+        type_label = styled_label(self.tr("Type: {type}").format(type=var_type.name), heading="section")
         layout.addWidget(type_label)
         
         # Create type-specific input widget
@@ -55,25 +59,17 @@ class UvarValueEditDialog(QDialog):
         
     def _create_input_widget(self, var_type, current_value):
         """Create type-specific input widget"""
-        from file_handlers.uvar import TypeKind, UvarFlags
         
         container = QWidget()
         layout = QHBoxLayout(container)
-        layout.setContentsMargins(0, 10, 0, 10)
+        layout.setContentsMargins(0, 4, 0, 4)
+        layout.setSpacing(6)
         
-        # Check if this is a vector type based on flags
-        is_vec3_flag = bool(self.var_flags & UvarFlags.IsVec3) if self.var_flags else False
-        
-        # Format current value for display
         current_str = self._format_current_value(current_value)
-        
-        # Handle special case: vector type based on flags
-        if is_vec3_flag and var_type in (TypeKind.Single, TypeKind.Int32, TypeKind.Uint32, 
-                                          TypeKind.Int8, TypeKind.Int16, TypeKind.Uint8, TypeKind.Uint16):
-            self._create_flagged_vector_input(
-                layout, var_type, current_value, TypeKind
-            )
-            
+
+        if self.var_flags & UvarFlags.HasRange:
+            self._create_range_input(layout, var_type, current_value, TypeKind)
+
         elif var_type == TypeKind.Boolean:
             # Checkbox for boolean
             self.input = QCheckBox(self.tr("Value"))
@@ -111,6 +107,7 @@ class UvarValueEditDialog(QDialog):
                 placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
                 minimum_width=280,
             )
+            self.input.setProperty("mono", True)
             
         elif var_type in (TypeKind.Vec2, TypeKind.Vec3, TypeKind.Vec4):
             self._create_vector_input(
@@ -179,25 +176,19 @@ class UvarValueEditDialog(QDialog):
             validator=validator,
         )
 
-    def _create_flagged_vector_input(
+    def _create_range_input(
         self,
         layout,
         var_type,
         current_value,
         type_kind,
     ):
-        if hasattr(current_value, 'x'):
-            values = [current_value.x, current_value.y, current_value.z]
-        elif isinstance(current_value, (list, tuple)) and len(current_value) >= 3:
-            values = list(current_value[:3])
-        else:
-            values = [0, 0, 0]
-
         self.inputs = []
-        for component, value in zip(('X', 'Y', 'Z'), values):
-            layout.addWidget(QLabel(f"{component}:"))
+        for label, value in zip((self.tr("Value:"), self.tr("Min:"), self.tr("Max:")),
+                                (current_value.value, current_value.min, current_value.max)):
+            layout.addWidget(QLabel(label))
             input_field = QLineEdit()
-            if var_type == type_kind.Single:
+            if var_type in (type_kind.Single, type_kind.Double):
                 input_field.setValidator(QDoubleValidator())
                 input_field.setText(format_full_float(value, 8))
             else:
@@ -237,7 +228,7 @@ class UvarValueEditDialog(QDialog):
         self.inputs = []
         for component, value in zip(('X', 'Y', 'Z', 'W'), values):
             layout.addWidget(QLabel(f"{component}:"))
-            input_field = QLineEdit()
+            input_field = AxisLineEdit(component.lower())
             input_field.setValidator(QDoubleValidator())
             input_field.setText(format_full_float(value, 8))
             input_field.setMaximumWidth(100)
@@ -270,21 +261,14 @@ class UvarValueEditDialog(QDialog):
             
     def get_value(self):
         """Get the edited value"""
-        from file_handlers.uvar import TypeKind, Vec3, Int3, Uint3, UvarFlags
         
         if not self.input:
             return None
             
-        # Check if this is a vector type based on flags
-        is_vec3_flag = bool(self.var_flags & UvarFlags.IsVec3) if self.var_flags else False
-            
         try:
-            # Handle special case: vector type based on flags
-            if is_vec3_flag and self.var_type in (TypeKind.Single, TypeKind.Int32, TypeKind.Uint32,
-                                                  TypeKind.Int8, TypeKind.Int16, TypeKind.Uint8, TypeKind.Uint16):
-                return self._get_flagged_vector_value(
-                    TypeKind, Vec3, Int3, Uint3
-                )
+            if self.var_flags & UvarFlags.HasRange:
+                converter = float if self.var_type in (TypeKind.Single, TypeKind.Double) else int
+                return ValueRange(*(converter(field.text() or 0) for field in self.inputs))
             if self.var_type == TypeKind.Boolean:
                 return self.input.isChecked()
                 
@@ -337,22 +321,3 @@ class UvarValueEditDialog(QDialog):
             for text in (input_field.text() for input_field in self.inputs)
         ]
 
-    def _get_flagged_vector_value(
-        self,
-        type_kind,
-        vec3_type,
-        int3_type,
-        uint3_type,
-    ):
-        converter = float if self.var_type == type_kind.Single else int
-        default = 0.0 if converter is float else 0
-        values = [
-            converter(text) if text else default
-            for text in (input_field.text() for input_field in self.inputs)
-        ]
-        vector_factory = {
-            type_kind.Single: vec3_type,
-            type_kind.Int32: int3_type,
-            type_kind.Uint32: uint3_type,
-        }.get(self.var_type)
-        return vector_factory(*values) if vector_factory else values

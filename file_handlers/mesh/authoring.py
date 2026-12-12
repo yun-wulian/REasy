@@ -3,7 +3,7 @@ import math
 import struct
 
 from services.resource_edits import index
-from .mesh_file import MeshFile, MeshMainVersion, VertexBufferType as Stream, MESH_MAGIC, _skin_weight_influence_count
+from .mesh_file import MeshFile, VertexBufferType as Stream, MESH_MAGIC
 
 FIELDS = {
     'position': (Stream.Position, 12, 0, '3f'),
@@ -36,12 +36,16 @@ class Geometry:
     def __init__(self, raw, version, stream=None):
         self.raw, self.stream, self.version = raw, stream, version
         self.doc = MeshFile()
-        self.doc.read(raw, file_version=version, read_extras=True, streaming_data=stream)
+        # The beta header predates the released game's canonical buffer flags.
+        beta = raw[4:8] == struct.pack('<I', 240704828)
+        self.doc.read(raw, file_version=version, streaming_data=stream, load_mode='scene' if beta else 'full')
+        if beta and self.doc.header.ascendance_vertices_offset is None:
+            self.doc.assert_runtime_contract()
         if self.doc.header.magic != MESH_MAGIC or not self.doc.mesh_buffer or not self.doc.meshes:
             raise ValueError('Select a native MESH with a vertex buffer and a LOD table')
         self.buffer = self.doc.mesh_buffer
         self.data = self.doc.meshes[0]
-        self.influences = _skin_weight_influence_count(self.doc.header.format_version)
+        self.influences = self.data.profile.skin_weight_influence_count
 
     def select(self, lod, group, submesh):
         groups = self.data.lods[index(lod, len(self.data.lods))].mesh_groups
@@ -59,10 +63,10 @@ class Geometry:
 
     def _span(self, item, field, start, count):
         if field == 'material':
-            if start != 0 or count != 1 or item.record_offset is None:
+            if start != 0 or count != 1 or not item.file_offset:
                 raise ValueError('A submesh has one material index')
-            fmt = 'H' if item.version < MeshMainVersion.RE4 else 'B'
-            return False, item.record_offset, struct.calcsize(fmt), '<' + fmt
+            fmt = 'B' if item.profile.submesh_has_modern_material else 'H'
+            return False, item.file_offset, struct.calcsize(fmt), '<' + fmt
         streamed = item.buffer_index != 0
         payload = self.buffer.buffer_payloads[item.buffer_index]
         if streamed:

@@ -34,7 +34,9 @@ def motion_value(motion):
         return None if track is None else (track.family, tuple(track.frames), tuple(track.values))
     return (motion.name, motion.end_frame, motion.looping, motion.raw_start_frame, motion.raw_end_frame,
             motion.frames_per_second,
-            tuple((j.name, j.parent.name if j.parent else None, j.translation, j.rotation) for j in motion.skeleton.joints),
+            # Unresolved joints may contain NaNs. Compare every decoded bit, including the sign and payload.
+            tuple((j.name, j.parent.name if j.parent else None, struct.pack('<7d', *j.translation, *j.rotation))
+                  for j in motion.skeleton.joints),
             tuple((n.joint.name, n.weight, *(track_value(getattr(n, attr)) for attr in ('translation', 'rotation', 'scale')))
                   for n in motion.animation_nodes),
             [asdict(sequence) for sequence in motion.sequences])

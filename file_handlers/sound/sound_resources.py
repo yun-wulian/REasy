@@ -7,7 +7,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from utils.resource_file_utils import resource_context_for_handler
+lazy from utils.resource_file_utils import resource_context_for_handler
+lazy from .sound_profile import sound_profile_for_path
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,8 +36,6 @@ def matching_sound_companion_path(path: str, profile=None) -> str | None:
     """Return a location hint; media matching still requires runtime validation."""
 
     if profile is None:
-        from .sound_profile import sound_profile_for_path
-
         profile = sound_profile_for_path(path)
     return profile.matching_companion_path(path) if profile is not None else None
 
@@ -63,12 +62,12 @@ def local_sound_path(handler, path: str) -> Path | None:
 
 
 def local_sound_directories(handler, path: str) -> tuple[Path, ...]:
-    """Return project/unpacked directories corresponding to a logical path."""
+    """Return project/local directories corresponding to a logical path."""
 
     roots = []
     context = resource_context_for_handler(handler)
-    if context is not None:
-        roots.extend((context.project_dir, context.unpacked_dir))
+    if context is not None and context.project_dir:
+        roots.append(context.project_dir)
     current = str(getattr(handler, "filepath", "") or "").replace("\\", "/")
     marker = current.casefold().find("natives/")
     if marker >= 0 and Path(current).is_absolute():
@@ -85,7 +84,7 @@ def read_sound_resource(
     *,
     cache: bool = True,
 ) -> tuple[str, bytes] | None:
-    """Read a related project, PAK, unpacked, or local sound resource."""
+    """Read a related project, PAK, or local sound resource."""
 
     key = resource_key(path)
     if key == resource_key(getattr(handler, "filepath", "")):

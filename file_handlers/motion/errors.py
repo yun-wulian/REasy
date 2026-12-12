@@ -1,3 +1,7 @@
+class MotionFormatError(ValueError):
+    pass
+
+
 class MotionCodecError(ValueError):
     """Base class for motion codec failures."""
 

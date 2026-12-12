@@ -574,7 +574,8 @@ class ResourceTests(unittest.TestCase):
 
     def test_layout_and_font_bindings(self):
         import uuid
-        from file_handlers.gui.gui_file import GuiDocument, GuiObject, serialize_gui
+        from file_handlers.gui.model import GuiDocument, GuiObject
+        from file_handlers.gui.serializer import serialize_gui
         from file_handlers.ift.model import IftData, IftEntry
         from file_handlers.ift.codec import encode_ift
         from file_handlers.gcf.model import GcfData, FontSlotMapping

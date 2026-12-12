@@ -5,9 +5,9 @@ from collections import defaultdict
 from contextlib import suppress
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QT_TRANSLATE_NOOP, QTimer, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import (
+from PySide6.QtCore import QCoreApplication, QItemSelectionModel, QT_TRANSLATE_NOOP, QTimer, Qt
+lazy from PySide6.QtGui import QIcon
+lazy from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QDockWidget,
@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMenu,
     QMenuBar,
-    QStyle,
     QStatusBar,
     QTabBar,
     QToolBar,
@@ -30,11 +29,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from file_handlers.rsz.scn_scene_loader import ScnSceneLoader, ScnSceneSource, scn_source_identity_keys
-from file_handlers.rsz.scn_scene_preview import ScnScenePreviewWidget
-from file_handlers.rsz.scn_document_store import ScnDocumentStore
-from file_handlers.rsz.rsz_handler import RszHandler
-from ui.scene.scn_raw_inspector import ScnRawInspector
+from file_handlers.rsz.scn_scene_loader import ScnSceneLoader, ScnSceneSource, holds_scene, scn_source_identity_keys
+from ui.scene.scene_features import ScnSceneFeatures, clear_layout, note_label, panel_button, text_button
+lazy from file_handlers.rsz.scn_scene_preview import ScnScenePreviewWidget
+lazy from file_handlers.rsz.scn_document_store import ScnDocumentStore
+lazy from file_handlers.rsz.rsz_handler import RszHandler
+lazy from ui.icons import line_icon
+lazy from ui.qt_timers import call_later
+lazy from ui.scene.scn_raw_inspector import ScnRawInspector
+lazy from ui.scene.viewport_overlay import add_overlay_header, overlay_panel_stylesheet
+lazy from ui.styles import current_colors, set_style_role
 
 
 ALREADY_OPEN_TEXT = QT_TRANSLATE_NOOP(
@@ -42,13 +46,23 @@ ALREADY_OPEN_TEXT = QT_TRANSLATE_NOOP(
 )
 
 
-def _file_source_path(filename: str | None, project_dir: str | None, unpacked_dir: str | None) -> tuple[str, str]:
-    for root, origin in ((project_dir, "project"), (unpacked_dir, "pak")):
+def _inspector_stylesheet() -> str:
+    c = current_colors()
+    return overlay_panel_stylesheet("sceneInspector") + f"""
+        QLabel#sceneStatus {{ color: {c['text_subtle']}; }}
+        QFrame#rawScenePreview {{
+            background-color: {c['panel']}; border: 1px solid {c['border_subtle']}; border-radius: 4px;
+        }}
+    """
+
+
+def _file_source_path(filename: str | None, project_dir: str | None) -> str:
+    if filename and project_dir:
         with suppress(TypeError, ValueError):
-            rel = os.path.relpath(filename, root).replace("\\", "/")
+            rel = os.path.relpath(filename, project_dir).replace("\\", "/")
             if not rel.startswith("../") and rel != "..":
-                return rel, origin
-    return "", ""
+                return rel
+    return ""
 
 
 def _make_scn_source(path: str, handler=None, *, project_dir: str = "", game_version: str = "", origin: str = "") -> ScnSceneSource:
@@ -66,17 +80,17 @@ def _make_scn_source(path: str, handler=None, *, project_dir: str = "", game_ver
 def scn_source_from_tab(tab) -> ScnSceneSource | None:
     handler = getattr(tab, "handler", None)
     rsz_file = getattr(handler, "rsz_file", None)
-    if not isinstance(handler, RszHandler) or not getattr(rsz_file, "is_scn", False):
+    if not isinstance(handler, RszHandler) or not holds_scene(rsz_file):
         return None
     app = getattr(handler, "app", None)
     proj = getattr(app, "proj_dock", None)
     session = getattr(getattr(app, "project_workspace", None), "sessions", None)
     session = session.session_for_tab(tab) if session is not None else None
     project_dir = str(getattr(tab, "pak_project_dir", None) or getattr(session, "path", "") or getattr(proj, "project_dir", "") or "")
-    path = str(getattr(tab, "pak_source_path", None) or "")
-    origin = "pak" if path else ""
-    if not path and project_dir and getattr(tab, "filename", None):
-        path, origin = _file_source_path(tab.filename, project_dir, getattr(proj, "unpacked_dir", ""))
+    if pak_path := str(getattr(tab, "pak_source_path", None) or ""):
+        path, origin = pak_path, "pak"
+    else:
+        path, origin = _file_source_path(getattr(tab, "filename", None), project_dir), "project"
     if not path:
         return None
     return _make_scn_source(
@@ -107,7 +121,7 @@ def _source_display_name(source: ScnSceneSource) -> str:
     return f"{_source_project_name(source)} / {_source_name(source)}"
 
 
-class ScnSceneTab:
+class ScnSceneTab(ScnSceneFeatures):
     skip_detached_menus = suppress_general_shortcuts = True
     hide_notebook_tab = True
 
@@ -130,11 +144,10 @@ class ScnSceneTab:
 
         self.notebook_widget = QWidget()
         self.notebook_widget.parent_tab = self
-        self._scn_icon = self.notebook_widget.style().standardIcon(QStyle.SP_DirIcon)
-        self._gameobject_icon = self._make_gameobject_icon()
-        self._remove_icon = self._make_remove_icon()
-        self._eye_icon = self._make_eye_icon(False)
-        self._eye_off_icon = self._make_eye_icon(True)
+        self._scn_icon = line_icon("folder")
+        self._gameobject_icon = line_icon("gameobject")
+        self._eye_icon = line_icon("eye")
+        self._eye_off_icon = line_icon("eye_off", current_colors()["text_subtle"])
         layout = QVBoxLayout(self.notebook_widget)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -143,10 +156,11 @@ class ScnSceneTab:
             self.notebook_widget,
             sources_getter=lambda: self.sources,
             graphs_changed_callback=self._on_graphs_changed,
-            edits_changed_callback=self._on_scene_edited,
             document_store=self.app.scenes.document_store,
             settings=getattr(self.app, "settings", None),
         )
+        self.preview.documents_edited.connect(self._on_scene_edited)
+        self.preview.user_edits_changed.connect(self._on_scene_edited)
         self.preview.preview.object_clicked.connect(self._select_renderable_from_view)
         self.preview.preview._external_fullscreen_owner = self
         layout.addWidget(self.preview, 1)
@@ -154,51 +168,41 @@ class ScnSceneTab:
         panel = QFrame(self.preview.preview)
         panel.setObjectName("sceneInspector")
         panel.viewport_anchor = "right"
-        panel.setMinimumSize(460, 44)
+        panel.setMinimumSize(380, 44)
         panel.setMaximumSize(1120, 1040)
-        panel.resize(680, 860)
-        panel.setStyleSheet("""
-            QFrame#sceneInspector { background:rgba(9,13,18,218); border:1px solid rgba(90,108,126,180); border-radius:8px; color:#dce3ea; }
-            QWidget#sceneInspectorBody { background-color:transparent; border:0; }
-            QLabel { color:#dce3ea; background-color:transparent; }
-            QLabel#sceneStatus { color:#9fb0bf; background-color:transparent; font-size:10px; }
-            QLabel#overlayResizeGrip { color:#5d6f80; background-color:transparent; font-size:10px; }
-            QTreeWidget { background:rgba(8,12,16,185); border:1px solid #2d3640; outline:0; padding:2px; }
-            QTreeWidget::item { padding:3px 4px; }
-            QTreeWidget::item:selected { background:#276f75; }
-            QFrame#rawScenePreview { background:rgba(12,17,23,170); border:1px solid #2d3640; border-radius:5px; }
-            QLineEdit { background:#101720; color:#dce3ea; border:1px solid #3a4652; border-radius:4px; padding:4px; selection-background-color:#276f75; }
-            QToolButton { background:#1a232c; border:1px solid #3a4652; padding:3px; border-radius:4px; }
-            QToolButton:hover { background:#253342; border-color:#4eb4a6; }
-            QToolButton:disabled { color:#69737d; background:#121820; }
-        """)
+        panel.resize(520, 860)
+        panel.setStyleSheet(_inspector_stylesheet())
         self.source_panel = panel
 
         side = QVBoxLayout(panel)
-        side.setContentsMargins(10, 10, 10, 10)
-        side.setSpacing(6)
+        side.setContentsMargins(0, 0, 0, 0)
+        side.setSpacing(0)
 
-        header = QHBoxLayout()
+        header = add_overlay_header(panel, "sceneInspector")
         self.source_fold_button = self._tool_button(
-            "v", QCoreApplication.translate("ScnSceneWorkspace", "Fold panel")
+            "chevron_down", QCoreApplication.translate("ScnSceneWorkspace", "Fold panel")
         )
         self.source_label = QLabel(panel)
-        self.menu_button = self._tool_button("≡", QCoreApplication.translate("ScnSceneWorkspace", "Scene menu"), lambda: self._show_scene_popup(self.menu_button.mapToGlobal(self.menu_button.rect().bottomLeft())))
-        self.add_button = self._tool_button(QStyle.SP_FileDialogNewFolder, QCoreApplication.translate("ScnSceneWorkspace", "Add open SCN"), self._show_add_source_popup)
-        self.save_button = self._tool_button(QStyle.SP_DialogSaveButton, QCoreApplication.translate("ScnSceneWorkspace", "Save scene"), self.direct_save)
-        self.remove_button = self._tool_button(self._remove_icon, QCoreApplication.translate("ScnSceneWorkspace", "Remove selected from scene"), self.remove_selected_sources)
-        self.rename_button = self._tool_button(QStyle.SP_FileDialogDetailedView, QCoreApplication.translate("ScnSceneWorkspace", "Rename scene"), lambda: self.app.scenes.rename_scene(self))
-        self.close_button = self._tool_button(QStyle.SP_DialogCloseButton, QCoreApplication.translate("ScnSceneWorkspace", "Close scene"), lambda: self.app.scenes.close_scene(self))
+        self.source_label.setObjectName("sceneInspectorTitle")
+        self.menu_button = self._tool_button("menu", QCoreApplication.translate("ScnSceneWorkspace", "Scene menu"), lambda: self._show_scene_popup(self.menu_button.mapToGlobal(self.menu_button.rect().bottomLeft())))
+        self.add_button = self._tool_button("add", QCoreApplication.translate("ScnSceneWorkspace", "Add open SCN or PFB"), self._show_add_source_popup)
+        self.save_button = self._tool_button("save", QCoreApplication.translate("ScnSceneWorkspace", "Save scene"), self.direct_save)
+        self.remove_button = self._tool_button("remove", QCoreApplication.translate("ScnSceneWorkspace", "Remove selected from scene"), self.remove_selected_sources)
+        self.rename_button = self._tool_button("edit", QCoreApplication.translate("ScnSceneWorkspace", "Rename scene"), lambda: self.app.scenes.rename_scene(self))
+        self.close_button = self._tool_button("close", QCoreApplication.translate("ScnSceneWorkspace", "Close scene"), lambda: self.app.scenes.close_scene(self))
+        self.focus_button = self._tool_button("target", QCoreApplication.translate("ScnSceneWorkspace", "Move the camera to objects selected in the list"))
+        self.focus_button.setCheckable(True)
         header.addWidget(self.source_fold_button)
         header.addWidget(self.source_label, 1)
-        for button in (self.menu_button, self.add_button, self.save_button, self.remove_button, self.rename_button, self.close_button):
+        for button in (self.focus_button, self.add_button, self.remove_button, self.save_button, self.rename_button, self.menu_button):
             header.addWidget(button)
-        side.addLayout(header)
+        header.addSpacing(4)
+        header.addWidget(self.close_button)
         self.source_body = QWidget(panel)
         self.source_body.setObjectName("sceneInspectorBody")
         self.source_body.setAttribute(Qt.WA_StyledBackground, True)
         body = QVBoxLayout(self.source_body)
-        body.setContentsMargins(0, 0, 0, 0)
+        body.setContentsMargins(6, 6, 6, 2)
         body.setSpacing(6)
         side.addWidget(self.source_body, 1)
         self.preview.status_label.setObjectName("sceneStatus")
@@ -224,29 +228,15 @@ class ScnSceneTab:
         self.update_source_summary()
         self._refresh_controls()
         self.preview.preview.setup_viewport_overlay(panel, self.source_body, self.source_fold_button)
+        self._build_features_panel()
         self.preview.preview.place_viewport_overlays()
 
-    def _tool_button(self, icon: QStyle.StandardPixmap | QIcon | str, tip: str, slot=None) -> QToolButton:
-        button = QToolButton(self.notebook_widget)
-        if isinstance(icon, str):
-            button.setText(icon)
-        else:
-            button.setIcon(icon if isinstance(icon, QIcon) else self.notebook_widget.style().standardIcon(icon))
-        button.setToolTip(tip)
-        button.setFixedSize(26, 26)
-        button.setFocusPolicy(Qt.NoFocus)
-        if slot:
-            button.clicked.connect(slot)
-        return button
+    def _tool_button(self, icon: str, tip: str, slot=None, parent: QWidget | None = None) -> QToolButton:
+        return panel_button(icon, tip, slot, parent or self.notebook_widget)
 
-    def _popup_button(self, text: str, slot=None, enabled: bool = True) -> QToolButton:
-        button = QToolButton(self._scene_popup or self.notebook_widget)
-        button.setText(text)
-        button.setToolButtonStyle(Qt.ToolButtonTextOnly)
-        button.setFocusPolicy(Qt.NoFocus)
+    def _popup_button(self, text: str, slot=None, enabled: bool = True, parent: QWidget | None = None) -> QToolButton:
+        button = text_button(text, slot, parent or self._scene_popup or self.notebook_widget)
         button.setEnabled(enabled)
-        if slot:
-            button.clicked.connect(slot)
         return button
 
     def _discard_scene_popup(self) -> None:
@@ -262,50 +252,42 @@ class ScnSceneTab:
             panel = QFrame(self.preview.preview)
             panel.setObjectName("sceneInspector")
             panel.viewport_anchor = "manual"
-            panel.setMinimumSize(560, 180)
+            panel.setMinimumSize(420, 120)
             panel.setMaximumSize(980, 820)
             panel.resize(660, 420)
             panel.setStyleSheet(self.source_panel.styleSheet())
             outer = QVBoxLayout(panel)
-            outer.setContentsMargins(8, 8, 8, 8)
-            outer.setSpacing(6)
-            header = QHBoxLayout()
-            self._scene_popup_fold = self._popup_button("v")
+            outer.setContentsMargins(0, 0, 0, 0)
+            outer.setSpacing(0)
+            header = add_overlay_header(panel, "sceneInspector")
+            self._scene_popup_fold = self._tool_button(
+                "chevron_down", QCoreApplication.translate("ScnSceneWorkspace", "Fold panel"), parent=panel)
             self._scene_popup_title = QLabel(panel)
+            self._scene_popup_title.setObjectName("sceneInspectorTitle")
             header.addWidget(self._scene_popup_fold)
             header.addWidget(self._scene_popup_title, 1)
-            header.addWidget(self._popup_button("x", panel.hide))
-            outer.addLayout(header)
+            header.addWidget(self._tool_button(
+                "close", QCoreApplication.translate("ScnSceneWorkspace", "Close"), panel.hide, parent=panel))
             self._scene_popup_body_widget = QWidget(panel)
             self._scene_popup_body_widget.setObjectName("sceneInspectorBody")
             self._scene_popup_body_widget.setAttribute(Qt.WA_StyledBackground, True)
             self._scene_popup_body = QVBoxLayout(self._scene_popup_body_widget)
-            self._scene_popup_body.setContentsMargins(0, 0, 0, 0)
+            self._scene_popup_body.setContentsMargins(8, 8, 8, 4)
             self._scene_popup_body.setSpacing(6)
             outer.addWidget(self._scene_popup_body_widget, 1)
             self.preview.preview.setup_viewport_overlay(panel, self._scene_popup_body_widget, self._scene_popup_fold)
             self._scene_popup = panel
         self._scene_popup_title.setText(title)
-        self._scene_popup_body_widget.show()
-        self._scene_popup_fold.setText("v")
-        self._clear_layout(self._scene_popup_body)
+        self.preview.preview.set_viewport_overlay_folded(self._scene_popup, False)
+        clear_layout(self._scene_popup_body)
         return self._scene_popup, self._scene_popup_body
-
-    @staticmethod
-    def _clear_layout(layout) -> None:
-        while layout.count():
-            item = layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-            elif item.layout():
-                ScnSceneTab._clear_layout(item.layout())
 
     def _popup_run(self, callback, *args):
         def run(_checked=False):
             with suppress(RuntimeError):
                 if self._scene_popup is not None:
                     self._scene_popup.hide()
-            QTimer.singleShot(0, self.notebook_widget, lambda: callback(*args))
+            call_later(self.notebook_widget, 0, lambda: callback(*args))
         return run
 
     def _add_popup_row(self, label: str, actions) -> None:
@@ -338,9 +320,9 @@ class ScnSceneTab:
         self._fullscreen_restore = (window, window.windowState(), hidden)
         for widget, _visible in hidden:
             widget.hide()
-        self.preview.preview.fullscreen_button.setText("x")
+        self.preview.preview.show_fullscreen_state(True)
         window.showFullScreen()
-        QTimer.singleShot(0, self.notebook_widget, self._after_view_fullscreen_change)
+        call_later(self.notebook_widget, 0, self._after_view_fullscreen_change)
 
     def leave_view_fullscreen(self, *, defer_update: bool = True) -> None:
         if self._fullscreen_restore is None:
@@ -353,7 +335,7 @@ class ScnSceneTab:
             with suppress(RuntimeError):
                 widget.setVisible(visible)
         with suppress(RuntimeError):
-            self.preview.preview.fullscreen_button.setText("⛶")
+            self.preview.preview.show_fullscreen_state(False)
         with suppress(RuntimeError):
             if state & Qt.WindowFullScreen:
                 window.setWindowState(state)
@@ -362,7 +344,7 @@ class ScnSceneTab:
             else:
                 window.showNormal()
         if defer_update:
-            QTimer.singleShot(0, self.notebook_widget, self._after_view_fullscreen_change)
+            call_later(self.notebook_widget, 0, self._after_view_fullscreen_change)
 
     def _fullscreen_chrome(self, window) -> list[QWidget]:
         widgets, seen = [], set()
@@ -384,11 +366,11 @@ class ScnSceneTab:
     def _show_add_source_popup(self) -> None:
         sources = self.app.scenes.open_scn_sources()
         panel, body = self._ensure_scene_popup(
-            QCoreApplication.translate("ScnSceneWorkspace", "Add SCN")
+            QCoreApplication.translate("ScnSceneWorkspace", "Add SCN or PFB")
         )
         if not sources:
-            body.addWidget(QLabel(QCoreApplication.translate(
-                "ScnSceneWorkspace", "Open an SCN from a PAK first."
+            body.addWidget(note_label(QCoreApplication.translate(
+                "ScnSceneWorkspace", "Open an SCN or PFB from a PAK first."
             ), panel))
         for source in sources:
             actions = [(
@@ -425,55 +407,8 @@ class ScnSceneTab:
             self.title = title
             self.update_tab_title()
             self.update_source_summary()
-            self.app.scenes.refresh_actions()
             self.app.project_workspace._sync_tabs()
             self._scene_popup.hide()
-
-    @staticmethod
-    def _painted_icon(draw) -> QIcon:
-        pixmap = QPixmap(16, 16)
-        pixmap.fill(QColor(0, 0, 0, 0))
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.Antialiasing)
-        draw(painter)
-        painter.end()
-        return QIcon(pixmap)
-
-    @staticmethod
-    def _make_gameobject_icon() -> QIcon:
-        def draw(painter):
-            painter.setPen(QPen(QColor("#dce3ea"), 1.2))
-            painter.setBrush(QColor("#222a33"))
-            painter.drawRoundedRect(2, 5, 12, 7, 3, 3)
-            painter.drawEllipse(4, 7, 2, 2)
-            painter.drawEllipse(10, 7, 2, 2)
-        return ScnSceneTab._painted_icon(draw)
-
-    @staticmethod
-    def _make_remove_icon() -> QIcon:
-        def draw(painter):
-            painter.setPen(QPen(QColor("#dce3ea"), 1.4))
-            painter.drawEllipse(3, 3, 10, 10)
-            painter.drawLine(5, 8, 11, 8)
-        return ScnSceneTab._painted_icon(draw)
-
-    @staticmethod
-    def _make_eye_icon(closed: bool) -> QIcon:
-        def draw(painter):
-            path = QPainterPath()
-            path.moveTo(1.5, 8)
-            path.cubicTo(4.0, 3.8, 12.0, 3.8, 14.5, 8)
-            path.cubicTo(12.0, 12.2, 4.0, 12.2, 1.5, 8)
-            painter.setPen(QPen(QColor("#dce3ea"), 1.3))
-            painter.setBrush(QColor(0, 0, 0, 0))
-            painter.drawPath(path)
-            if closed:
-                painter.setPen(QPen(QColor("#e06c75"), 1.8))
-                painter.drawLine(3, 12, 13, 4)
-            else:
-                painter.setBrush(QColor("#dce3ea"))
-                painter.drawEllipse(6, 6, 4, 4)
-        return ScnSceneTab._painted_icon(draw)
 
     def add_source(self, source: ScnSceneSource, owned_keys: set[str] | None = None) -> bool:
         if owned_keys is None:
@@ -510,9 +445,9 @@ class ScnSceneTab:
     def update_source_summary(self) -> None:
         count = len(self.sources)
         summary = (
-            QCoreApplication.translate("ScnSceneWorkspace", "{title} | {count} SCN source")
+            QCoreApplication.translate("ScnSceneWorkspace", "{title} | {count} source")
             if count == 1
-            else QCoreApplication.translate("ScnSceneWorkspace", "{title} | {count} SCN sources")
+            else QCoreApplication.translate("ScnSceneWorkspace", "{title} | {count} sources")
         )
         self.source_label.setText(summary.format(title=self.title, count=count))
         self.source_tree.clear()
@@ -589,23 +524,26 @@ class ScnSceneTab:
         if self.parent_notebook is None:
             return
         index = self.parent_notebook.indexOf(self.notebook_widget)
-        if index != -1:
+        if index != -1 and self.parent_notebook.tabText(index) != self.title:
             self.parent_notebook.setTabText(index, self.title)
-            self.parent_notebook.tabBar().setTabVisible(index, not self.hide_notebook_tab)
 
     def _on_graphs_changed(self) -> None:
+        self._show_features()
         self.rebuild_owned_scn_paths(self.preview.graphs)
         self.app.scenes.document_store.claim_graphs(self, self.preview.graphs)
         self.update_source_summary()
         self.app.scenes.sync_hidden_raw_tabs()
-        self.app.scenes.refresh_actions()
         self.app.scenes.refresh_buttons()
 
     def _on_scene_edited(self, document_ids=None, changed_fields=None) -> None:
         if document_ids:
             self.app.scenes.refresh_document_views(document_ids, changed_fields or ())
-        self.modified = bool(self.app.scenes.document_store.dirty_documents(self.preview.graphs))
+        self.modified = self.unsaved()
         self.update_tab_title()
+
+    def unsaved(self) -> bool:
+        return bool(self.app.scenes.document_store.dirty_documents(self.preview.graphs)
+                    or self.preview.loader.user_documents)
 
     def cleanup(self) -> None:
         self.leave_view_fullscreen(defer_update=False)
@@ -630,6 +568,7 @@ class ScnSceneTab:
 
     def discard_changes(self) -> None:
         self.app.scenes.document_store.discard_owner(self)
+        self.preview.loader.user_documents.clear()
         self.modified = False
         self.update_tab_title()
 
@@ -638,18 +577,18 @@ class ScnSceneTab:
 
     def direct_save(self) -> bool:
         try:
-            count = self.app.scenes.document_store.save_graphs(self.preview.graphs)
+            count = self.app.scenes.document_store.save_graphs(self.preview.graphs) + self.preview.save_user_edits()
         except Exception as exc:
             self.app.status_bar.showMessage(QCoreApplication.translate(
                 "ScnSceneWorkspace", "Scene save failed: {error}"
             ).format(error=exc), 5000)
             return False
-        self.modified = bool(self.app.scenes.document_store.dirty_documents(self.preview.graphs))
+        self.modified = self.unsaved()
         self.update_tab_title()
         saved_message = (
-            QCoreApplication.translate("ScnSceneWorkspace", "Saved {count} SCN file.")
+            QCoreApplication.translate("ScnSceneWorkspace", "Saved {count} file.")
             if count == 1
-            else QCoreApplication.translate("ScnSceneWorkspace", "Saved {count} SCN files.")
+            else QCoreApplication.translate("ScnSceneWorkspace", "Saved {count} files.")
         )
         self.app.status_bar.showMessage(saved_message.format(count=count), 3000)
         return True
@@ -674,7 +613,7 @@ class ScnSceneTab:
         self.preview.set_selection(
             keys,
             preferred_keys=direct_keys,
-            focus=focus_changed and changed and bool(keys),
+            focus=focus_changed and changed and bool(keys) and self.focus_button.isChecked(),
         )
         self.add_button.setEnabled(bool(self.app.scenes.open_scn_sources()))
         self.remove_button.setEnabled(has_selection)
@@ -706,9 +645,7 @@ class ScnSceneTab:
         if item is None:
             return
         blocked = self.source_tree.blockSignals(True)
-        self.source_tree.clearSelection()
-        item.setSelected(True)
-        self.source_tree.setCurrentItem(item)
+        self.source_tree.setCurrentItem(item, 0, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows)
         self.source_tree.scrollToItem(item)
         self.source_tree.blockSignals(blocked)
         self._refresh_controls(focus_changed=False)
@@ -724,13 +661,13 @@ class ScnSceneTab:
         if include_source_actions:
             self._add_popup_row(
                 QCoreApplication.translate("ScnSceneWorkspace", "Selection"),
-                [(QCoreApplication.translate("ScnSceneWorkspace", "Remove SCN"), self.remove_selected_sources, self.remove_button.isEnabled())],
+                [(QCoreApplication.translate("ScnSceneWorkspace", "Remove source"), self.remove_selected_sources, self.remove_button.isEnabled())],
             )
         active_source = scn_source_from_tab(self.app.get_active_tab())
         can_add_source = self.app.scenes.can_add_source(active_source)
         scenes = self.app.scenes.tabs()
         if not scenes:
-            body.addWidget(QLabel(
+            body.addWidget(note_label(
                 QCoreApplication.translate("ScnSceneWorkspace", "No scenes."), panel
             ))
         for scene in scenes:
@@ -748,17 +685,19 @@ class ScnSceneTab:
                 (QCoreApplication.translate("ScnSceneWorkspace", "Delete"), lambda tab=scene: self.app.scenes.close_scene(tab), True),
             ]
             self._add_popup_row(scene.title, actions)
-        body.addWidget(self._popup_button(
+        create = self._popup_button(
             QCoreApplication.translate("ScnSceneWorkspace", "Create Scene"),
             self._popup_run(self._create_scene),
-        ))
+        )
+        set_style_role(create, variant="primary")
+        body.addWidget(create)
         self._show_popup_at(global_pos)
 
     def _release_fullscreen(self):
         restore = self._fullscreen_restore
         if restore is not None:
             self._fullscreen_restore = None
-            self.preview.preview.fullscreen_button.setText("⛶")
+            self.preview.preview.show_fullscreen_state(False)
         return restore
 
     def _adopt_fullscreen(self, restore) -> None:
@@ -768,8 +707,8 @@ class ScnSceneTab:
         for widget, _visible in restore[2]:
             with suppress(RuntimeError):
                 widget.hide()
-        self.preview.preview.fullscreen_button.setText("x")
-        QTimer.singleShot(0, self.notebook_widget, self._after_view_fullscreen_change)
+        self.preview.preview.show_fullscreen_state(True)
+        call_later(self.notebook_widget, 0, self._after_view_fullscreen_change)
 
     def _handoff_fullscreen(self, scene, action) -> None:
         if scene.notebook_widget.window() is self.notebook_widget.window():
@@ -779,7 +718,7 @@ class ScnSceneTab:
         else:
             self.leave_view_fullscreen()
             action(scene)
-            QTimer.singleShot(0, scene.notebook_widget, scene.enter_view_fullscreen)
+            call_later(scene.notebook_widget, 0, scene.enter_view_fullscreen)
 
     def _go_to_scene(self, scene) -> None:
         if self.is_view_fullscreen() and scene is not self:
@@ -1009,10 +948,10 @@ class ScnSceneController:
     def source_from_open_request(self, filename: str | None, pak_source_path: str | None = None, pak_project_dir: str | None = None) -> ScnSceneSource | None:
         proj = getattr(self.app, "proj_dock", None)
         project_dir = self.app._source_project_dir(filename, pak_project_dir) or str(pak_project_dir or getattr(proj, "project_dir", "") or "")
-        path = str(pak_source_path or "")
-        origin = "pak" if path else ""
-        if not path and filename:
-            path, origin = _file_source_path(filename, project_dir, getattr(proj, "unpacked_dir", ""))
+        if pak_path := str(pak_source_path or ""):
+            path, origin = pak_path, "pak"
+        else:
+            path, origin = _file_source_path(filename, project_dir), "project"
         if not path:
             return None
         return _make_scn_source(
@@ -1045,12 +984,10 @@ class ScnSceneController:
             "ScnSceneWorkspace", "Scene {number}"
         ).format(number=self.counter))
         tab.parent_notebook = self.app.notebook
-        index = self.app.notebook.addTab(tab.notebook_widget, tab.title)
-        self.app.notebook.tabBar().setTabVisible(index, False)
+        self.app.notebook.addTab(tab.notebook_widget, tab.title)
         self.app.tabs[tab.notebook_widget] = tab
         self.app.project_workspace.sessions.add_global_tab(tab)
         self.focus(tab)
-        self.refresh_actions()
         self.app._refresh_homepage()
         return tab
 
@@ -1058,7 +995,7 @@ class ScnSceneController:
         source = source or scn_source_from_tab(self.app.get_active_tab())
         if source is None:
             self._notice(QCoreApplication.translate(
-                "ScnSceneWorkspace", "Open an SCN from a PAK first."
+                "ScnSceneWorkspace", "Open an SCN or PFB from a PAK first."
             ))
             return
         owner = self.owner_for_source(source)
@@ -1091,7 +1028,6 @@ class ScnSceneController:
             self._notice(QCoreApplication.translate(
                 "ScnSceneWorkspace", "{source} is already in {scene}."
             ).format(source=_source_display_name(source), scene=scene_tab.title))
-        self.refresh_actions()
         self.refresh_buttons()
 
     def rename_scene(self, scene_tab: ScnSceneTab | None = None) -> None:
@@ -1105,7 +1041,7 @@ class ScnSceneController:
             return
         if scene_tab.is_view_fullscreen():
             scene_tab.leave_view_fullscreen(defer_update=False)
-            QTimer.singleShot(0, scene_tab.notebook_widget, lambda tab=scene_tab: self._close_scene_tab(tab))
+            call_later(scene_tab.notebook_widget, 0, lambda tab=scene_tab: self._close_scene_tab(tab))
         else:
             self._close_scene_tab(scene_tab)
 
@@ -1148,7 +1084,7 @@ class ScnSceneController:
         menu.clear()
         if source is None:
             action = menu.addAction(QCoreApplication.translate(
-                "ScnSceneWorkspace", "Open an SCN from a PAK first"
+                "ScnSceneWorkspace", "Open an SCN or PFB from a PAK first"
             ))
             action.setEnabled(False)
             return
@@ -1200,7 +1136,6 @@ class ScnSceneController:
                 scene.rebuild_owned_scn_paths()
             if matched or nested_owner is scene:
                 scene.preview.request_refresh() if reloaded else scene.preview.set_stale()
-        self.refresh_actions()
         self.refresh_buttons()
 
     def attach_tab_document(self, tab, *, replace: bool = False) -> None:
@@ -1292,17 +1227,12 @@ class ScnSceneController:
             window.activateWindow()
         workspace._sync_tabs()
 
-    def refresh_actions(self) -> None:
+    def refresh_buttons(self) -> None:
         menu = getattr(self.app, "scene_menu", None)
         if menu is not None:
-            tab = self.app.get_active_tab()
-            document = getattr(getattr(tab, "handler", None), "rsz_file", None)
-            relevant = isinstance(tab, ScnSceneTab) or bool(getattr(document, "is_scn", False))
-            menu.menuAction().setVisible(relevant)
-            if menu.isVisible():
-                self.populate_scene_menu(menu)
-
-    def refresh_buttons(self) -> None:
+            current = self.app.get_active_tab()
+            document = getattr(getattr(current, "handler", None), "rsz_file", None)
+            menu.menuAction().setVisible(isinstance(current, ScnSceneTab) or bool(getattr(document, "is_scn", False)))
         for tab in self.app.tabs.values():
             if isinstance(tab, ScnSceneTab):
                 tab._refresh_controls()
@@ -1312,7 +1242,7 @@ class ScnSceneController:
 
     def refresh_dirty_flags(self) -> None:
         for scene in self.tabs():
-            scene.modified = bool(self.document_store.dirty_documents(scene.preview.graphs))
+            scene.modified = scene.unsaved()
             scene.update_tab_title()
 
     def refresh_document_views(self, document_ids, changed_fields=()) -> None:
@@ -1330,7 +1260,7 @@ class ScnSceneController:
         changed_documents = self._document_ids_for_handler(handler)
         handled_documents = set()
         for scene in self.tabs():
-            touched = {document_id for graph in scene.preview.graphs for document_id in graph.documents} & changed_documents
+            touched = {*graph.documents for graph in scene.preview.graphs} & changed_documents
             result = scene.preview.sync_raw_transform_field(touched, changed_obj) if touched and changed_obj is not None else None
             if result is not None and result.handled and result.dirty_documents:
                 handled_documents.update(result.dirty_documents)
@@ -1372,7 +1302,7 @@ class ScnSceneController:
         new_scene_label = QCoreApplication.translate("ScnSceneWorkspace", "New Scene")
         titles = [scene.title for scene in scenes] + [new_scene_label]
         dialog = QInputDialog(self.app)
-        dialog.setWindowTitle(QCoreApplication.translate("ScnSceneWorkspace", "Add SCN to Scene"))
+        dialog.setWindowTitle(QCoreApplication.translate("ScnSceneWorkspace", "Add SCN or PFB to Scene"))
         dialog.setLabelText(QCoreApplication.translate("ScnSceneWorkspace", "Scene:"))
         dialog.setComboBoxItems(titles)
         dialog.setComboBoxEditable(False)

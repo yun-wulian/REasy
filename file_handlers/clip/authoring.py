@@ -2,7 +2,8 @@
 from services.resource_edits import edit_array, index, typed_value
 from .enums import PropertyType
 from .writer import ClipWriter
-from .clip_handler import ClipHandler
+from .clip_file import ClipFile
+from .reader import ClipParserError
 from .graph_operations import ClipGraphOperations
 from .value_adapters import apply_key_payload_text, key_payload_editable, key_payload_text
 
@@ -50,7 +51,7 @@ def _value(prop, key, value):
 
 class Timeline:
     def __init__(self, domain, raw, path):
-        self.file = ClipHandler()
+        self.file = ClipFile()
         self.file.read(raw)
         self.doc = self.file.parsed
 
@@ -215,4 +216,9 @@ class Timeline:
             raise ValueError('Key frames must be in chronological order')
 
     def write(self):
-        return self.file.validate_graph_rebuild()
+        data = self.file.write()
+        reopened = ClipFile()
+        reopened.read(data)
+        if reopened.write() != data:
+            raise ClipParserError("CLIP serialization is not stable after reparsing")
+        return data

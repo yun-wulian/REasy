@@ -1,101 +1,49 @@
 from typing import List
 
 from .base_model import BaseModel, FileHandler
-from .uvar_node import UvarNode
-from .uvar_types import NodeConnection
+lazy from .uvar_node import UvarNode
+lazy from .uvar_types import NodeConnection
 
 class UvarExpression(BaseModel):
-    
+
     def __init__(self):
         super().__init__()
         self.nodes_offset: int = 0
         self.relations_offset: int = 0
-        self.nodes_count: int = 0
-        self.output_node_id: int = 0
-        self.relation_count: int = 0
-        
+        self.root: int = 0
         self.nodes: List[UvarNode] = []
         self.relations: List[NodeConnection] = []
-        
-    def _has_valid_offsets(self, base: int, data_len: int) -> bool:
-        if self.nodes_count < 0 or self.relation_count < 0:
-            return False
-        if self.nodes_count > 0:
-            nodes_end = base + self.nodes_offset + self.nodes_count * 32
-            if self.nodes_offset <= 0 or nodes_end > data_len:
-                return False
-        return self.relation_count == 0 or (
-            self.relations_offset > 0 and base + self.relations_offset + 8 * self.relation_count <= data_len)
-
-    def _read_nodes(self, handler: FileHandler):
-        self.nodes = []
-        if self.nodes_count <= 0 or self.nodes_offset <= 0:
-            return
-
-        with handler.seek_temp(self.nodes_offset):
-            for _ in range(self.nodes_count):
-                node = UvarNode()
-                if not node.read(handler):
-                    raise ValueError("Failed to read node")
-                self.nodes.append(node)
-
-    def _read_relations(self, handler: FileHandler):
-        base = handler.offset + self.relations_offset
-        self.relations = [NodeConnection.unpack(handler.data, base + i * 8) for i in range(self.relation_count)]
 
     def do_read(self, handler: FileHandler) -> bool:
-        self.nodes_offset = handler.read('<Q')
-        self.relations_offset = handler.read('<Q')
-        self.nodes_count = handler.read('<h')
-        self.relation_count = handler.read('<h')
-        self.output_node_id = handler.read('<h')
-
-        base = getattr(handler, 'offset', 0)
-        data_len = len(handler.data)
-        if not self._has_valid_offsets(base, data_len):
-            return False
-
-        self._read_nodes(handler)
-        self._read_relations(handler)
-        
+        self.nodes_offset, self.relations_offset, count, links, self.root = handler.read('<QQHHH')
+        with handler.seek_temp(self.nodes_offset):
+            for _ in range(count):
+                node = UvarNode()
+                node.read(handler)
+                self.nodes.append(node)
+        with handler.seek_temp(self.relations_offset):
+            self.relations = [NodeConnection(*handler.read('<HHHH')) for _ in range(links)]
         return True
-        
+
     def do_write(self, handler: FileHandler) -> bool:
-        handler.write('<QQ', 0, 0)
-        self.nodes_count, self.relation_count = len(self.nodes), len(self.relations)
-        handler.write('<hhh', self.nodes_count, self.relation_count, self.output_node_id)
+        handler.write('<QQHHH', 0, 0, len(self.nodes), len(self.relations), self.root)
         handler.align_write(16)
-        
-        nodes_offset = handler.tell
-        handler.write_at(self.start_offset + 0, '<Q', nodes_offset)
+        handler.write_at(self.start_offset, '<Q', handler.tell)
         for node in self.nodes:
-            node.start_offset = handler.tell
-            handler.write('<Q', 0)
-            handler.write('<Q', 0)
-            handler.write('<Q', node.ukn_offset)
-            handler.write('<h', node.node_id)
-            handler.write('<h', len(node.parameters))
-            handler.write('<I', node.ukn_count)
-        
+            node.write(handler)
         for node in self.nodes:
-            name_pos = handler.tell
-            handler.write_at(node.start_offset + 0, '<Q', name_pos)
-            handler.write_string(node.name or "", 'ascii')
+            handler.write_at(node.start_offset, '<Q', handler.tell)
+            handler.write_string(node.name, 'ascii')
             handler.align_write(16)
             if node.parameters:
-                data_pos = handler.tell
-                handler.write_at(node.start_offset + 8, '<Q', data_pos)
-                for p in node.parameters:
-                    if not p.write(handler):
-                        raise ValueError(f"Failed to write a parameter of node {node.node_id}")
+                handler.write_at(node.start_offset + 8, '<Q', handler.tell)
+                for parameter in node.parameters:
+                    parameter.write(handler)
             handler.align_write(16)
-        
-        rel_off = handler.tell
-        handler.write_at(self.start_offset + 8, '<Q', rel_off)
-        for rel in self.relations:
-            handler.write_bytes(rel.pack())
-        handler.align_write(16)
+        handler.write_at(self.start_offset + 8, '<Q', handler.tell)
+        for link in self.relations:
+            handler.write('<HHHH', link.input_node, link.input_pin, link.output_node, link.output_pin)
         return True
-        
+
     def __repr__(self) -> str:
-        return f"UvarExpression(nodes={len(self.nodes)}, relations={len(self.relations)})"
+        return f"UvarExpression(nodes={len(self.nodes)}, relations={len(self.relations)}, root={self.root})"

@@ -73,7 +73,7 @@ def _tex(path):
 
 
 def texture(args):
-    from file_handlers.tex.texture_decoder import dds_layout, decode_tex_mip, decode_dds_mip
+    from file_handlers.tex.texture_decoder import dds_info, decode_tex_mip, decode_dds_mip
     from file_handlers.tex.dxgi import dxgi_name
     if args.domain == 'tex':
         tex = _tex(args.source).tex
@@ -82,8 +82,9 @@ def texture(args):
                       images=h.image_count, mips=h.mip_count, format=h.format)
     else:
         raw = args.source.read_bytes()
-        w, h, levels, fmt, count, _ = dds_layout(raw)
-        report = dict(width=w, height=h, images=count, mips=levels, format=fmt)
+        info = dds_info(raw)
+        report = dict(width=info.width, height=info.height, depth=info.depth,
+                      images=info.image_count, mips=info.mip_count, format=info.dxgi_format)
     report['format_name'] = dxgi_name(report['format'])
     if args.command == 'validate':
         if report.get('depth', 1) > 1:
@@ -114,11 +115,14 @@ def export_dds(args):
 
 def encode(args):
     import numpy as np
-    from file_handlers.tex.texture_decoder import dds_layout, decode_dds_mip
+    from file_handlers.tex.texture_decoder import dds_info, decode_dds_mip
     from file_handlers.tex.tex_encoder import encode_tex28
     data = args.source.read_bytes()
-    _, _, levels, _, count, _ = dds_layout(data)
-    image = index(args.image, count)
+    info = dds_info(data)
+    if info.depth > 1:
+        raise ValueError('Only 2D images can be encoded')
+    levels = info.mip_count
+    image = index(args.image, info.image_count)
     mips = []
     for level in range(levels):
         mip = decode_dds_mip(data, level, image)

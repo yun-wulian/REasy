@@ -8,18 +8,17 @@ from bisect import bisect_right
 import numpy as np
 
 from utils.hash_util import murmur3_hash_utf16le
-from ..binary import ReadContext, pad_to_alignment
+from ..binary import pad_to_alignment
 from ..errors import MotionWriteError
 from ..evaluation.mhr import MHR_EVALUATION_PROFILE as PROFILE
 from ..evaluation.wilds_retarget import wilds_to_rise
 from ..evaluation.binding import bind_motion
 from ..evaluation.sampling import MotionEvaluator
 from ..evaluation.math3d import decompose_row_srt
-from .codec import MHR_MOTION_FORMAT_CODEC as CODEC, MHR_PROFILE
+from .codec import MHR_MOTION_FORMAT_CODEC as CODEC
 from .editing import _copy_skeleton
 from .tracks import encode_track
 from ..mot.model import KeyTrack, TrackFamily
-from ..mot_clip.parser_v43 import CompactClipV43Parser
 
 # Native Rise motions drive inverse kinematics through these control joints, and
 # the runtime solves each limb toward the world transform stored in them.  The
@@ -119,68 +118,38 @@ def _hold_sequence(document, index, origin, end_frame, *, hold_keys=None):
     for prop in node.properties:
         if not prop.keys or any(k.curve or k.value != prop.keys[0].value for k in prop.keys):
             raise MotionWriteError('001_Loop WeaponHold must describe a constant hold state')
-    parsed = CompactClipV43Parser(MHR_PROFILE).parse_result(
-        ReadContext.from_bytes(raw), base+clip, base+tracks, pointer_base=base)
-    hold = next(r for r in parsed.nodes if r.node.name == node.name)
-    if len(sequence.tracks) != len(parsed.nodes)-1 or any(r.owner.name == node.name for r in parsed.clip.extra_ranges):
-        raise MotionWriteError('Unsupported WeaponHold track metadata or ranges')
-    props = parsed.properties[hold.property_index:hold.property_index+hold.property_count]
-    sections = parsed.section_absolute_offsets
-    out = bytearray(raw[wrapper:wrapper+64]+raw[base+clip:base+clip+112])
-    offsets = {}
-    offsets['nodes'] = len(out)
-    root_record = bytearray(raw[parsed.nodes[0].offset:parsed.nodes[0].offset+40])
-    struct.pack_into('<HH', root_record, 0, 1, 0)
-    struct.pack_into('<QQ', root_record, 24, 1, 0)
-    hold_record = bytearray(raw[hold.offset:hold.offset+40])
-    struct.pack_into('<QQ', hold_record, 24, 0, 0)
-    out.extend(root_record+hold_record)
-    offsets['properties'] = len(out)
-    key_count = 0
-    ratio = end_frame/motion.end_frame
-    for record in props:
-        data = bytearray(raw[record.offset:record.offset+72])
-        struct.pack_into('<ff', data, 0, record.prop.start_frame*ratio, record.prop.end_frame*ratio)
-        struct.pack_into('<Q', data, 32, key_count)
-        values = hold_keys.get(record.prop.name) if hold_keys is not None else None
-        if values is not None:
-            struct.pack_into('<H', data, 40, len(values))
-        out.extend(data)
-        key_count += len(values) if values is not None else len(record.prop.keys)
-    offsets['keys'] = len(out)
-    key_records = {id(record.key): record for record in parsed.keys}
-    for record in props:
-        values = hold_keys.get(record.prop.name) if hold_keys is not None else None
-        if values is not None:
-            template = key_records[id(record.prop.keys[0])].offset
-            for frame, value in values:
-                data = bytearray(raw[template:template+32])
-                struct.pack_into('<ffI', data, 0, frame, 0., 1)
-                struct.pack_into('<qQ', data, 16, value, 0)
-                out.extend(data)
-            continue
-        for key in record.prop.keys:
-            offset = key_records[id(key)].offset
-            data = bytearray(raw[offset:offset+32])
-            struct.pack_into('<f', data, 0, key.frame*ratio)
-            out.extend(data)
-    for section in ('speed_points', 'hermite_curves', 'bezier3d_curves', 'last_keys'):
-        offsets[section] = len(out)
-    for section, following in (('ascii_strings', 'unicode_strings'), ('unicode_strings', 'owords'), ('owords', 'extra_ranges')):
-        offsets[section] = len(out)
-        out.extend(raw[sections[section]:sections[following]])
-    offsets['extra_ranges'] = len(out)
-    out.extend(struct.pack('<IIQ', 0, 0, origin+len(out)+16))
-    pad_to_alignment(out, 16)
-    new_tracks = len(out)
-    metadata = base+tracks+(hold.index-1)*28
-    out.extend(raw[metadata:metadata+28])
-    pad_to_alignment(out, 16)
-    struct.pack_into('<3Q', out, 0, 0, origin+64, origin+new_tracks)
+    from dataclasses import replace
+    from file_handlers.clip.decode import read_motclip
+    from file_handlers.clip.encode import write_motclip
+    timeline, end = read_motclip(raw, base + clip, base)
+    root = timeline.roots[0]
+    if end != base + tracks or len(sequence.tracks) != len(root.children):
+        raise MotionWriteError('Unsupported WeaponHold track metadata')
+    track_index = next(i for i, track in enumerate(root.children) if track.name == node.name)
+    hold = root.children[track_index]
+    if any(row.track is hold for table in timeline.intervals or () for row in table):
+        raise MotionWriteError('Unsupported WeaponHold track ranges')
+    root.children = [hold]
+    timeline.total_frame = float(end_frame)
+    timeline.intervals = [[]]
+    ratio = end_frame / motion.end_frame
+    for prop in hold.properties:
+        prop.begin_frame *= ratio
+        prop.end_frame *= ratio
+        values = hold_keys.get(prop.name) if hold_keys is not None else None
+        if values is None:
+            for key in prop.keys:
+                key.frame *= ratio
+        else:
+            prop.keys = [replace(prop.keys[0], frame=float(frame), value=value, rate=0., interpolation=1)
+                         for frame, value in values]
+    out = bytearray(raw[wrapper:wrapper + 64])
+    out.extend(write_motclip(timeline, origin + len(out)))
+    struct.pack_into('<3Q', out, 0, 0, origin + 64, origin + len(out))
     struct.pack_into('<I', out, 28, 1)
-    struct.pack_into('<fIII', out, 64+8, end_frame, 2, len(props), key_count)
-    for i, section in enumerate(parsed.section_relative_offsets):
-        struct.pack_into('<Q', out, 64+24+i*8, origin+offsets[section])
+    metadata = base + tracks + track_index * 28
+    out.extend(raw[metadata:metadata + 28])
+    pad_to_alignment(out, 16)
     return out
 
 
@@ -246,7 +215,7 @@ def bake_evaluated_motion(source_motion, poses, rig, hold_document, *, name=None
     node_table = len(out)
     channels = [3 if index in goals else 7 for index in range(count)]
     out.extend(bytes(count*12))
-    out.extend(bytes(sum(value*20 for value in channels)))
+    out.extend(bytes(sum(value.bit_count() for value in channels) * 20))
     record_offset = node_table + count*12
     for index, joint in enumerate(rig.joints):
         struct.pack_into('<HHII', out, node_table+index*12, index, (0xFF << 8) | channels[index],
@@ -305,7 +274,10 @@ def bake_evaluated_motion(source_motion, poses, rig, hold_document, *, name=None
     struct.pack_into('<4fHHBB', out, 96, end, 0.0 if source_motion.looping else -1.0,
                      source_motion.raw_start_frame, source_motion.raw_end_frame, count, count, sequence_count, 0)
     struct.pack_into('<I', out, 120, source_motion.frames_per_second)
-    return bytes(out)
+    # Use the same channel packing and CLIP pools as subsequent visual edits.
+    from ..decode import read_mot
+    from ..encode import write_mot
+    return write_mot(read_mot(bytes(out), standalone=False), embedded=True)
 
 
 def import_motion(document, source_motion, rig, hold_document, motion_id, *, replace_existing=False,
@@ -398,7 +370,13 @@ def install_motion(document, payload, hold_document, motion_id, *, replace_exist
                 insertions.append((end, skeleton, 'skeleton'))
                 recovered = start, end, len(skeleton), joints
     else:
-        insertions.extend(((pointers+count*8, bytes(16), 'pointer'), (rows+count*72, row+bytes(8), 'slot')))
+        # Consume existing pointer alignment and avoid adding padding after a
+        # terminal row table so the visual writer can reproduce the new list.
+        pointer_end, row_end = pointers + count*8, rows + count*72
+        gap = min((addr for addr in addresses if addr), default=rows) - pointer_end
+        reuse = gap == 8 and raw[pointer_end:pointer_end+8] == bytes(8)
+        insertions.extend(((pointer_end, b'' if reuse else bytes(16), 'pointer'),
+                           (row_end, row if row_end == len(raw) else row + bytes(8), 'slot')))
     insertions.append((rows, payload, 'motion'))
     insertions.sort(key=lambda item: item[0])
     output, positions, shifts, blocks = bytearray(), [], [], {}

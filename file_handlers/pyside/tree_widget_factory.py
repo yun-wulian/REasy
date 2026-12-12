@@ -1,4 +1,4 @@
-from file_handlers.rsz.rsz_data_types import (
+lazy from file_handlers.rsz.rsz_data_types import (
     StructData, U32Data, S32Data
 )
 import uuid
@@ -6,12 +6,14 @@ from file_handlers.pyside.value_widgets import (
     Vec2Input, Vec3Input, Vec4Input, F32Input, S32Input, U32Input, S16Input, U16Input, U64Input, S64Input, S8Input, U8Input,
     GuidInput, OBBInput, AABBInput, AreaInput, Mat4Input, HexBytesInput, StringInput, BoolInput, UserDataInput, RangeInput,
     RangeIInput, ColorInput, Vec3ColorInput, CapsuleInput, Int3Input, Uint3Input, Uint2Input, Int2Input, Int4Input, Int4ColorInput, EnumInput, F64Input, 
-    SizeInput, RectInput
+    SizeInput, RectInput, FlagEnumInput
 )
-from utils.enum_manager import EnumManager
+lazy from file_handlers.rsz.utils.rsz_field_utils import INTEGER_BOUNDS
+lazy from utils.enum_manager import EnumManager, FlagMembers
+lazy from ui.icons import line_icon
+lazy from ui.styles import current_colors
 
-from PySide6.QtGui import QIcon
-from PySide6.QtCore import QCoreApplication, Qt
+lazy from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import (
     QWidget,
     QHBoxLayout,
@@ -79,7 +81,7 @@ class TreeWidgetFactory:
         "Int4ColorData": Int4ColorInput,
         "F64Data": F64Input, 
         "SizeData": SizeInput,
-        "PointData": Vec3Input,
+        "PointData": Vec2Input,
     }
 
     @staticmethod
@@ -89,6 +91,11 @@ class TreeWidgetFactory:
     @staticmethod
     def create_container(parent=None):
         return _TreeIndexWidget(parent)
+
+    @staticmethod
+    def themed_summary(text):
+        # The translated markup carries #666; swap in the theme's subtle text color.
+        return text.replace("#666", current_colors()["text_subtle"])
 
     @staticmethod
     def _add_collection_summary(
@@ -111,7 +118,7 @@ class TreeWidgetFactory:
                 "(Struct: {count} items)</span>"
             )
         label.setText(
-            summary_text.format(
+            TreeWidgetFactory.themed_summary(summary_text).format(
                 name=name_text, count=len(data_obj.values)
             )
         )
@@ -129,6 +136,8 @@ class TreeWidgetFactory:
         enum_values = EnumManager.instance().get_enum_values(enum_type)
         if not enum_values:
             return data_obj, enum_type, None
+        if isinstance(enum_values, FlagMembers):
+            return data_obj, enum_type, enum_values
 
         enum_value_list = [value["value"] for value in enum_values]
         if data_obj.value in enum_value_list:
@@ -202,15 +211,14 @@ class TreeWidgetFactory:
 
     @staticmethod
     def _add_icon_widget(layout, widget, node_type, name_text):
-        icon = QIcon(f"resources/icons/{node_type}.png")
         icon_label = QLabel()
         icon_label.setFixedWidth(16)
-        icon_label.setPixmap(icon.pixmap(16, 16))
+        icon_label.setPixmap(line_icon(node_type).pixmap(16, 16))
 
         text_label = QLabel(name_text)
-        text_label.setStyleSheet("padding-left: 2px;")
 
         layout.addWidget(icon_label)
+        layout.addSpacing(2)
         layout.addWidget(text_label, 1)
         widget.setFixedHeight(30)
 
@@ -249,13 +257,14 @@ class TreeWidgetFactory:
             TreeWidgetFactory._normalize_enum_data(data_obj)
         )
         if enum_values:
+            flags = isinstance(enum_values, FlagMembers) and type(data_obj).__name__ in INTEGER_BOUNDS
             TreeWidgetFactory._add_input_widget(
                 layout,
                 widget,
                 name_text,
                 min_label_width,
                 data_obj,
-                EnumInput,
+                FlagEnumInput if flags else EnumInput,
                 on_modified,
                 enum_values,
             )

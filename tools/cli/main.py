@@ -67,6 +67,9 @@ def build_parser():
         group = domains.add_parser(domain, help=f'{domain.upper()} inspection and editing')
         group.add_argument('--json', action='store_true', default=argparse.SUPPRESS)
         commands = group.add_subparsers(dest='command', required=True)
+        if domain == 'rsz':
+            from .formats import transfer
+            transfer.configure(commands, domain)
         if domain == 'fsm':
             from .formats.fsm.commands import register_commands
             register_commands(commands, prefix=('fsm',))

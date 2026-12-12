@@ -10,7 +10,7 @@ ARRAY = ('set', 'insert', 'copy', 'move', 'delete')
 FORMATS = {
     'timeline': ('file_handlers.clip.authoring.Timeline', ARRAY,
                  'properties/0/keys or properties/0/keys/0/value'),
-    'gui': ('file_handlers.gui.authoring.Layout', ARRAY,
+    'gui': ('file_handlers.gui.layout_edits.Layout', ARRAY,
             'objects/0/properties/0/value, bindings, assets or animations/0/tracks/0/keys'),
     'gcf': ('services.interface_edits.Fonts', ARRAY, 'font_slots/0/asset_paths/0, message_asset_paths or localize_assets'),
     'ift': ('services.interface_edits.Icons', ARRAY, 'entries or entries/0/uv_pattern_no'),
@@ -60,8 +60,13 @@ def register(domains):
                 sub.set_defaults(extra_inputs=lambda args: (args.donor,))
             sub.set_defaults(run=change)
         if domain == 'mdf':
+            from . import transfer
+            transfer.configure(commands, domain)
             from .shaders import material_commands
             material_commands(commands)
+        if domain == 'msg':
+            from . import msg
+            msg.configure(commands)
         if domain == 'ift':
             sub = read_parser(commands, 'atlas', 'Check icon bindings against UVS or resolve a named glyph')
             sub.add_argument('--uvs', type=Path, required=True)
@@ -109,6 +114,9 @@ def inspect(args):
     if args.command == 'diff':
         other = load(args.domain, args.other, args.other.read_bytes()).snapshot()
         return dict(changes=list(differences(fields, other)))
+    if args.domain == 'mdf':
+        from file_handlers.mdf.transfer import inspect_materials
+        return dict(data=fields, **inspect_materials(model.doc))
     return dict(data=fields)
 
 

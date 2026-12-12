@@ -126,6 +126,8 @@ def _samples(path, args):
                 on_frame='1', off_frame='10', true_frame='1', false_frame='10', index='1' if op == 'move' else '0')
     if name == 'fsm state-transition':
         data['set'] = 'interpolationFrame=10'
+    if group == 'fsm' and op in ('callback-add', 'callback-remove', 'logic-set', 'logic-not'):
+        data.update(node='0', variable='Enabled', condition='Example.Condition')
     if name == 'ift copy':
         data['value'] = 'IconCopy'
     if name == 'msg copy':

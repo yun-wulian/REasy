@@ -1,14 +1,196 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
+from functools import lru_cache
 import struct
 from typing import List, Tuple
 
 from utils.binary_handler import BinaryHandler
-from utils.hash_util import murmur3_hash_utf16le, murmur3_hash_ascii
-from utils.resource_file_utils import resource_version_from_path
+lazy from utils.enum_manager import EnumDefinitionError, enum_games, game_enum_definitions
+lazy from utils.hash_util import murmur3_hash_utf16le, murmur3_hash_ascii
+lazy from utils.resource_file_utils import resource_version_from_path
 
 
 MDF_MAGIC = 0x0046444D
+
+
+@dataclass(frozen=True, slots=True)
+class MaterialFlagField:
+    """``width`` bits of ``MatHeader.material_flags`` from ``bit``, by the engine's name."""
+    name: str
+    bit: int
+    width: int = 1
+    signed: bool = False
+
+    @property
+    def mask(self) -> int:
+        return ((1 << self.width) - 1) << self.bit
+
+    @property
+    def minimum(self) -> int:
+        return -(1 << self.width - 1) if self.signed else 0
+
+    @property
+    def maximum(self) -> int:
+        return (1 << self.width - self.signed) - 1
+
+    def get(self, flags: int) -> int:
+        value = (int(flags) & self.mask) >> self.bit
+        return value - (1 << self.width) if value > self.maximum else value
+
+    def set(self, flags: int, value: int) -> int:
+        return int(flags) & ~self.mask | int(value) << self.bit & self.mask
+
+
+def _flags(*names: str, first: int = 0) -> tuple[MaterialFlagField, ...]:
+    return tuple(MaterialFlagField(name, first + offset) for offset, name in enumerate(names))
+
+
+_BASE_FLAGS = _flags("BaseTwoSideEnable", "BaseAlphaTestEnable", "ShadowCastDisable", "VertexShaderUsed",
+                     "EmissiveUsed", "TessellationEnable", "EnableIgnoreDepth", "AlphaMaskUsed")
+_PHONG_FACTOR = MaterialFlagField("PhongFactor", 16, 8)
+_PRIORITY_BIAS = MaterialFlagField("TransparentPriorityBias", 40, 8, signed=True)
+_TWO_SIDE = _flags("ForcedTwoSideEnable", "TwoSideEnable", first=8)
+_V19_UPPER = _flags("RoughTransparentEnable", "ForcedAlphaTestEnable", "AlphaTestEnable", "SSSProfileUsed",
+                    "EnableStencilPriority", "RequireDualQuaternion", "PixelDepthOffsetUsed", "NoRayTracing", first=24)
+_V21 = (*_BASE_FLAGS, *_TWO_SIDE, MaterialFlagField("TransparentZPostPassEnable", 10),
+        MaterialFlagField("TessFactor", 11, 5), _PHONG_FACTOR, *_V19_UPPER)
+# First MDF version of each layout, newest first; evidence per game in docs/internals/mdf-material-flags.md.
+_FLAG_LAYOUTS = (
+    (31, (*_V21, *_flags("TransparentDistortionEnable", "AlphaUsed", "BakeTextureUseSecondaryUV",
+                         "ForwardPrepassEnabled", "ForcedAlphaTestEnableShadow", "TessellationZPrepassDisable",
+                         "DitheredLodTransitionEnable", first=32), _PRIORITY_BIAS)),
+    (21, _V21),
+    (19, (*_BASE_FLAGS, *_TWO_SIDE, MaterialFlagField("TessFactor", 10, 6), _PHONG_FACTOR, *_V19_UPPER)),
+    (13, (*_BASE_FLAGS, MaterialFlagField("TessFactor", 8, 8), _PHONG_FACTOR,
+          *_flags("RoughTransparentEnable", "ForcedAlphaTestEnable", "AlphaTestEnable", first=24))),
+    (10, (*_BASE_FLAGS, MaterialFlagField("TessFactor", 8, 8), _PHONG_FACTOR,
+          *_flags("ForcedAlphaTestEnable", "AlphaTestEnable", first=24))),
+    (6, (MaterialFlagField("ShadowCastDisable", 0), MaterialFlagField("VertexShaderUsed", 8),
+         MaterialFlagField("EmissiveUsed", 16))),
+)
+BASE_TWO_SIDE_ENABLE, BASE_ALPHA_TEST_ENABLE = (field.mask for field in _BASE_FLAGS[:2])
+
+
+def material_flag_layout(version: int) -> tuple[MaterialFlagField, ...]:
+    return next((fields for first, fields in _FLAG_LAYOUTS if version >= first), ())
+
+
+def two_sided(flags: int, version: int) -> bool:
+    return any(field.get(flags) for field in material_flag_layout(version)
+               if field.name in ("BaseTwoSideEnable", "ForcedTwoSideEnable"))
+
+
+def material_flag(flags: int, version: int, name: str) -> int:
+    return next((field.get(flags) for field in material_flag_layout(version) if field.name == name), 0)
+
+
+class MaterialFlagError(ValueError):
+    pass
+
+
+def converted_material_flags(flags: int, source_version: int, target_version: int) -> int:
+    """``flags`` in ``target_version``'s layout, moved by name; a resized field keeps its high bits. Set fields the
+    target lacks and set bits without a name are refused."""
+    source, target = material_flag_layout(source_version), material_flag_layout(target_version)
+    flags = int(flags)
+    if source is target:
+        return flags
+    fields = {field.name: field for field in target}
+    value, named, missing = 0, 0, []
+    for field in source:
+        named |= field.mask
+        stored = field.get(flags)
+        if not stored:
+            continue
+        into = fields.get(field.name)
+        if into is None:
+            missing.append(field.name)
+            continue
+        shift = into.width - field.width
+        value = into.set(value, stored << shift if shift >= 0 else stored >> -shift)
+    reasons = [f"MDF version {target_version} has no {', '.join(missing)}"] if missing else []
+    unnamed = [str(bit) for bit in range(flags.bit_length()) if (flags & ~named) >> bit & 1]
+    if unnamed:
+        reasons.append(f"bit(s) {', '.join(unnamed)} have no name in MDF version {source_version}")
+    if reasons:
+        raise MaterialFlagError("; ".join(reasons))
+    return value
+
+
+SHADING_TYPE_ENUM = "via.render.MaterialShadingType"
+
+
+@lru_cache(maxsize=None)
+def material_shading_types(game: str) -> frozendict[int, str]:
+    """``MatHeader.shader_type`` names by value, numbered per game; ``Max`` counts them and is not one."""
+    members = game_enum_definitions(game, namespace="via.render.").get(SHADING_TYPE_ENUM)
+    if not isinstance(members, list) or not members:
+        raise EnumDefinitionError(f"{game} enum JSON: {SHADING_TYPE_ENUM} is missing or empty")
+    names: dict[int, str] = {}
+    for member in members:
+        value, name = (member.get("value"), member.get("name")) if isinstance(member, dict) else (None, None)
+        if type(value) is not int or not isinstance(name, str) or value in names:
+            raise EnumDefinitionError(f"{game} enum JSON: {SHADING_TYPE_ENUM} has an invalid member {member!r}")
+        if name != "Max":
+            names[value] = name
+    return frozendict(names)
+
+
+class ShadingTypeError(ValueError):
+    pass
+
+
+def _shading_types_or_none(game: str) -> frozendict[int, str] | None:
+    try:
+        return material_shading_types(game)
+    except EnumDefinitionError:
+        return None
+
+
+@lru_cache(maxsize=1)
+def _shading_types_alike_everywhere() -> frozenset[int]:
+    first, *rest = (material_shading_types(game) for game in enum_games())
+    return frozenset(value for value, name in first.items() if all(table.get(value) == name for table in rest))
+
+
+def converted_shading_type(value: int, source_game: str, target_game: str) -> int:
+    """Renumbers ``value`` by its name; with either game unknown, only values every game names alike pass."""
+    source, target = _shading_types_or_none(source_game), _shading_types_or_none(target_game)
+    if source is not None and source == target:
+        return value
+    if source is None or target is None:
+        if value in _shading_types_alike_everywhere():
+            return value
+        game = source_game if source is None else target_game
+        reason = (f"REasy has no shading type names for {game}" if game else
+                  "the material's game was not recorded" if source is None else "REasy doesn't know this MDF's game")
+        raise ShadingTypeError(f"{reason}, and type {value} is not the same type in every game")
+    name = source.get(value)
+    if name is None:
+        raise ShadingTypeError(f"type {value} has no name in {source_game}")
+    found = next((number for number, other in target.items() if other == name), None)
+    if found is None:
+        raise ShadingTypeError(f"{target_game} has no shading type {name}")
+    return found
+
+
+class _MdfReader(BinaryHandler):
+    """Read only: the string cache assumes the bytes are never written."""
+
+    def __init__(self, data: bytes):
+        super().__init__(bytearray(data))
+        self._strings: dict[int, tuple[str, int]] = {}
+
+    def read_wstring(self, null_terminated: bool = True) -> str:
+        if not null_terminated:
+            return super().read_wstring(False)
+        start = self.tell
+        cached = self._strings.get(start)
+        if cached is None:
+            cached = self._strings[start] = (super().read_wstring(), self.tell)
+        else:
+            self.position = cached[1] - self.offset
+        return cached[0]
 
 
 @dataclass
@@ -19,10 +201,7 @@ class MdfHeader:
     options: int = 0
 
     def read(self, h: BinaryHandler):
-        self.magic = h.read_uint32()
-        self.version = h.read_int16()
-        self.material_count = h.read_int16()
-        self.options = h.read_int64()
+        self.magic, self.version, self.material_count, self.options = h.read('<Ihhq')
 
     def write(self, h: BinaryHandler):
         h.write_uint32(self.magic)
@@ -46,7 +225,7 @@ class MatHeader:
     mat_name: str = ""
     mat_name_hash: int = 0
     ukn_re7: int = 0  # version == 6
-    ukn: int = 0  # >= 51
+    material_flags2: int = 0
     params_size: int = 0
     param_count: int = 0
     parameter_value_count: int = 0  # Onimusha WotS v51: unaligned float-buffer length
@@ -85,13 +264,13 @@ class MatHeader:
             self.gpbf_name_count = h.read_int32()
             self.gpbf_data_count = h.read_int32()
         if version >= 31:
-            self.BakeTextureArraySize = h.read_uint32() #seems to have no matching structure in mdf file itself, need to display this in UI (editable too)
+            self.BakeTextureArraySize = h.read_uint32()
             
         self.shader_type = h.read_int32()
         if version >= 31:
             self.material_flags = h.read_uint64()
             if version >= 51 and layout != "onimusha_wots":
-                self.ukn = h.read_uint64()
+                self.material_flags2 = h.read_uint64()
             self.shaderLODNum = h.read_uint32()
         else:
             self.material_flags = h.read_uint32()
@@ -134,7 +313,7 @@ class MatHeader:
         if version >= 31:
             h.write_uint64(self.material_flags)
             if version >= 51 and layout != "onimusha_wots":
-                h.write_uint64(self.ukn)
+                h.write_uint64(self.material_flags2)
             h.write_uint32(self.shaderLODNum)
         else:
             h.write_uint32(self.material_flags)
@@ -153,7 +332,6 @@ class MatHeader:
         cur += 4  # name hash
         if version == 6:
             cur += 8
-        # params_size, param_count, tex_count
         h.write_at(cur, '<i', self.params_size)
         cur += 4
         h.write_at(cur, '<i', self.param_count)
@@ -163,27 +341,23 @@ class MatHeader:
             cur += 4
         h.write_at(cur, '<i', self.tex_count)
         cur += 4
-        # gpbf counts (>=19)
         if version >= 19:
             h.write_at(cur, '<i', self.gpbf_name_count)
             cur += 4
             h.write_at(cur, '<i', self.gpbf_data_count)
             cur += 4
-        # skip ukn (>=31)
+        # skip BakeTextureArraySize
         if version >= 31:
             cur += 4
         # skip shader_type
         cur += 4
-        # skip material_flags
-        # ukn1 and shaderLODNum (>=31)
+        # skip material_flags (8 bytes from v31, else 4) and shaderLODNum (>=31)
         if version >= 31:
             cur += 12
-            # v51 unknown long
             if version >= 51 and layout != "onimusha_wots":
                 cur += 8
         else:
             cur += 4
-        # param_header_offset, tex_header_offset
         h.write_at(cur, '<q', self.param_header_offset)
         cur += 8
         h.write_at(cur, '<q', self.tex_header_offset)
@@ -193,9 +367,8 @@ class MatHeader:
             cur += 8
         h.write_at(cur, '<q', self.params_offset)
         cur += 8
-        # mmtr offset (string)
         if version >= 31:
-            cur += 8  # mmtr offset value
+            cur += 8  # mmtr string offset
             h.write_at(cur, '<q', self.shaderLODRedirects_offset)
             cur += 8
 
@@ -209,10 +382,7 @@ class TexHeader:
     locked: int = 0
 
     def read(self, h: BinaryHandler, version: int):
-        type_off = h.read_int64()
-        self.hash = h.read_uint32()
-        self.ascii_hash = h.read_uint32()
-        path_off = h.read_int64()
+        type_off, self.hash, self.ascii_hash, path_off = h.read('<qIIq')
         self.tex_type = ""
         if type_off:
             with h.seek_jump_back(type_off):
@@ -264,22 +434,17 @@ class ParamHeader:
 
     def read(self, h: BinaryHandler, version: int):
         self._pos = h.tell
-        name_off = h.read_int64()
-        self.hash = h.read_uint32()
-        self.ascii_hash = h.read_uint32()
         if version >= 31:
-            self.param_rel_offset = h.read_int32()
-            comp = h.read_uint32()
+            name_off, self.hash, self.ascii_hash, self.param_rel_offset, comp = h.read('<qIIiI')
             self.component_count = comp & 0xFFFF
             self.component_locked = (comp >> 16) & 0xFFFF
         elif version >= 13:
-            self.param_rel_offset = h.read_int32()
-            self.component_count = h.read_int16()
-            self.component_locked = h.read_int16()
+            (name_off, self.hash, self.ascii_hash, self.param_rel_offset,
+             self.component_count, self.component_locked) = h.read('<qIIihh')
         else:
-            self.component_count = h.read_int32()
+            (name_off, self.hash, self.ascii_hash, self.component_count,
+             self.param_rel_offset) = h.read('<qIIii')
             self.component_locked = 0
-            self.param_rel_offset = h.read_int32()
         self._orig_rel_offset = self.param_rel_offset
         self._orig_component_count = self.component_count
         self.name = ""
@@ -322,9 +487,7 @@ class GpbfHeader:
     ascii_hash: int = 0
 
     def read(self, h: BinaryHandler):
-        name_off = h.read_int64()
-        self.utf16_hash = h.read_uint32()
-        self.ascii_hash = h.read_uint32()
+        name_off, self.utf16_hash, self.ascii_hash = h.read('<qII')
         self.name = ""
         if name_off:
             with h.seek_jump_back(name_off):
@@ -374,7 +537,7 @@ class MdfFile:
             return False
 
     def read(self, data: bytes, file_path: str = "") -> bool:
-        h = BinaryHandler(bytearray(data))
+        h = _MdfReader(data)
         self.header.read(h)
         if self.header.magic != MDF_MAGIC:
             raise ValueError("Not an MDF file")
@@ -472,10 +635,8 @@ class MdfFile:
                         if stored_component_count == 1:
                             values = (values,)
                         ph.parameter = tuple(values) + (0.0,) * (4 - stored_component_count)
-                        # Parsed relative offsets are authoritative.  Structural
-                        # material synchronization also sets this flag so the
-                        # legacy LayerColor convenience heuristic cannot move
-                        # an already verified ABI field during serialization.
+                        # Keep parsed or synced offsets so the LayerColor heuristic can't move verified ABI fields when
+                        # writing.
                         ph._layout_locked = True
                         mat.parameters.append(ph)
             mat.parameter_layout_size = int(mat.header.params_size)
@@ -492,7 +653,6 @@ class MdfFile:
                         mat.gpu_buffers.append((n, d))
                 h.seek(tell)
 
-            # Read ShaderLOD Redirects table and arrays (>=31)
             mat.shader_lod_redirects = []
             if version >= 31 and mat.header.shaderLODRedirects_offset and mat.header.shaderLODNum > 0:
                 with h.seek_jump_back(mat.header.shaderLODRedirects_offset):
@@ -534,18 +694,26 @@ class MdfFile:
                 mat.header.shaderLODRedirects_offset = 0
             mat.header.write(h, version, self.layout)
 
+        # From v40 Capcom's writer points every empty table of a kind at the first one.
+        shared_empty = {} if version >= 40 else None
+
+        def table_offset(kind, items):
+            if shared_empty is None or items:
+                return h.tell
+            return shared_empty.setdefault(kind, h.tell)
+
         for mat in self.materials:
-            mat.header.tex_header_offset = h.tell
+            mat.header.tex_header_offset = table_offset("textures", mat.textures)
             for th in mat.textures:
                 th.write(h, version)
 
         for mat in self.materials:
-            mat.header.param_header_offset = h.tell
+            mat.header.param_header_offset = table_offset("parameters", mat.parameters)
             for ph in mat.parameters:
                 ph.write(h, version)
 
         for mat in self.materials:
-            mat.header.gpbf_offset = h.tell
+            mat.header.gpbf_offset = table_offset("gpu_buffers", mat.gpu_buffers)
             mat.header.gpbf_name_count = mat.header.gpbf_data_count = len(mat.gpu_buffers)
             for name_hdr, data_hdr in mat.gpu_buffers:
                 name_hdr.write(h, is_value=False)
@@ -602,7 +770,7 @@ class MdfFile:
             if requested_size >= actual_size:
                 pad_end = requested_size - actual_size
             else:
-                if version == 6: # Dunno what kind of unholy optimization Capcom was doing here
+                if version == 6:  # Shipped v6 files pad by 4 bytes, not to a 16-byte boundary.
                     pad_end = 4 if (actual_size % 16) != 0 else 0
                 else:
                     pad_end = (16 - (actual_size % 16)) % 16
@@ -623,25 +791,20 @@ class MdfFile:
                     offsets: List[int] = []
                     for i in range(mat.header.shaderLODNum):
                         counts, elems = (mat.shader_lod_redirects[i] if i < len(mat.shader_lod_redirects) else ([], []))
-                        # counts array: size then 4-byte IDs
                         cofs = h.tell
                         h.write_int32(len(counts))
                         for v in counts:
                             h.write_int32(int(v))
                         offsets.append(cofs)
-                        # elems array: size then 4-byte IDs
                         eofs = h.tell
                         h.write_int32(len(elems))
                         for v in elems:
                             h.write_int32(int(v))
                         offsets.append(eofs)
-                    # Patch offsets table
                     for j, ofs in enumerate(offsets):
                         h.write_at(table_pos + j * 8, '<q', ofs)
-                    # Persist shaderLODRedirects_offset in header
                     mat.header.rewrite(h, version, self.layout)
                 else:
-                    # No shaderLODRedirects_offset: ensure header field is zeroed
                     mat.header.shaderLODRedirects_offset = 0
                     mat.header.rewrite(h, version, self.layout)
 

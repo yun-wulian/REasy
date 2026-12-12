@@ -178,7 +178,8 @@ class MhrPreviewAssets:
             return self._weapon_definitions[identity]
         _, data = self.resource(f'player/prefab/weapon/{family}/{name}.pfb.17')
         if self._registry is None:
-            self._registry = TypeRegistry(str(resource_path('resources/data/dumps/rszmhrise.json')))
+            from services.mhr.context import MHR_REGISTRY
+            self._registry = TypeRegistry(str(MHR_REGISTRY))
         prefab = RszFile()
         prefab.type_registry = self._registry
         prefab.game_version = 'MHRise'

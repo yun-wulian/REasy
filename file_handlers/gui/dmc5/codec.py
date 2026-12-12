@@ -12,7 +12,7 @@ from file_handlers.motion.mot_clip.model import ClipInterpolation
 from file_handlers.motion.mot_clip.parser import CompactClipV27Parser
 
 from ..errors import GuiFormatError
-from ..model import (
+from ..layout_model import (
     GUI_MAGIC,
     NINE_SLICE_CELL_NAMES,
     GuiAnimation,
@@ -26,8 +26,7 @@ from ..model import (
     GuiTextureEntry,
     GuiTextureSet,
 )
-from ..profiles import GuiFormatProfile
-from .adapter import DMC5_GUI_ADAPTER
+from file_handlers.motion.profiles import DMC5_PROFILE
 from .property_codec import decode_dmc5_gui_value
 
 
@@ -104,13 +103,11 @@ class Reader:
 
 
 class Dmc5GuiCodec:
-    def __init__(self, data: bytes, source: str, profile: GuiFormatProfile) -> None:
-        DMC5_GUI_ADAPTER.require_profile(profile, source)
+    def __init__(self, data: bytes, source: str) -> None:
         self.data = bytes(data)
         self.source = source
-        self.profile = profile
         self.r = Reader(self.data, source)
-        self._clip_parser = CompactClipV27Parser(profile.motion)
+        self._clip_parser = CompactClipV27Parser(DMC5_PROFILE)
         self._clip_context = ReadContext.from_bytes(self.data, source)
         self._clip_version_match = None
         self._objects: dict[int, GuiObject] = {}
@@ -124,9 +121,9 @@ class Dmc5GuiCodec:
         version = r.u32(0, "GUIR version")
         if self.data[4:8] != GUI_MAGIC:
             raise GuiFormatError(f"{self.source}: expected GUIR magic")
-        if version != self.profile.version:
+        if version != 270020:
             raise GuiFormatError(
-                f"{self.source}: expected GUI version {self.profile.version}, got {version}"
+                f"{self.source}: expected GUI version 270020, got {version}"
             )
         root_offset, metadata_offset, bindings_offset, imports_offset, assets_offset = (
             r.u64(8 + index * 8, "GUIR section pointer") for index in range(5)
@@ -307,16 +304,16 @@ class Dmc5GuiCodec:
             if declared != self._clip_version_match.declared_version:
                 raise GuiFormatError(f'{self.source}: mixed GUI animation CLIP versions')
         else:
-            layout = self.profile.motion.mot_clip
+            layout = DMC5_PROFILE.mot_clip
             if declared != layout.version:
                 known = {codec.profile.mot_clip.version for codec in MOTION_FORMAT_CODECS}
                 if declared in known:
                     raise GuiFormatError(f'{self.source}: CLIP {declared} belongs to a different GUI layout')
-                motion = replace(self.profile.motion, mot_clip=replace(layout,
+                motion = replace(DMC5_PROFILE, mot_clip=replace(layout,
                     version=declared, layout_version=layout.structural_version))
                 self._clip_parser = CompactClipV27Parser(motion)
             self._clip_version_match = VersionMatch(declared, layout.structural_version,
-                'known' if declared == layout.version else 'probe', (self.profile.name,))
+                'known' if declared == layout.version else 'probe', (DMC5_PROFILE.name,))
         try:
             result = self._clip_parser.parse_result(
                 self._clip_context,

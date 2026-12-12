@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import math
 import struct
 
-from utils.enum_manager import registry_enums
+from utils.enum_manager import registry_enum_members
 from utils.format_version import LayoutCandidate, resolve_layout
 from .serialization import splice_document
 
@@ -85,7 +85,7 @@ class TransitionTables:
     def fields(self, index):
         data = self.record(index)
         flags = struct.unpack_from('<I', data, 4)[0]
-        catalog = registry_enums(self.document.type_registry.json_path)
+        catalog = registry_enum_members(self.document.type_registry.json_path)
         fields = []
         for name in ORDER:
             if self.stride == 24 and (name.startswith('contOnLayer') or name.startswith('ContOnLayer')):
