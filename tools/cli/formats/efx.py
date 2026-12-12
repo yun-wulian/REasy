@@ -59,6 +59,22 @@ def register_edits(commands):
         parser.set_defaults(run=edit)
     parser = read_parser(commands, 'references', 'Inspect EFX group membership and particle action references')
     parser.set_defaults(inspect=query_references)
+    parser = read_parser(commands, 'sample', 'Sample the editor particle preview at one frame')
+    parser.add_argument('--entry', type=int, required=True, help='zero-based entry index')
+    parser.add_argument('--frame', type=float, required=True)
+    parser.add_argument('--seed', type=int, default=0)
+    parser.set_defaults(inspect=sample_particles)
+
+
+def sample_particles(args):
+    from dataclasses import asdict
+    from file_handlers.efx.preview import ParticlePreview
+    document = load_editable(args.source)
+    if not 0 <= args.entry < len(document.entries):
+        raise ValueError('Entry index outside the EFX entry table')
+    model = ParticlePreview(document.entries[args.entry], args.seed)
+    return {'entry': args.entry, 'frame': args.frame, 'seed': args.seed, 'coverage': model.coverage(),
+            'particles': [asdict(particle) for particle in model.sample(args.frame)]}
 
 
 def load_editable(path):

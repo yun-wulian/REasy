@@ -111,6 +111,34 @@ class AuthoringUiTests(unittest.TestCase):
         self.assertEqual(editor.document.write(), before)
         dialog.close()
 
+    def test_live_preview_tracks_edits_and_particle_age(self):
+        from unittest.mock import patch
+        handler = EfxHandler()
+        handler.filepath = 'effect.efx.2818730'
+        handler.read(donor().write())
+        viewer = EfxViewer(handler)
+        path = viewer._run({'op': 'insert', 'path': 'entries/0/attributes', 'value': {
+            'type': 'PtTransform3DClip', 'fields': {'clipBits': [0], 'unkn1': 0, 'clipData': {
+                'loopType': 2, 'clipDuration': 10, 'clips': [], 'frames': [], 'interpolationData': []}}}})
+        with patch('file_handlers.efx.preview.load_entry_frames', return_value=([], 60.)):
+            viewer.buttons['Preview'].click()
+            self.assertFalse(viewer.preview_panel.isHidden())
+            viewer.preview_panel.timeline.setValue(5)
+            viewer._run({'op': 'curve-set', 'path': path, 'channel': 0, 'value': {'value_type': 5,
+                         'keys': [{'time': 0, 'value': 0., 'interpolation': 2},
+                                  {'time': 10, 'value': 20., 'interpolation': 2}]}})
+            viewer._refresh_preview()
+            canvas = viewer.preview_panel.canvas
+            self.assertEqual(canvas.frame, 5)
+            self.assertEqual(canvas.model.sample(5)[0].position[0], 10.)
+            self.assertEqual(canvas.model.sample(5)[-1].position[0], 0.)
+            viewer._undo()
+            viewer._refresh_preview()
+            self.assertEqual(canvas.model.sample(5)[0].position[0], 0.)
+            viewer.buttons['Preview'].click()
+            self.assertTrue(viewer.preview_panel.isHidden())
+        viewer.close()
+
     def test_preview_seed_time_seek_and_frame_order(self):
         entry = donor().entries[0]
         model = ParticlePreview(entry, seed=13)

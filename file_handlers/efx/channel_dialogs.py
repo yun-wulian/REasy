@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, Q
                               QTableWidget, QTableWidgetItem, QPushButton, QDialogButtonBox,
                               QMessageBox, QPlainTextEdit, QLineEdit, QCheckBox)
 
-from .curves import ChannelRules
+from .curves import ChannelRules, channel_property
 from .editor.clip_curves import ClipCurves, Track
 from .editor.workbench import CurvePanel
 
@@ -26,14 +26,8 @@ class ChannelCurves(ClipCurves):
         super().__init__(dialog, dialog)
 
     def refresh(self, keys, *, fit=False):
-        rows = []
-        for key in keys:
-            row = {"frame": key["time"], "value": key["value"], "interpolatorType": key["interpolation"]}
-            if "tangents" in key:
-                row.update({dst: key["tangents"][src] for dst, src in _TANGENTS})
-            rows.append(row)
-        prop = {"type": self.state.value_type.currentData(), "keys": rows}
-        self.tracks = [Track(self.state.rules, prop, 0, self.tr("Value"))] if rows else []
+        prop = channel_property(self.state.value_type.currentData(), keys)
+        self.tracks = [Track(self.state.rules, prop, 0, self.tr("Value"))] if keys else []
         self.reload(fit)
 
     def extent(self):

@@ -33,6 +33,18 @@ class ChannelRules:
     version: int
 
 
+def channel_property(value_type, keys):
+    """Expose a scalar native channel to both the workbench and the particle sampler."""
+    rows = []
+    for key in keys:
+        row = {"frame": key["time"], "value": key["value"], "interpolatorType": key["interpolation"]}
+        if "tangents" in key:
+            t = key["tangents"]
+            row.update(startX=t["out_x"], startY=t["out_y"], endX=t["in_x"], endY=t["in_y"])
+        rows.append(row)
+    return {"type": value_type, "keys": rows}
+
+
 def _player(rules):
     if isinstance(rules, ChannelRules):
         from file_handlers.clip.rules import profile
