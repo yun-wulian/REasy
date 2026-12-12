@@ -2,14 +2,19 @@ import json
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
-from file_handlers.mdf.mdf_file import (
+lazy from file_handlers.mdf.mdf_file import (
     MatData,
     MatHeader,
+    MaterialFlagError,
     ParamHeader,
     TexHeader,
     GpbfHeader,
+    ShadingTypeError,
+    converted_material_flags,
+    converted_shading_type,
 )
-from file_handlers.rsz.utils.rsz_clipboard_utils import RszClipboardUtils
+lazy from file_handlers.rsz.utils.rsz_clipboard_utils import RszClipboardUtils
+lazy from utils.enum_manager import EnumDefinitionError
 
 
 class MdfClipboard:
@@ -28,12 +33,14 @@ class MdfClipboard:
         materials: List[MatData],
         file_version: int,
         source_file_name: Optional[str] = None,
+        source_game: str = "",
     ) -> str:
         payload = {
             "format": "mdf_materials",
             "version": cls.FORMAT_VERSION,
             "source_file_version": int(file_version),
             "source_file_name": source_file_name or "",
+            "source_game": source_game or "",
             "materials": [cls._serialize_material(mat, file_version) for mat in materials],
         }
         clipboard_file = cls._get_clipboard_file()
@@ -42,7 +49,7 @@ class MdfClipboard:
         return clipboard_file
 
     @classmethod
-    def load_materials(cls, target_version: int) -> Tuple[List[MatData], Dict[str, Any]]:
+    def load_materials(cls, target_version: int, target_game: str) -> Tuple[List[MatData], Dict[str, Any]]:
         clipboard_file = cls._get_clipboard_file()
         if not os.path.exists(clipboard_file):
             return [], {}
@@ -64,9 +71,41 @@ class MdfClipboard:
         metadata = {
             "source_file_version": int(data.get("source_file_version", 0) or 0),
             "source_file_name": str(data.get("source_file_name", "") or ""),
+            "source_game": str(data.get("source_game", "") or ""),
             "format_version": int(data.get("version", 0) or 0),
         }
+        metadata["converted_shading_types"] = cls.convert_shading_types(mats, metadata["source_game"], target_game)
+        metadata["converted_flags"] = cls.convert_material_flags(mats, metadata["source_file_version"], target_version)
         return mats, metadata
+
+    @classmethod
+    def convert_shading_types(cls, materials: List[MatData], source_game: str, target_game: str) -> int:
+        """Renumbers every material's shading type for ``target_game``, or none; returns how many changed."""
+        return cls._convert_headers(materials, "shader_type",
+                                    lambda value: converted_shading_type(value, source_game, target_game),
+                                    ShadingTypeError, EnumDefinitionError)
+
+    @classmethod
+    def convert_material_flags(cls, materials: List[MatData], source_version: int, target_version: int) -> int:
+        """Lays every material's flags out for ``target_version``, or none; returns how many changed."""
+        return cls._convert_headers(materials, "material_flags",
+                                    lambda value: converted_material_flags(value, source_version, target_version),
+                                    MaterialFlagError)
+
+    @staticmethod
+    def _convert_headers(materials: List[MatData], attribute: str, convert, *errors) -> int:
+        values, refused = [], []
+        for mat in materials:
+            try:
+                values.append(convert(int(getattr(mat.header, attribute))))
+            except errors as exc:
+                refused.append(f"{mat.header.mat_name}: {exc}")
+        if refused:
+            raise errors[0]("\n".join(refused))
+        changed = sum(value != getattr(mat.header, attribute) for mat, value in zip(materials, values))
+        for mat, value in zip(materials, values):
+            setattr(mat.header, attribute, value)
+        return changed
 
     @classmethod
     def _serialize_material(cls, mat: MatData, file_version: int) -> Dict[str, Any]:
@@ -84,7 +123,7 @@ class MdfClipboard:
             header_data["BakeTextureArraySize"] = int(header.BakeTextureArraySize)
             header_data["shaderLODNum"] = int(header.shaderLODNum)
         if file_version >= 51:
-            header_data["ukn"] = int(header.ukn)
+            header_data["material_flags2"] = int(header.material_flags2)
             header_data["parameter_value_count"] = int(header.parameter_value_count)
 
         textures = [
@@ -148,7 +187,9 @@ class MdfClipboard:
             header.shaderLODNum = int(header_info.get("shaderLODNum", 0))
         if target_version >= 51:
             header.parameter_value_count = int(header_info.get("parameter_value_count", 0))
-            header.ukn = int(header_info.get("ukn", header_info.get("pre_property_headers_offset_51", header_info.get("ukn_unsigned_long_51", 0))))
+            header.material_flags2 = int(next((header_info[key] for key in (
+                "material_flags2", "ukn", "pre_property_headers_offset_51", "ukn_unsigned_long_51")
+                if key in header_info), 0))
 
         textures: List[TexHeader] = []
         for tex_info in data.get("textures", []):

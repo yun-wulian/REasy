@@ -3,9 +3,9 @@
 Run from the repository root with its Python environment:
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools --help
-.\.venv\Scripts\python.exe -m tools clip --help
-.\.venv\Scripts\python.exe -m tools clip event-move --help
+.\.venv315\Scripts\python.exe -m tools --help
+.\.venv315\Scripts\python.exe -m tools clip --help
+.\.venv315\Scripts\python.exe -m tools clip event-move --help
 ```
 
 ## Command groups
@@ -70,8 +70,8 @@ No command deploys a candidate to a game automatically. Read-back verification a
 ### Native motion and audio builds
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools motion build batch_plan.json --report out\motion-report.json --dry-run --json
-.\.venv\Scripts\python.exe -m tools audio build jobs.json -o out\audio --dry-run --json
+.\.venv315\Scripts\python.exe -m tools motion build batch_plan.json --report out\motion-report.json --dry-run --json
+.\.venv315\Scripts\python.exe -m tools audio build jobs.json -o out\audio --dry-run --json
 ```
 
 `motion build` takes the [schema 1 native motion plan](mhr_motion_writer.md).
@@ -102,9 +102,9 @@ an error; it is never replaced with the numerically closest version. Readers
 retain the declared tag separately from the chosen layout, including on save.
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools efx copy effect.efx.2818730 --from entries/1 --path entries --name FlameCopy -o candidate.efx.2818730 --dry-run --json
-.\.venv\Scripts\python.exe -m tools efx set effect.efx.2818730 --path entries/1/attributes/2/fields/LocalPosition --value '[0, 1, 2]' -o candidate.efx.2818730 --json
-.\.venv\Scripts\python.exe -m tools efx apply effect.efx.2818730 --plan edits.json -o candidate.efx.2818730 --json
+.\.venv315\Scripts\python.exe -m tools efx copy effect.efx.2818730 --from entries/1 --path entries --name FlameCopy -o candidate.efx.2818730 --dry-run --json
+.\.venv315\Scripts\python.exe -m tools efx set effect.efx.2818730 --path entries/1/attributes/2/fields/LocalPosition --value '[0, 1, 2]' -o candidate.efx.2818730 --json
+.\.venv315\Scripts\python.exe -m tools efx apply effect.efx.2818730 --plan edits.json -o candidate.efx.2818730 --json
 ```
 
 `apply` accepts an array of operation objects and publishes only after every edit
@@ -196,8 +196,8 @@ that has `UVSequence`. It retains the donor document and its shader/behavior set
 and changes the selected emitter's UVS reference and playback range/speed.
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools efx sequence donor.efx.2818730 --entry entries/1 --frames frame_00.png frame_01.png frame_02.png --resource vfx/custom/fire --fps 30 --padding 4 --compression bc7 -o output/fire_bundle --dry-run --json
-.\.venv\Scripts\python.exe -m tools efx sequence donor.efx.2818730 --entry entries/1 --atlas atlas.png --rectangles '[[0,0,128,128],[128,0,128,128]]' --resource vfx/custom/fire -o output/fire_bundle --json
+.\.venv315\Scripts\python.exe -m tools efx sequence donor.efx.2818730 --entry entries/1 --frames frame_00.png frame_01.png frame_02.png --resource vfx/custom/fire --fps 30 --padding 4 --compression bc7 -o output/fire_bundle --dry-run --json
+.\.venv315\Scripts\python.exe -m tools efx sequence donor.efx.2818730 --entry entries/1 --atlas atlas.png --rectangles '[[0,0,128,128],[128,0,128,128]]' --resource vfx/custom/fire -o output/fire_bundle --json
 ```
 
 PNG arguments and rectangle lists preserve their supplied order. GUI **Sequence**
@@ -219,7 +219,7 @@ containers are copied unchanged and their internal dependencies are not crawled.
 **Linked UVS** edits an existing UVS with EFX references loaded. CLI equivalent:
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools efx uvs-edit donor.efx.2818730 --uvs original.uvs.7 --resource vfx/original.uvs --effect-resource vfx/custom/effect --plan uvs_edits.json -o output/linked_bundle --json
+.\.venv315\Scripts\python.exe -m tools efx uvs-edit donor.efx.2818730 --uvs original.uvs.7 --resource vfx/original.uvs --effect-resource vfx/custom/effect --plan uvs_edits.json -o output/linked_bundle --json
 ```
 
 Plans use `sequence-`, `frame-`, or `texture-` plus `insert/set/copy/delete/move`.
@@ -256,7 +256,7 @@ while retaining the existing `fields`, `field_types`, and `native_types` maps.
 ### Bake animation ranges
 
 ```powershell
-.\.venv\Scripts\python.exe -m tools motion bake path\to\plw_LongSword_100.motlist.528 --target 620 --replace --segment 101 10 40 2 --segment 102 20 80 0.5 -o out\baked.motlist.528 --json
+.\.venv315\Scripts\python.exe -m tools motion bake path\to\plw_LongSword_100.motlist.528 --target 620 --replace --segment 101 10 40 2 --segment 102 20 80 0.5 -o out\baked.motlist.528 --json
 ```
 
 Each repeatable `--segment MOTION START END SPEED` selects an inclusive frame range
@@ -326,7 +326,7 @@ aligning waist rotations and blending three frames on each side of the cut.
 Run it from the REasy project directory; the inputs are the local corpus under `tests/TESTFILE`:
 
 ```powershell
-$py = '.\.venv\Scripts\python.exe'
+$py = '.\.venv315\Scripts\python.exe'
 $target = 'tests/TESTFILE/natives/STM/player/mot/plw_GunLance_100.motlist.528'
 & $py -m tools motion bake $target `
   --donor 'tests/TESTFILE/Weapon/gunlance/wp07_00/wp07_00.motlist.992' `
@@ -362,7 +362,7 @@ Frame ranges are inclusive; `end` selects the source animation's final frame.
 From the REasy project directory, this appends a short test composite of regular and hunter-art clips:
 
 ```powershell
-$py = '.\.venv\Scripts\python.exe'
+$py = '.\.venv315\Scripts\python.exe'
 $target = 'tests/TESTFILE/natives/STM/player/mot/plw_SlashAxe_100.motlist.528'
 & $py -m tools motion query 'tests/TESTFILE/xx/slashaxe.lmt' --motion 122 --json
 & $py -m tools motion bake $target `
@@ -404,7 +404,7 @@ source segments' body rotations unaltered.
 ### Other resource operations
 
 ```powershell
-$py = '.\.venv\Scripts\python.exe'
+$py = '.\.venv315\Scripts\python.exe'
 $mot = 'path\to\plw_LongSword_100.motlist.528'
 $pfb = 'path\to\effects.pfb.17'
 $rcol = 'path\to\LongSword.rcol.20'

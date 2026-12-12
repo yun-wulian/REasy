@@ -1,38 +1,39 @@
-"""REasy's main application window and UI orchestration."""
-
 import os
 import sys
 import weakref
+from pathlib import Path
 
-from file_handlers.factory import get_handler_for_data, is_handler_type
+lazy from file_handlers.factory import get_handler_for_data, is_handler_type
 
-from ui.better_find_dialog import BetterFindDialog
-from ui.file_tab import FileTab, UNSAVED_CHANGES_STR
-from ui.guid_converter import create_guid_converter_dialog
-from ui.about_dialog import AboutDialog
-from ui.outdated_files_dialog import OutdatedFilesDialog
-from ui.rsz_differ_dialog import RszDifferDialog
-from ui.file_list_generator_dialog import FileListGeneratorDialog
-from ui.rsz_enum_prompt import RszEnumPromptController
+lazy from ui.better_find_dialog import BetterFindDialog
+lazy from ui.file_tab import FileTab, UNSAVED_CHANGES_STR
+lazy from ui.guid_converter import create_guid_converter_dialog
+lazy from ui.about_dialog import AboutDialog
+lazy from ui.outdated_files_dialog import OutdatedFilesDialog
+lazy from ui.rsz_differ_dialog import RszDifferDialog
+lazy from ui.file_list_generator_dialog import FileListGeneratorDialog
+lazy from ui.rsz_enum_prompt import RszEnumPromptController
 from settings import DEFAULT_SETTINGS, load_settings, normalize_settings, save_settings
-from app_config import CURRENT_VERSION, GAMES
-from ui.changelog_dialog import ChangelogDialog
-from ui.settings_dialog import SettingsDialog
-from ui.styles import get_color_scheme, get_main_stylesheet
-from utils.app_paths import resource_path
+lazy from app_config import CURRENT_VERSION, GAMES
+lazy from ui.changelog_dialog import ChangelogDialog
+lazy from ui.settings_dialog import SettingsDialog
+lazy from ui.support import SupportDialog
+lazy from ui.icons import line_icon
+lazy from ui.styles import apply_theme, current_colors, get_color_scheme
+lazy from utils.app_paths import resource_path
 
 from PySide6.QtCore import (
     QByteArray,
     Qt,
     QTimer,
     QUrl,
+    QSize,
 )
 from PySide6.QtGui import (
     QIcon,
     QAction,
     QKeySequence,
     QDesktopServices,
-    QColor,
 )
 from PySide6.QtWidgets import (
     QApplication,
@@ -42,6 +43,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QFileDialog,
     QInputDialog,
+    QHBoxLayout,
     QVBoxLayout,
     QLabel,
     QDialog,
@@ -49,25 +51,33 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QListWidget,
     QListWidgetItem,
+    QToolButton,
     QDockWidget,
 )
 
-from ui.console_logger import ConsoleWidget, ConsoleRedirector
-from ui.breadcrumbs import BreadcrumbBar
-from ui.detachable_tabs import CustomNotebook, FloatingTabWindow
-from ui.editor_groups import EditorGroupHost
-from ui.directory_search import search_project
-from ui.highlight_menu_controller import HighlightMenuController
-from ui.homepage import HomePageStack, HomePageWidget
-from ui.scene.opengl_setup import create_surface_anchor
-from ui.hash_calculator import HashCalculator
+lazy from ui.console_logger import ConsoleWidget, ConsoleRedirector, OutputTitleBar
+lazy from ui.breadcrumbs import BreadcrumbBar
+lazy from ui.detachable_tabs import CustomNotebook, FloatingTabWindow
+lazy from ui.editor_groups import EditorGroupHost
+lazy from ui.directory_search import search_project
+lazy from ui.homepage import RECENT_FILES_SHOWN, HomePageStack, HomePageWidget
+lazy from ui.hash_calculator import HashCalculator
 
-from ui.project_manager.project_picker_dialog import ProjectPickerDialog  # noqa: E402
-from ui.project_manager.source_dialog import SelectSourceDialog  # noqa: E402
-from ui.project_manager.project_sessions import save_modified_tabs  # noqa: E402
-from ui.project_manager import (  # noqa: E402
-    ProjectManager, ProjectWorkspaceController, PROJECTS_ROOT, ensure_projects_root
-)
+lazy from ui.project_manager.project_picker_dialog import ProjectPickerDialog  # noqa: E402
+lazy from ui.project_manager.project_sessions import save_modified_tabs  # noqa: E402
+from ui.project_manager import ProjectLibrary, ProjectManager, ProjectWorkspaceController  # noqa: E402
+lazy from ui.project_manager.project_config import project_config_path, update_project_config  # noqa: E402
+lazy from ui.project_manager.project_library import project_game  # noqa: E402
+lazy from ui.scene.scn_scene_workspace import ScnSceneController
+lazy from ui.pak_browser_dialog import PakBrowserDialog
+lazy from file_handlers.mesh.blender_ui import import_mesh_from_blender
+lazy from file_handlers.tex.lane_dialog import new_texture
+lazy from file_handlers.htex.new_dialog import new_height_texture
+lazy from ui.rsz_csv_extractor_dialog import RszCsvExtractorDialog
+lazy from ui.scene.scene_preview import ScenePreviewWidget
+lazy from file_handlers.mmtr.parsed_files import set_budget
+lazy from ui.rsz_field_value_finder_dialog import RszFieldValueFinderDialog
+lazy from ui.scene.scn_raw_inspector import select_instance_in_tree
 
 RECENTLY_CLOSED_FILES_LIMIT = 20
 
@@ -76,8 +86,10 @@ class _LazySceneController:
     def __init__(self, app):
         self._app = app
 
+    def tabs(self):
+        return ()
+
     def __getattr__(self, name):
-        from ui.scene.scn_scene_workspace import ScnSceneController
         self._app.scenes = controller = ScnSceneController(self._app)
         return getattr(controller, name)
 
@@ -104,17 +116,14 @@ class REasyEditorApp(QMainWindow):
             self.settings = normalize_settings()
             print(f"Error loading settings: {e}")
 
-        ensure_projects_root()
+        self.project_library = ProjectLibrary(self.settings)
         self.current_project = None
-        self.proj_dock = ProjectManager(self, None)
+        self.proj_dock = ProjectManager(self)
         self.addDockWidget(Qt.LeftDockWidgetArea, self.proj_dock)
         self.proj_dock.hide()
 
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
-        # This child must exist before the main window is first shown. Otherwise
-        # Qt recreates the native window when the first mesh preview is opened.
-        self._opengl_surface_anchor = create_surface_anchor(central_widget)
         main_layout = QVBoxLayout(central_widget)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
@@ -124,6 +133,7 @@ class REasyEditorApp(QMainWindow):
             on_new_project=self.new_project,
             on_open_project=self.open_project,
             on_reopen_last=self.reopen_last_closed_file,
+            on_reopen=self.reopen_closed_file,
             parent=self,
         )
         self._set_app_icon_callback = set_app_icon
@@ -131,7 +141,6 @@ class REasyEditorApp(QMainWindow):
         self.notebook.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.notebook.setMinimumSize(50, 50)
         self.notebook.app_instance = self
-        self.notebook._set_icon_callback = set_app_icon
         self.editor_groups = EditorGroupHost(self.notebook, self, central_widget)
         self.breadcrumbs = BreadcrumbBar(self, central_widget)
         editor_shell = QWidget(central_widget)
@@ -158,9 +167,10 @@ class REasyEditorApp(QMainWindow):
         self.scene_menu = None
         self.scenes = _LazySceneController(self)
 
-        self.highlight_menu_controller = HighlightMenuController(self)
 
+        self._create_menubar_corner()
         self._create_menus()
+        self._update_homepage_shortcuts()
 
         self.editor_groups.activePageChanged.connect(self._on_active_page_changed)
         self.editor_groups.layoutChanged.connect(self._refresh_homepage)
@@ -168,20 +178,29 @@ class REasyEditorApp(QMainWindow):
 
         self.status_bar = QStatusBar()
         self.status_bar.setContentsMargins(0, 0, 0, 0)
-        self.status_bar.setMaximumHeight(20)
+        self.status_bar.setSizeGripEnabled(False)
         self.setStatusBar(self.status_bar)
         self.status_bar.showMessage(self.tr("Ready"))
-
-        self._apply_style(self._build_theme_colors())
+        self.game_status_label = QLabel(self.status_bar)
+        self.game_status_label.setContentsMargins(0, 0, 8, 0)
+        self.game_status_label.setToolTip(
+            self.tr("Game used to read RSZ files. Change it in File > Settings.")
+        )
+        self.status_bar.addPermanentWidget(self.game_status_label)
+        self._refresh_status_info()
 
         self.console_widget = ConsoleWidget()
         self.output_dock = QDockWidget(self.tr("Output"), self)
         self.output_dock.setObjectName("outputDock")
         self.output_dock.setAllowedAreas(Qt.BottomDockWidgetArea | Qt.TopDockWidgetArea)
         self.output_dock.setWidget(self.console_widget)
+        self.output_dock.setTitleBarWidget(OutputTitleBar(self.output_dock, self.console_widget))
         self.addDockWidget(Qt.BottomDockWidgetArea, self.output_dock)
-        output_visible = bool(self.settings.get("show_debug_console", False))
-        self.output_dock.setVisible(output_visible)
+        self.output_dock.setVisible(self.settings.get("show_debug_console", False))
+        self.output_dock.visibilityChanged.connect(self.output_action.setChecked)
+        self.output_dock.visibilityChanged.connect(
+            lambda visible: self.settings.__setitem__("show_debug_console", bool(visible))
+        )
 
         self.project_workspace = ProjectWorkspaceController(
             self, self.notebook, self.tabs, self.editor_groups
@@ -195,12 +214,6 @@ class REasyEditorApp(QMainWindow):
 
         self._apply_style(self._build_theme_colors())
         self._restore_window_layout()
-        self.output_dock.setVisible(output_visible)
-        self.output_action.setChecked(output_visible)
-        self.output_dock.visibilityChanged.connect(self.output_action.setChecked)
-        self.output_dock.visibilityChanged.connect(
-            lambda visible: self.settings.__setitem__("show_debug_console", bool(visible))
-        )
         QTimer.singleShot(120, self._restore_workbench_session)
 
         self.setAcceptDrops(True)
@@ -208,18 +221,15 @@ class REasyEditorApp(QMainWindow):
         self._refresh_homepage()
 
     def _refresh_homepage(self):
-        show_notebook = self.editor_groups.count() > 0 or self.proj_dock.isVisible()
-        recent_label = self.tr("No recently closed files yet.")
-        if self._closed_file_history:
-            _, _, decoded_target = ProjectManager.decode_history_entry(self._closed_file_history[-1])
-            recent_label = self.tr("Last closed: {filename}").format(
-                filename=os.path.basename(decoded_target)
-            )
-        self.home_stack.refresh(show_notebook, recent_label, bool(self._closed_file_history))
+        show_notebook = self.editor_groups.count() > 0 or self.editor_groups.dragging or self.proj_dock.isVisible()
+        recent = []
+        for entry in reversed(self._closed_file_history[-RECENT_FILES_SHOWN:]):
+            _, _, decoded_target = ProjectManager.decode_history_entry(entry)
+            recent.append((os.path.basename(decoded_target), os.path.dirname(decoded_target), entry))
+        self.home_stack.refresh(show_notebook, recent)
 
     def _on_active_page_changed(self, page=None):
-        self._update_highlight_menu_visibility()
-        self.scenes.refresh_actions()
+        self._update_general_shortcut_state()
         self.scenes.refresh_buttons()
         self._refresh_homepage()
         tab = self.tabs.get(page) if page is not None else self.get_active_tab()
@@ -228,9 +238,6 @@ class REasyEditorApp(QMainWindow):
 
     def _notebooks(self):
         return self.editor_groups.notebooks()
-
-    def _floating_windows(self):
-        return self.editor_groups.all_floating_windows()
 
     def document_title_for_tab(self, tab) -> str:
         target = str(getattr(tab, "pak_source_path", "") or getattr(tab, "filename", "") or "")
@@ -272,25 +279,28 @@ class REasyEditorApp(QMainWindow):
             except RuntimeError:
                 pass
 
+    def _tab_project_folder(self, tab) -> str | None:
+        filename = getattr(tab, "filename", None)
+        project = filename and getattr(self.project_workspace.sessions.session_for_tab(tab), "path", None)
+        if not project:
+            return None
+        folder = os.path.dirname(os.path.abspath(filename))
+        try:
+            if os.path.commonpath([folder, project]) == os.path.abspath(project):
+                return folder
+        except ValueError:
+            pass
+        return None
+
+    def can_reveal_tab_in_project(self, tab) -> bool:
+        return bool(getattr(tab, "pak_source_path", None) or self._tab_project_folder(tab))
+
     def reveal_tab_in_project(self, tab) -> bool:
-        if tab is None:
-            return False
         if pak_path := getattr(tab, "pak_source_path", None):
             folder = pak_path.rsplit("/", 1)[0] + "/" if "/" in pak_path else ""
             return self.proj_dock._reveal_pak_folder(folder)
-        filename = getattr(tab, "filename", None)
-        if not filename:
-            return False
-        folder = os.path.dirname(os.path.abspath(filename))
-        project = getattr(self.project_workspace.sessions.session_for_tab(tab), "path", None)
-        try:
-            in_project = bool(
-                project and os.path.commonpath([folder, project]) == os.path.abspath(project)
-            )
-        except ValueError:
-            in_project = False
-        scope = "project" if in_project else "unpacked"
-        return self.proj_dock._reveal_filesystem_folder(folder, scope)
+        folder = self._tab_project_folder(tab)
+        return bool(folder and self.proj_dock._reveal_filesystem_folder(folder))
 
     def _internal_drag(self, event):
         return event.mimeData().hasFormat("application/x-qabstractitemmodeldatalist")
@@ -338,43 +348,48 @@ class REasyEditorApp(QMainWindow):
 
     def _create_menus(self):
         menubar = self.menuBar()
-        configured_shortcuts = self.settings.get("keyboard_shortcuts", {})
 
-        def shortcut(name):
-            return QKeySequence(
-                configured_shortcuts.get(name, DEFAULT_SETTINGS["keyboard_shortcuts"].get(name, ""))
-            )
-
-        def create_action(text, callback, shortcut_name=None):
+        def create_action(text, callback, shortcut_name=None, icon=None):
             action = QAction(text, self)
+            if icon:
+                action.setIcon(line_icon(icon))
             if shortcut_name:
                 action.setObjectName(shortcut_name)
-                action.setShortcut(shortcut(shortcut_name))
+                action.setShortcut(self._configured_shortcut(shortcut_name))
             action.triggered.connect(callback)
             return action
 
-        def add_action(menu, text, callback, shortcut_name=None):
-            action = create_action(text, callback, shortcut_name)
+        def add_action(menu, text, callback, shortcut_name=None, icon=None):
+            action = create_action(text, callback, shortcut_name, icon)
             menu.addAction(action)
             return action
 
-        file_menu = menubar.addMenu(self.tr("File"))
+        def add_icon_menu(title):
+            menu = menubar.addMenu(title)
+            # Qt adds the icon column to the item's left padding; start the text where plain menus do.
+            menu.setProperty("iconMenu", True)
+            menu.setStyleSheet('QMenu[iconMenu="true"]::item { padding-left: 6px; }')
+            return menu
 
-        open_act = create_action(self.tr("Open File..."), self.on_open, "file_open")
+        file_menu = add_icon_menu(self.tr("File"))
 
-        new_proj_act = create_action(self.tr("New Project (Create Mod)..."), self.new_project)
-        open_proj_act = create_action(self.tr("Project Library..."), self.open_project)
+        open_act = create_action(self.tr("Open File..."), self.on_open, "file_open", "folder_open")
+
+        new_proj_act = create_action(self.tr("New Project (Create Mod)..."), self.new_project, icon="new_folder")
+        open_proj_act = create_action(self.tr("Project Library..."), self.open_project, icon="folder")
+        import_proj_act = create_action(self.tr("Add Project Folder..."), self.import_project, icon="folder_open")
         close_proj_act = create_action(self.tr("Close Project"), self.close_project)
         file_menu.insertSeparator(open_act)
         file_menu.insertAction(open_act, new_proj_act)
         file_menu.insertAction(open_act, open_proj_act)
+        file_menu.insertAction(open_act, import_proj_act)
         file_menu.insertAction(open_act, close_proj_act)
 
         file_menu.addSeparator()
 
         file_menu.addAction(open_act)
 
-        add_action(file_menu, self.tr("Save"), self.on_direct_save, "file_save")
+        add_action(file_menu, self.tr("Save"), self.on_direct_save, "file_save", "save")
         add_action(
             file_menu,
             self.tr("Save All Modified Files"),
@@ -382,28 +397,30 @@ class REasyEditorApp(QMainWindow):
             "file_save_all",
         )
         add_action(file_menu, self.tr("Save As..."), self.on_save, "file_save_as")
-        add_action(file_menu, self.tr("Restore Backup..."), self.on_restore_backup)
-        add_action(file_menu, self.tr("Reload"), self.reload_file, "file_reload")
-        add_action(file_menu, self.tr("Close Tab"), self.close_current_tab, "file_close_tab")
+        add_action(file_menu, self.tr("Restore Backup..."), self.on_restore_backup, icon="reset")
+        add_action(file_menu, self.tr("Reload"), self.reload_file, "file_reload", "refresh")
+        add_action(file_menu, self.tr("Close Tab"), self.close_current_tab, "file_close_tab", "close")
         add_action(
             file_menu,
             self.tr("Reopen Last Closed File"),
             self.reopen_last_closed_file,
             "file_reopen_closed",
+            "undo",
         )
 
         self.recently_closed_menu = file_menu.addMenu(self.tr("Recently Closed Files"))
+        self.recently_closed_menu.setIcon(line_icon("clock"))
         self.recently_closed_menu.aboutToShow.connect(self._populate_recently_closed_menu)
 
         file_menu.addSeparator()
 
-        add_action(file_menu, self.tr("Settings"), self.open_settings_dialog)
+        add_action(file_menu, self.tr("Settings"), self.open_settings_dialog, icon="settings")
         add_action(file_menu, self.tr("Exit"), self.close)
 
-        find_menu = menubar.addMenu(self.tr("Find"))
+        find_menu = add_icon_menu(self.tr("Find"))
+        add_action(find_menu, self.tr("Project Search…"), lambda: search_project(self), "find_project_search")
 
-        add_action(find_menu, self.tr("Find"), self.open_find_dialog, "find_search")
-        add_action(find_menu, self.tr("Project Search…"), self.open_project_search, "find_project_search")
+        add_action(find_menu, self.tr("Find"), self.open_find_dialog, "find_search", "search")
         add_action(
             find_menu,
             self.tr("Find/Replace RSZ Field Value"),
@@ -411,18 +428,18 @@ class REasyEditorApp(QMainWindow):
             "find_rsz_field_value",
         )
 
-        view_menu = menubar.addMenu(self.tr("View"))
+        view_menu = add_icon_menu(self.tr("View"))
         self.view_menu = view_menu
 
         add_action(
-            view_menu, self.tr("Previous Tab"), self.goto_previous_tab, "view_prev_tab"
+            view_menu, self.tr("Previous Tab"), self.goto_previous_tab, "view_prev_tab", "arrow_left"
         )
-        add_action(view_menu, self.tr("Next Tab"), self.goto_next_tab, "view_next_tab")
+        add_action(view_menu, self.tr("Next Tab"), self.goto_next_tab, "view_next_tab", "arrow_right")
         self.output_action = add_action(
             view_menu,
             self.tr("Toggle Output"),
             lambda: self.toggle_debug_console(
-                not self.output_dock.isVisible()
+                not self.settings.get("show_debug_console", False)
             ),
             "view_debug_console",
         )
@@ -434,48 +451,47 @@ class REasyEditorApp(QMainWindow):
             self.tr("Split Editor Right"),
             lambda: self.split_active_editor(Qt.Horizontal),
             "editor_split_right",
+            "split",
         )
         add_action(
             view_menu,
             self.tr("Split Editor Down"),
             lambda: self.split_active_editor(Qt.Vertical),
             "editor_split_down",
+            "split_down",
         )
 
         self.scene_menu = menubar.addMenu(self.tr("Scene"))
         self.scene_menu.menuAction().setVisible(False)
         self.scene_menu.aboutToShow.connect(lambda: self.scenes.populate_scene_menu(self.scene_menu))
 
-        tools_menu = menubar.addMenu(self.tr("Tools"))
-        add_action(tools_menu, self.tr("RSZ Diff Viewer"), self.open_rsz_differ)
-        add_action(tools_menu, self.tr("PAK Browser"), self.open_pak_browser)
+        tools_menu = add_icon_menu(self.tr("Tools"))
+        add_action(tools_menu, self.tr("GUID Converter"), self.open_guid_converter, icon="key")
+        add_action(tools_menu, self.tr("Hash Calculator"), self.open_hash_calculator, icon="hash")
+        add_action(
+            tools_menu,
+            self.tr("Outdated Files Detector"),
+            self.open_outdated_files_detector,
+        )
+        add_action(tools_menu, self.tr("RSZ Diff Viewer"), self.open_rsz_differ, icon="compare")
+        add_action(tools_menu, self.tr("PAK Browser"), self.open_pak_browser, icon="box")
+        add_action(tools_menu, self.tr("File List Generator"), self.open_file_list_generator, icon="list")
+        add_action(tools_menu, self.tr("Import Mesh from Blender…"), self.import_mesh_from_blender, icon="import")
+        add_action(tools_menu, self.tr("New Texture…"), self.new_texture, icon="image")
+        add_action(tools_menu, self.tr("New Height Texture…"), self.new_height_texture, icon="image")
+
+        tools_menu.addSeparator()
 
         add_action(
             tools_menu,
             self.tr("CSV Extractor (RSZ Data Matcher)"),
             self.open_rsz_csv_extractor,
         )
-        tools_menu.addSeparator()
-        advanced = tools_menu.addMenu(self.tr("Advanced Tools"))
-        add_action(advanced, self.tr("GUID Converter"), self.open_guid_converter)
-        add_action(advanced, self.tr("Hash Calculator"), self.open_hash_calculator)
-        add_action(advanced, self.tr("File List Generator"), self.open_file_list_generator)
-        add_action(advanced, self.tr("Outdated Files Detector"), self.open_outdated_files_detector)
 
-        help_menu = menubar.addMenu(self.tr("Help"))
-        add_action(help_menu, self.tr("About"), self.show_about)
+        help_menu = add_icon_menu(self.tr("Help"))
+        add_action(help_menu, self.tr("About") + " (🔊)", self.show_about, icon="info")
         add_action(help_menu, self.tr("What's new?"), self.show_changelog)
-        add_action(help_menu, self.tr("REasy Wiki"), self.show_wiki)
-
-        self.highlight_menu_controller.create_menu(menubar)
-
-    def _update_highlight_menu_visibility(self):
-        current_tab = self.get_active_tab()
-        is_rsz = False
-        if current_tab and hasattr(current_tab, 'handler'):
-            is_rsz = is_handler_type(current_tab.handler, "RszHandler")
-        self.highlight_menu_controller.update_menu_visibility(is_rsz)
-        self._update_general_shortcut_state()
+        add_action(help_menu, self.tr("REasy Wiki"), self.show_wiki, icon="external")
 
     def _update_general_shortcut_state(self):
         disabled = bool(getattr(self.get_active_tab(), "suppress_general_shortcuts", False))
@@ -497,76 +513,44 @@ class REasyEditorApp(QMainWindow):
         if not game:
             return
 
-        choose_paks = SelectSourceDialog.prompt(self, game)
-        if choose_paks is None:
+        folder = QFileDialog.getExistingDirectory(
+            self,
+            self.tr("Locate game directory (contains .pak)"),
+            "",
+            QFileDialog.ShowDirsOnly
+        )
+        if not folder:
             return
 
-        use_paks = bool(choose_paks)
+        if not self.proj_dock.has_valid_paks(folder):
+            QMessageBox.warning(self, self.tr("Invalid game folder"), self.tr("No .pak files found in the selected directory."))
+            return
 
-        if not use_paks:
-            start_dir = str(self.settings.get("unpacked_path", ""))
-            folder = QFileDialog.getExistingDirectory(
-                self,
-                self.tr("Locate unpacked files for {game}").format(game=game),
-                start_dir,
-                QFileDialog.ShowDirsOnly
-            )
-            if not folder:
-                return
-
-            expected = self.proj_dock.expected_native_tuple(game)
-            if expected:
-                test = os.path.join(folder, *expected)
-                if not os.path.isdir(test):
-                    QMessageBox.warning(
-                        self, self.tr("Invalid unpacked folder"),
-                        self.tr(
-                            "The folder you selected doesn't contain:\n"
-                            "  {expected}\n"
-                            "Please select the correct unpacked game directory."
-                        ).format(expected=os.path.join(*expected)))
-                    return
-
-            self.settings["unpacked_path"] = folder
-            self.save_settings()
-        else:
-            start_dir = str(self.settings.get("unpacked_path", ""))
-            folder = QFileDialog.getExistingDirectory(
-                self,
-                self.tr("Locate game directory (contains .pak)"),
-                start_dir,
-                QFileDialog.ShowDirsOnly
-            )
-            if not folder:
-                return
-
-            if not self.proj_dock.has_valid_paks(folder, ignore_mod_paks=True):
-                QMessageBox.warning(self, self.tr("Invalid game folder"), self.tr("No .pak files found in the selected directory."))
-                return
-
-        mod_dir = os.path.join(PROJECTS_ROOT, game, name.strip())
+        mod_dir = self.project_library.root / game / name.strip()
         os.makedirs(mod_dir, exist_ok=True)
 
         self.project_workspace.activate(mod_dir, game)
-        if use_paks:
-            self.proj_dock.switch_tab("pak")
-            self.proj_dock.apply_pak_root(folder)
-        else:
-            self.proj_dock.apply_unpacked_root(folder)
+        self.proj_dock.switch_tab("pak")
+        self.proj_dock.apply_pak_root(folder)
 
     def open_project(self):
         dlg = ProjectPickerDialog(
-            PROJECTS_ROOT,
+            self.project_library,
             GAMES,
             current_project=self.current_project,
             on_project_delete=self.project_workspace.delete_project,
             parent=self,
         )
-        if dlg.exec() != QDialog.Accepted:
+        accepted = dlg.exec() == QDialog.Accepted
+        self.save_settings()
+        if not accepted:
             return
 
         if dlg.wants_new_project():
             self.new_project()
+            return
+        if dlg.wants_import():
+            self.import_project()
             return
 
         entry = dlg.selected_project()
@@ -574,6 +558,25 @@ class REasyEditorApp(QMainWindow):
             return
 
         self.project_workspace.open(entry.path, entry.game)
+
+    def import_project(self):
+        folder = QFileDialog.getExistingDirectory(
+            self, self.tr("Select the mod folder (contains natives)"), "", QFileDialog.ShowDirsOnly)
+        if not folder:
+            return
+        path = Path(folder)
+        if path.name.lower() == "natives":
+            path = path.parent
+        if not (path / "natives").is_dir() and not project_config_path(path).is_file():
+            QMessageBox.warning(
+                self, self.tr("Invalid selection"), self.tr("This folder does not contain a natives folder."))
+            return
+        game = project_game(path) or self.proj_dock._choose_game()
+        if not game:
+            return
+        update_project_config(path, {"game": game})
+        self.project_library.add(path)
+        self.project_workspace.activate(path, game)
 
     def close_project(self):
         self.project_workspace.close()
@@ -613,10 +616,6 @@ class REasyEditorApp(QMainWindow):
                     tab.update_tab_title()
         return True
 
-    def _shrink_project_dock(self):
-        min_w = max(360, self.proj_dock.minimumSizeHint().width())
-        self.resizeDocks([self.proj_dock], [min_w], Qt.Horizontal)
-
     def _show_singleton_dialog(self, attribute, factory):
         dialog = getattr(self, attribute, None)
         if dialog is None:
@@ -630,8 +629,6 @@ class REasyEditorApp(QMainWindow):
         return dialog
 
     def open_pak_browser(self):
-        from ui.pak_browser_dialog import PakBrowserDialog
-
         self._show_singleton_dialog("_pak_browser", lambda: PakBrowserDialog(self))
 
     def open_file_list_generator(self):
@@ -639,28 +636,72 @@ class REasyEditorApp(QMainWindow):
             "_file_list_generator_dialog", lambda: FileListGeneratorDialog(self)
         )
 
-    def open_rsz_csv_extractor(self):
-        from ui.rsz_csv_extractor_dialog import RszCsvExtractorDialog
+    def import_mesh_from_blender(self):
+        import_mesh_from_blender(self)
 
+    def new_texture(self):
+        new_texture(self)
+
+    def new_height_texture(self):
+        new_height_texture(self)
+
+    def open_rsz_csv_extractor(self):
         dialog = RszCsvExtractorDialog(self, self.settings)
         dialog.exec()
 
-    def _theme_accent_color(self) -> QColor:
-        default_color = DEFAULT_SETTINGS["tree_highlight_color"]
-        color_value = self.settings.get("tree_highlight_color", default_color)
-        color = QColor(color_value)
-        if not color.isValid():
-            color = QColor(default_color)
-        return color
-
     def _build_theme_colors(self) -> dict:
-        return get_color_scheme(self._theme_accent_color().name())
+        return get_color_scheme(self.settings.get("tree_highlight_color"))
 
     def _apply_style(self, colors):
-        self.setStyleSheet(get_main_stylesheet(colors))
-        self.home_widget.set_theme(colors, self._theme_accent_color().name())
-        if hasattr(self, "project_workspace"):
-            self.project_workspace.apply_style()
+        apply_theme(QApplication.instance(), colors)
+        self.home_widget.set_theme(colors)
+        self._apply_menubar_corner_style()
+        self.project_workspace.apply_style()
+
+    def _create_menubar_corner(self):
+        corner = QWidget(self.menuBar())
+        corner.setObjectName("menuBarCorner")
+        layout = QHBoxLayout(corner)
+        layout.setContentsMargins(0, 0, 4, 0)
+        layout.setSpacing(4)
+        self.support_button = QToolButton(corner)
+        self.support_button.setObjectName("supportMenuButton")
+        self.support_button.setText(self.tr("Support"))
+        self.support_button.setToolTip(self.tr("Support REasy's development"))
+        self.support_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.support_button.setIconSize(QSize(14, 14))
+        self.support_button.clicked.connect(self.show_support_dialog)
+        layout.addWidget(self.support_button)
+        self.menuBar().setCornerWidget(corner, Qt.TopRightCorner)
+
+    def _apply_menubar_corner_style(self):
+        corner = self.menuBar().cornerWidget(Qt.TopRightCorner)
+        if corner is None:
+            return
+        colors = current_colors()
+        self.support_button.setIcon(line_icon("heart", colors["danger"]))
+        corner.setStyleSheet(
+            f"""
+            QWidget#menuBarCorner {{ background: transparent; }}
+            QToolButton#supportMenuButton {{
+                background: transparent;
+                border: 1px solid transparent;
+                border-radius: 3px;
+                padding: 2px 8px 2px 6px;
+                font-weight: 600;
+            }}
+            QToolButton#supportMenuButton {{ color: {colors['text_muted']}; }}
+            QToolButton#supportMenuButton:hover {{
+                background: {colors['surface_hover']};
+                color: {colors['text_bright']};
+            }}
+            """
+        )
+
+    def _refresh_status_info(self):
+        self.game_status_label.setText(
+            self.tr("Game: {game}").format(game=self.settings.get("game_version", "RE4"))
+        )
 
     def toggle_debug_console(self, show: bool):
         self.output_dock.setVisible(show)
@@ -691,6 +732,11 @@ class REasyEditorApp(QMainWindow):
             return QByteArray()
 
     def _save_workbench_state(self) -> None:
+        views = list(self.tabs.values())
+        for window in QApplication.topLevelWidgets():
+            views.extend(window.findChildren(ScenePreviewWidget))
+        for view in views:
+            self._leave_view_fullscreen(view)
         workbench = self.settings.setdefault("workbench", {})
         workbench.update({
             "state_version": 1,
@@ -722,38 +768,33 @@ class REasyEditorApp(QMainWindow):
                 target = getattr(tab, "pak_source_path", None) or getattr(tab, "filename", None)
                 if not target:
                     continue
-                notebook = self.project_workspace.sessions.notebook_for(tab.notebook_widget)
-                if notebook is not None:
-                    group = self.editor_groups.notebooks().index(notebook)
-                    tab_order = notebook.indexOf(tab.notebook_widget)
-                else:
-                    parent_notebook = getattr(tab, "parent_notebook", None)
-                    group = (
-                        self.editor_groups.notebooks().index(parent_notebook)
-                        if parent_notebook in self.editor_groups.notebooks() else 0
-                    )
-                    tab_order = order
-                window = next(
-                    (candidate for candidate in self._floating_windows() if candidate.file_tab is tab),
-                    None,
+                window, group, tab_order = self.editor_groups.locate(tab.notebook_widget) or (
+                    -1, getattr(tab, "_editor_group_index", 0), order
                 )
                 entries.append({
                     "target": self._history_entry_for_tab(tab),
                     "project": session.path,
+                    "window": window,
                     "group": group,
                     "order": tab_order,
                     "active": tab is active_tab,
-                    "detached": window is not None,
-                    "window_geometry": (
-                        self._encode_window_bytes(window.saveGeometry()) if window is not None else ""
-                    ),
                 })
         return {
             "projects": projects,
             "active_project": self.current_project,
             "tabs": entries,
             "editor_groups": self.editor_groups.snapshot(),
+            "floating_windows": [
+                {"geometry": self._encode_window_bytes(window.saveGeometry()), "editor_groups": window.host.snapshot()}
+                for window in self.editor_groups.floating_windows()
+            ],
         }
+
+    @staticmethod
+    def _restore_geometry(window, geometry: QByteArray) -> None:
+        window.restoreGeometry(geometry)
+        # Fullscreen is only ever a viewport's temporary view; never start in it.
+        window.setWindowState(window.windowState() & ~Qt.WindowFullScreen)
 
     def _restore_window_layout(self) -> None:
         workbench = self.settings.get("workbench", {})
@@ -764,7 +805,7 @@ class REasyEditorApp(QMainWindow):
         geometry = self._decode_window_bytes(workbench.get("window_geometry"))
         state = self._decode_window_bytes(workbench.get("window_state"))
         if not geometry.isEmpty():
-            self.restoreGeometry(geometry)
+            self._restore_geometry(self, geometry)
         if not state.isEmpty():
             self.restoreState(state, 1)
 
@@ -792,32 +833,43 @@ class REasyEditorApp(QMainWindow):
             if snapshot.get("editor_groups", {}).get("orientation") == "vertical"
             else Qt.Horizontal
         )
+        saved_windows = [item for item in snapshot.get("floating_windows", []) if isinstance(item, dict)]
+        floating = {}
+
+        def host_for(window):
+            if not 0 <= window < len(saved_windows):
+                return self.editor_groups
+            if window not in floating:
+                floating[window] = FloatingTabWindow(self.editor_groups)
+                geometry = self._decode_window_bytes(saved_windows[window].get("geometry"))
+                if not geometry.isEmpty():
+                    self._restore_geometry(floating[window], geometry)
+                floating[window].show()
+            return floating[window].host
 
         def restore_entries(project_path):
             matching = sorted(
                 (entry for entry in entries if entry.get("project") == project_path),
-                key=lambda entry: (int(entry.get("group", 0)), int(entry.get("order", 0))),
+                key=lambda entry: (
+                    int(entry.get("window", -1)), int(entry.get("group", 0)), int(entry.get("order", 0))
+                ),
             )
             for entry in matching:
                 tab = self._restore_workbench_entry(entry)
                 if tab is None:
                     continue
-                self.editor_groups.move_page_to_group(
+                host_for(int(entry.get("window", -1))).move_page_to_group(
                     tab.notebook_widget,
                     max(0, int(entry.get("group", 0))),
                     orientation,
                 )
-                if entry.get("detached"):
-                    notebook = self.project_workspace.sessions.notebook_for(tab.notebook_widget)
-                    window = notebook.detach_widget(tab.notebook_widget) if notebook is not None else None
-                    geometry = self._decode_window_bytes(entry.get("window_geometry"))
-                    if window is not None and not geometry.isEmpty():
-                        window.restoreGeometry(geometry)
 
         queue = list(projects)
 
         def restore_next_project():
             if not queue:
+                for window, restored in floating.items():
+                    restored.host.restore_layout(saved_windows[window].get("editor_groups", {}))
                 self._finish_workbench_restore(snapshot, workbench)
                 return
             project = queue.pop(0)
@@ -856,6 +908,10 @@ class REasyEditorApp(QMainWindow):
 
     def _finish_workbench_restore(self, snapshot: dict, workbench: dict) -> None:
         active_project = snapshot.get("active_project")
+        if not active_project and not self.project_workspace.sessions.get(None).tabs:
+            # Scenes aren't restored; show the selected project, as closing the last scene does.
+            if session := self.project_workspace.current_project_session():
+                active_project = session.path
 
         def finish():
             self.editor_groups.restore_layout(snapshot.get("editor_groups", {}))
@@ -900,7 +956,7 @@ class REasyEditorApp(QMainWindow):
                 self._shared_find_dialog.close()
             except RuntimeError:
                 pass
-        if not self._confirm_tabs_close(list(self.tabs.values())):
+        if not self._confirm_tabs_close(list(self.tabs.values())) or not self.proj_dock.game_test.confirm_quit():
             event.ignore()
             return
         if self.settings.get("save_workspace_on_close", True):
@@ -909,11 +965,16 @@ class REasyEditorApp(QMainWindow):
                 self._record_tabs_closed_on_shutdown()
         else:
             self._record_tabs_closed_on_shutdown()
-        for tab in list(self.tabs.values()):
+        tabs = list(self.tabs.values())
+        # As in _close_tab_object: a tab leaves the registry before its widgets go.
+        self.tabs.clear()
+        for tab in tabs:
             try:
                 tab.cleanup()
             except Exception as exc:
                 print(f"Warning: Error cleaning up tab during shutdown: {exc}")
+        for window in self.editor_groups.floating_windows():
+            window.discard()
         if sys.stdout is self._stdout_redirector:
             sys.stdout = self._stdout_redirector.original_stream
         if sys.stderr is self._stderr_redirector:
@@ -921,7 +982,8 @@ class REasyEditorApp(QMainWindow):
         event.accept()
 
     def update_from_app_settings(self):
-        """Update handler settings from the application settings"""
+        set_budget(self.settings["parsed_shader_cache_mb"])
+        self._refresh_status_info()
         active_tabs = set(self.project_workspace.sessions.active_tabs())
         for tab in self.tabs.values():
             if hasattr(tab, 'handler') and is_handler_type(tab.handler, "RszHandler"):
@@ -944,11 +1006,22 @@ class REasyEditorApp(QMainWindow):
                 except Exception as e:
                     print(f"Error setting shortcut for {action_name}: {e}")
         self._update_general_shortcut_state()
+        self._update_homepage_shortcuts()
 
         if hasattr(self, "menuBar"):
             menubar = self.menuBar()
             if menubar:
                 menubar.update()
+
+    def _configured_shortcut(self, name) -> QKeySequence:
+        configured = self.settings.get("keyboard_shortcuts", {})
+        return QKeySequence(configured.get(name, DEFAULT_SETTINGS["keyboard_shortcuts"].get(name, "")))
+
+    def _update_homepage_shortcuts(self):
+        self.home_widget.set_shortcuts(*(
+            self._configured_shortcut(name).toString(QKeySequence.NativeText)
+            for name in ("file_open", "file_reopen_closed")
+        ))
 
     def open_guid_converter(self):
         self._show_singleton_dialog(
@@ -971,22 +1044,13 @@ class REasyEditorApp(QMainWindow):
             "_rsz_differ_dialog", lambda: RszDifferDialog(self, game_version, json_path)
         )
 
-    def open_project_search(self):
-        search_project(self)
-
     def open_rsz_field_value_finder(self):
-        """Open the RSZ field value finder window."""
-        from ui.rsz_field_value_finder_dialog import RszFieldValueFinderDialog
-
         self._show_singleton_dialog(
             "_rsz_field_value_finder_dialog",
             lambda: RszFieldValueFinderDialog(self, self.settings),
         )
 
     def open_rsz_instance(self, filepath, instance_id, type_registry):
-        """Open or activate a file and reveal one RSZ instance in its editor."""
-        from ui.scene.scn_raw_inspector import select_instance_in_tree
-
         key = os.path.normcase(os.path.abspath(filepath))
         tab = next((tab for tab in self.tabs.values() if getattr(tab, "filename", None)
                     and os.path.normcase(os.path.abspath(tab.filename)) == key), None)
@@ -1016,13 +1080,13 @@ class REasyEditorApp(QMainWindow):
             return
 
         if is_handler_type(active.handler, "MsgHandler"):
-            QMessageBox.information(self, self.tr("Search in MSG"), self.tr("MSG files have a built-in search at the top of the editor. Please use that search bar."))
+            QMessageBox.information(self, self.tr("Search in MSG"), self.tr("MSG files have their own search bar at "
+                                                                            "the top of the editor."))
             return
 
-        for window in self._floating_windows():
-            if window.page == active.notebook_widget:
-                active.open_find_dialog()
-                return
+        if self.editor_groups.window_for(active.notebook_widget) is not None:
+            active.open_find_dialog()
+            return
         if not self._shared_find_dialog or not isinstance(self._shared_find_dialog, BetterFindDialog):
             self._shared_find_dialog = BetterFindDialog(file_tab=active, parent=self, shared_mode=True)
         else:
@@ -1034,22 +1098,14 @@ class REasyEditorApp(QMainWindow):
             self._shared_find_dialog.activateWindow()
 
     def _on_tab_changed_for_find(self):
-        self._update_highlight_menu_visibility()
+        self._update_general_shortcut_state()
 
         if hasattr(self, '_shared_find_dialog') and self._shared_find_dialog and self._shared_find_dialog.isVisible():
             active = self.get_active_tab()
-            if active:
-                is_detached = False
-                for window in self._floating_windows():
-                    if window.page == active.notebook_widget:
-                        is_detached = True
-                        break
-
-                if not is_detached:
-                    self._shared_find_dialog.set_file_tab(active)
+            if active and self.editor_groups.window_for(active.notebook_widget) is None:
+                self._shared_find_dialog.set_file_tab(active)
 
     def _check_and_close_shared_find_dialog(self):
-        """Close the shared find dialog if no tabs are left in the main window"""
         has_main_tabs = any(notebook.count() for notebook in self._notebooks())
 
         if not has_main_tabs and hasattr(self, '_shared_find_dialog') and self._shared_find_dialog:
@@ -1083,21 +1139,12 @@ class REasyEditorApp(QMainWindow):
                         else:
                             tab.modified = False
                             tab.update_tab_title()
-                    notebook = self.project_workspace.sessions.notebook_for(tab.notebook_widget)
-                    index = notebook.indexOf(tab.notebook_widget) if notebook is not None else -1
-                    if index != -1:
-                        notebook.setCurrentIndex(index)
-                        self.editor_groups.activate_page(tab.notebook_widget)
-                    else:
-                        for window in self.project_workspace.sessions.windows_for([tab]):
-                            window.show()
-                            window.raise_()
-                            window.activateWindow()
+                    self.editor_groups.activate_page(tab.notebook_widget)
                     return tab
 
         tab = None
         try:
-            handler = get_handler_for_data(data, filename)
+            handler = get_handler_for_data(data, filename, settings=self.settings)
             if handler.open_externally(filename, data, pak_source_path):
                 return None
             if resource_context is not None:
@@ -1137,8 +1184,7 @@ class REasyEditorApp(QMainWindow):
             self.project_workspace.sessions.add_tab(tab)
             notebook.setCurrentWidget(tab.notebook_widget)
             self._refresh_document_titles()
-            self._update_highlight_menu_visibility()
-            self.scenes.refresh_actions()
+            self._update_general_shortcut_state()
             self.scenes.refresh_buttons()
             self._refresh_homepage()
             self._on_active_page_changed(tab.notebook_widget)
@@ -1184,7 +1230,6 @@ class REasyEditorApp(QMainWindow):
         if tab is self.get_active_tab():
             self.breadcrumbs.bind_tab(tab)
         self.scenes.attach_tab_document(tab)
-        self.scenes.refresh_actions()
         self.scenes.refresh_buttons()
 
     def get_active_tab(self):
@@ -1192,7 +1237,7 @@ class REasyEditorApp(QMainWindow):
         aw = QApplication.activeWindow()
         widgets = [self.editor_groups.active_page(), QApplication.focusWidget()]
         if isinstance(aw, FloatingTabWindow):
-            widgets.insert(0, aw.centralWidget())
+            widgets.insert(0, aw.host.active_page())
         for widget in widgets:
             tab = self._resolve_tab_from_widget(widget)
             if tab in active_tabs or getattr(tab, "suppress_general_shortcuts", False):
@@ -1204,7 +1249,24 @@ class REasyEditorApp(QMainWindow):
             self,
             self.tr("Open File"),
             "",
-            "RE Files (*.uvar* *.scn* *.user* *.pfb* *.msg* *.efx* *.cfil* *.motbank* *.mcambank* *.motlist* *.lmt *.tex* *.mesh* *.mdf2* *.sbnk* *.spck* *.wel* *.mov*);;SCN Files (*.scn*);;User Files (*.user*);;UVAR Files (*.uvar*);;PFB Files (*.pfb*);;MSG Files (*.msg*);;EFX Files (*.efx*);;CFIL Files (*.cfil*);;MOTBANK Files (*.motbank*);;MCAMBANK Files (*.mcambank*);;Texture Files (*.tex*);;DDS Files (*.dds*);;Mesh Files (*.mesh*);;Material Definition Files (*.mdf2*);;Sound Files (*.sbnk* *.spck*);;Wwise Event List (*.wel*);;MOV Files (*.mov*);;All Files (*.*)"
+            "RE Files (*.uvar* *.scn* *.user* *.pfb* *.msg* *.cfil* *.rcol* *.fol* *.uvs* *.motbank* *.mcambank* "
+            "*.clip* *.tml* *.ucurve* *.mot.* *.motlist* *.mottree* *.motpack* *.lmt *.jcns* *.maba* "
+            "*.fbxskel* *.skeleton* *.refskel* *.gui* *.gcf* *.gcp* *.ift* *.oft* "
+            "*.bhvt* *.fsmv2* *.fsm.* *.motfsm* *.tmlfsm2* *.efx* *.efcsv* "
+            "*.tex* *.dds *.mesh* *.stmesh* *.sdftex* *.htex* *.mdf2* *.mmtr* *.sdf* *.vsdf* *.csdf* *.bnk* *.pck* "
+            "*.sbnk* *.spck* *.wel* *.wcc* *.wcp* *.wcst* *.wgs* *.wss* *.wcsw* *.wcss* *.wcsa* *.wcsf* *.mov*);;"
+            "SCN Files (*.scn*);;User Files (*.user*);;UVAR Files (*.uvar*);;PFB Files (*.pfb*);;MSG Files (*.msg*);;"
+            "CFIL Files (*.cfil*);;RCOL Files (*.rcol*);;MOTBANK Files (*.motbank*);;MCAMBANK Files (*.mcambank*);;"
+            "Motion Files (*.mot.* *.motlist* *.mottree* *.motpack* *.lmt);;Joint Constraint Files (*.jcns*);;"
+            "Motion Analyzer Banks (*.maba*);;"
+            "Skeleton Files (*.fbxskel* *.skeleton* *.refskel*);;"
+            "Behavior Tree and FSM Files (*.bhvt* *.fsmv2* *.fsm.* *.motfsm* *.tmlfsm2*);;"
+            "Effect Files (*.efx* *.efcsv*);;Texture Files (*.tex*);;DDS Files (*.dds);;"
+            "Height Texture Files (*.htex*);;"
+            "Mesh Files (*.mesh* *.stmesh*);;"
+            "Material Definition Files (*.mdf2*);;Master Material Files (*.mmtr*);;"
+            "Sound Files (*.bnk* *.pck* *.sbnk* *.spck*);;Wwise Event List (*.wel*);;MOV Files (*.mov*);;"
+            "All Files (*.*)"
         )
         if not fn:
             return
@@ -1266,15 +1328,8 @@ class REasyEditorApp(QMainWindow):
         if not tab:
             return
         notebook = self.project_workspace.sessions.notebook_for(tab.notebook_widget)
-        index = notebook.indexOf(tab.notebook_widget) if notebook is not None else -1
-        if index == -1:
-            windows = self.project_workspace.sessions.windows_for([tab])
-            if windows:
-                windows[0].close()
-                notebook = self.project_workspace.sessions.notebook_for(tab.notebook_widget)
-                index = notebook.indexOf(tab.notebook_widget) if notebook is not None else -1
-        if index != -1:
-            self.close_tab(index, notebook=notebook)
+        if notebook is not None:
+            self.close_tab(notebook.indexOf(tab.notebook_widget), notebook=notebook)
 
     def _resolve_tab_from_widget(self, widget):
         w = widget
@@ -1408,8 +1463,8 @@ class REasyEditorApp(QMainWindow):
     def reopen_last_closed_file(self):
         self.reopen_closed_file(notify_if_empty=True)
 
-    def _close_tab_object(self, tab, *, record_history=True):
-        widget = tab.notebook_widget
+    @staticmethod
+    def _leave_view_fullscreen(tab):
         leave_fullscreen = getattr(tab, "leave_view_fullscreen", None)
         if callable(leave_fullscreen):
             try:
@@ -1418,23 +1473,19 @@ class REasyEditorApp(QMainWindow):
                 leave_fullscreen()
             except RuntimeError:
                 pass
-        for window in self.project_workspace.sessions.windows_for([tab]):
-            try:
-                window.close_without_reattach()
-            except RuntimeError:
-                pass
 
+    def _close_tab_object(self, tab, *, record_history=True):
+        widget = tab.notebook_widget
+        self._leave_view_fullscreen(tab)
         if record_history and tab.filename:
             self._record_closed_file(self._history_entry_for_tab(tab))
 
         self.tabs.pop(widget, None)
         self.editor_groups.remove_page(widget)
-        self.editor_groups.prune_empty_groups()
         self.project_workspace.sessions.remove_tab(tab)
         tab.cleanup()
         self._refresh_document_titles()
         self._check_and_close_shared_find_dialog()
-        self.scenes.refresh_actions()
         self.scenes.refresh_buttons()
         self._refresh_homepage()
 
@@ -1452,8 +1503,10 @@ class REasyEditorApp(QMainWindow):
     def show_wiki(self):
         QDesktopServices.openUrl(QUrl("https://github.com/seifhassine/REasy-Wiki"))
 
+    def show_support_dialog(self):
+        SupportDialog(self).exec()
+
     def on_restore_backup(self):
-        """Show dialog with available backups for the current file"""
         active = self.get_active_tab()
         if not active:
             QMessageBox.critical(self, self.tr("Error"), self.tr("No active tab to restore the backup of."))

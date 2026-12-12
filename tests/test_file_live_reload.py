@@ -149,7 +149,8 @@ class _Viewer(QWidget):
 class FileTabReloadTests(TestCase):
     @classmethod
     def setUpClass(cls):
-        path = Path(__file__).parent / 'TESTFILE/natives/STM/player/mot/plw_GunLance_100.motlist.528'
+        directory = Path(os.environ.get('REASY_MHR_PLAYER_MOT', Path(__file__).parent / 'TESTFILE/natives/STM/player/mot'))
+        path = directory / 'plw_GunLance_100.motlist.528'
         if not path.is_file():
             from unittest import SkipTest
             raise SkipTest('MHR motion corpus unavailable')
@@ -243,7 +244,8 @@ class FileTabReloadTests(TestCase):
 
     def test_repeated_fsm_atomic_reload_survives_native_viewer_destruction(self):
         root = Path(__file__).resolve().parents[1]
-        fixtures = list((root / 'tests/TESTFILE').rglob('GunLance.motfsm2.43'))
+        source = os.environ.get('REASY_MHR_FSM_TEST_FILE')
+        fixtures = [Path(source)] if source else list((root / 'tests/TESTFILE').rglob('GunLance.motfsm2.43'))
         if not fixtures:
             self.skipTest('GunLance FSM corpus unavailable')
         script = textwrap.dedent('''

@@ -5,36 +5,28 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, QRunnable, Qt, QThreadPool, Signal
-from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QApplication, QStyle
+from PySide6.QtCore import (
+	QAbstractListModel, QCoreApplication, QModelIndex, QObject, QRectF, QRunnable, Qt, QThreadPool, Signal,
+)
+lazy from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPainterPath, QPixmap
 
-from file_handlers.mesh.mesh_handler import MeshHandler
-from file_handlers.mesh.material_session import MeshMaterialSession
-from file_handlers.mesh.mesh_viewer import MeshThumbnailRenderer
-from file_handlers.tex.qt_image_utils import decode_tex_bytes_to_qimage
-from utils.app_paths import application_root
-from utils.resource_file_utils import ResourceResolutionContext
+lazy from file_handlers.mesh.mesh_handler import MeshHandler
+lazy from file_handlers.mesh.material_session import MeshMaterialSession
+lazy from file_handlers.mesh.lit_preview import thumbnail
+lazy from file_handlers.tex.qt_image_utils import decode_tex_bytes_to_qimage
+lazy from ui.asset_families import FAMILIES, asset_family, resource_extension
+lazy from ui.icons import line_pixmap
+lazy from ui.styles import current_colors
+lazy from utils.app_paths import application_root
+lazy from utils.resource_file_utils import ResourceResolutionContext
 
 
 THUMBNAIL_SIZE = 160
-SOUND_EXTENSIONS = {"spck", "sbnk", "pck", "bnk"}
-THUMBNAIL_EXTENSIONS = SOUND_EXTENSIONS | {"mesh", "tex"}
+MESH_BACKGROUND = (26, 26, 26)
 
 
 def thumbnail_cache_directory() -> Path:
 	return application_root() / ".cache" / "pak_thumbnails"
-
-
-def resource_extension(path: str) -> str:
-	"""Return the meaningful extension from version-suffixed RE files."""
-	parts = path.rsplit("/", 1)[-1].lower().split(".")
-	for extension in reversed(parts[1:]):
-		if extension in THUMBNAIL_EXTENSIONS:
-			return extension
-	if len(parts) > 2 and parts[-1].isdigit():
-		return parts[-2]
-	return parts[-1] if len(parts) > 1 else ""
 
 
 def is_streaming_mesh(path: str) -> bool:
@@ -42,20 +34,61 @@ def is_streaming_mesh(path: str) -> bool:
 	return "streaming" in parts and resource_extension(path) == "mesh"
 
 
-def _streaming_mesh_icon() -> QIcon:
+def _asset_tile(family: str | None, image: QImage | None = None, caption: str = "") -> QIcon:
+	colors = current_colors()
+	icon_name, strip = FAMILIES[family][:2] if family else ("file", None)
+	size = THUMBNAIL_SIZE
+	pixmap = QPixmap(size, size)
+	pixmap.fill(Qt.transparent)
+	painter = QPainter(pixmap)
+	painter.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+	card = QRectF(6, 6, size - 12, size - 12)
+	shape = QPainterPath()
+	shape.addRoundedRect(card, 7, 7)
+	painter.fillPath(shape, QColor(colors["surface"]))
+	painter.setClipPath(shape)
+	if image is not None and not image.isNull():
+		fitted = image.scaled(card.size().toSize(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+		painter.drawImage(
+			QRectF(card.center().x() - fitted.width() / 2, card.center().y() - fitted.height() / 2,
+				fitted.width(), fitted.height()),
+			fitted,
+		)
+	else:
+		glyph = 56
+		top = card.center().y() - glyph / 2 - (10 if caption else 4)
+		painter.drawPixmap(
+			int(card.center().x() - glyph / 2), int(top), line_pixmap(icon_name, colors["text_subtle"], glyph)
+		)
+		if caption:
+			font = QFont(painter.font())
+			font.setPixelSize(17)
+			font.setWeight(QFont.DemiBold)
+			painter.setFont(font)
+			painter.setPen(QColor(colors["text_muted"]))
+			painter.drawText(
+				QRectF(card.left(), top + glyph + 6, card.width(), 26), Qt.AlignHCenter | Qt.AlignTop, caption
+			)
+	if strip:
+		painter.fillRect(QRectF(card.left(), card.bottom() - 7, card.width(), 7), QColor(strip))
+	painter.end()
+	return QIcon(pixmap)
+
+
+def _folder_tile() -> QIcon:
+	colors = current_colors()
 	pixmap = QPixmap(THUMBNAIL_SIZE, THUMBNAIL_SIZE)
 	pixmap.fill(Qt.transparent)
 	painter = QPainter(pixmap)
 	painter.setRenderHint(QPainter.Antialiasing)
-	painter.setBrush(QColor(38, 44, 52))
-	painter.setPen(QPen(QColor(74, 144, 226), 3))
-	painter.drawRoundedRect(8, 8, THUMBNAIL_SIZE - 16, THUMBNAIL_SIZE - 16, 10, 10)
-	font = painter.font()
-	font.setBold(True)
-	font.setPixelSize(15)
-	painter.setFont(font)
-	painter.setPen(QColor(220, 232, 245))
-	painter.drawText(pixmap.rect(), Qt.AlignCenter, "STREAMING\nMESH")
+	back = QPainterPath()
+	back.addRoundedRect(QRectF(20, 36, 120, 94), 7, 7)
+	tab = QPainterPath()
+	tab.addRoundedRect(QRectF(20, 28, 54, 20), 6, 6)
+	painter.fillPath(back.united(tab), QColor(colors["surface_active"]))
+	front = QPainterPath()
+	front.addRoundedRect(QRectF(20, 52, 120, 78), 7, 7)
+	painter.fillPath(front, QColor(colors["text_subtle"]))
 	painter.end()
 	return QIcon(pixmap)
 
@@ -65,13 +98,6 @@ class PakIconEntry:
 	label: str
 	path: str
 	is_dir: bool = False
-
-
-@dataclass(slots=True)
-class MeshThumbnailScene:
-	mesh: object
-	profiles: dict[str, object]
-	images: dict[str, tuple[str, object]]
 
 
 class PakIconModel(QAbstractListModel):
@@ -167,13 +193,13 @@ class _CachePruneTask(QRunnable):
 class _ThumbnailTask(QRunnable):
 	def __init__(
 		self, path, reader, cache_path, generation, texture_quality,
-		resource_context, resource_cache, upload_cache, signals,
+		resource_context, resource_cache, passes, signals,
 	):
 		super().__init__()
 		self.path, self.reader, self.cache_path = path, reader, cache_path
 		self.generation, self.texture_quality, self.signals = generation, texture_quality, signals
 		self.resource_context = resource_context
-		self.resource_cache, self.upload_cache = resource_cache, upload_cache
+		self.resource_cache, self.passes = resource_cache, passes
 
 	def run(self):
 		result = QImage()
@@ -187,11 +213,11 @@ class _ThumbnailTask(QRunnable):
 				decoded = decode_tex_bytes_to_qimage(data)
 				result = decoded if decoded is not None else QImage()
 			elif ext == "mesh":
-				result = _prepare_mesh_scene(
+				result = _mesh_thumbnail(
 					data, self.path, self.texture_quality,
-					self.resource_context, self.resource_cache, self.upload_cache,
+					self.resource_context, self.resource_cache, self.passes,
 				)
-			if isinstance(result, QImage) and not result.isNull():
+			if not result.isNull():
 				result = result.scaled(
 					THUMBNAIL_SIZE, THUMBNAIL_SIZE,
 					Qt.KeepAspectRatio, Qt.SmoothTransformation,
@@ -219,24 +245,18 @@ class PakThumbnailProvider(QObject):
 		self._pending: set[str] = set()
 		self._failed: set[str] = set()
 		self._resource_cache = OrderedDict()
-		self._upload_cache = OrderedDict()
+		# The game's light pass files the thumbnails read, by what they draw.
+		self._passes: dict = {}
 		self._signals = _ThumbnailSignals()
 		self._signals.ready.connect(self._on_ready)
 		self._pool = QThreadPool(self)
 		self._pool.setMaxThreadCount(1)  # CachedPakReader and mesh dependencies share one index.
 		QThreadPool.globalInstance().start(_CachePruneTask(cache_dir))
-		self._mesh_renderer = MeshThumbnailRenderer(
-			self._settings, THUMBNAIL_SIZE, None, self
+		self._folder = _folder_tile()
+		self._type_tiles: dict[str, QIcon] = {}
+		self._streaming_mesh = _asset_tile(
+			"mesh", caption=QCoreApplication.translate("PakThumbnailProvider", "Streaming")
 		)
-		self._mesh_renderer.rendered.connect(self._on_mesh_rendered)
-		style = QApplication.style()
-		self._folder = style.standardIcon(QStyle.SP_DirIcon)
-		self._file = style.standardIcon(QStyle.SP_FileIcon)
-		self._sound = style.standardIcon(QStyle.SP_MediaVolume)
-		self._streaming_mesh = _streaming_mesh_icon()
-		placeholder = QPixmap(THUMBNAIL_SIZE, THUMBNAIL_SIZE)
-		placeholder.fill(Qt.transparent)
-		self._preview_placeholder = QIcon(placeholder)
 
 	def set_source(
 		self,
@@ -252,23 +272,18 @@ class PakThumbnailProvider(QObject):
 				digest.update(f"{Path(name).resolve()}:{stat.st_size}:{stat.st_mtime_ns}".encode())
 			except OSError:
 				digest.update(name.encode())
-		keys = (
-			"renderer_texture_quality", "mesh_viewer_use_vertex_colors",
-			"mesh_viewer_wireframe_mode", "mesh_viewer_lighting_mode",
-			"mesh_viewer_ambient", "mesh_viewer_diffuse",
-		)
 		if resource_context is not None:
 			digest.update(repr((
 				resource_context.project_dir,
-				resource_context.unpacked_dir,
 				resource_context.path_prefix,
 				resource_context.game,
 			)).encode())
-		digest.update(repr(tuple(self._settings.get(key) for key in keys)).encode())
+		digest.update(repr((self._settings.get("renderer_texture_quality"),)).encode())
 		signature = digest.hexdigest()
 		if reader is self._source_reader and signature == self._signature:
 			return
-		thumbnail_reader = reader.fork() if reader is not None else None
+		# A ready index is shared rather than built again; its names are only ever added to.
+		thumbnail_reader = None if reader is None else reader.snapshot() if reader.cache_ready else reader.fork()
 		if thumbnail_reader is not None:
 			thumbnail_reader.add_files(*known_paths)
 		resource_context = resource_context or ResourceResolutionContext()
@@ -276,23 +291,25 @@ class PakThumbnailProvider(QObject):
 		self._source_reader, self._reader, self._signature = reader, thumbnail_reader, signature
 		self._generation += 1
 		self._pool.clear()
-		self._mesh_renderer.cancel()
 		self._icons.clear()
 		self._pending.clear()
 		self._failed.clear()
 		self._resource_cache = OrderedDict()
-		self._upload_cache = OrderedDict()
+		self._passes = {}
 
 	def icon(self, path: str, is_dir: bool) -> QIcon:
 		if is_dir:
 			return self._folder
-		ext = resource_extension(path)
 		if is_streaming_mesh(path):
 			return self._streaming_mesh
-		if ext in SOUND_EXTENSIONS:
-			return self._sound
-		fallback = self._preview_placeholder if ext in {"mesh", "tex"} else self._file
-		return self._icons.get(path, fallback)
+		icon = self._icons.get(path)
+		if icon is not None:
+			return icon
+		family = asset_family(path)
+		tile = self._type_tiles.get(family)
+		if tile is None:
+			tile = self._type_tiles[family] = _asset_tile(family)
+		return tile
 
 	def request(self, path: str):
 		if is_streaming_mesh(path):
@@ -303,67 +320,42 @@ class PakThumbnailProvider(QObject):
 			return
 		cache_path = self._cache_path(path)
 		if cache_path.is_file():
-			self._icons[path] = QIcon(str(cache_path))
+			self._icons[path] = _asset_tile(asset_family(path), QImage(str(cache_path)))
 			self.ready.emit(path)
 			return
 		self._pending.add(path)
 		self._pool.start(
 			_ThumbnailTask(
 				path, self._reader, cache_path, self._generation,
-				self._settings.get("renderer_texture_quality", "balanced"),
-				self._resource_context, self._resource_cache,
-				self._upload_cache, self._signals,
+				self._settings.get("renderer_texture_quality", "balanced"), self._resource_context,
+				self._resource_cache, self._passes, self._signals,
 			)
 		)
 
 	def cancel_pending(self):
 		self._generation += 1
 		self._pool.clear()
-		self._mesh_renderer.cancel()
 		self._pending.clear()
 
-	def close(self):
-		self.cancel_pending()
-		self._mesh_renderer.close()
-
 	def _cache_path(self, path: str) -> Path:
-		key = hashlib.sha256(f"gl-v3:{self._signature}:{path.lower()}".encode()).hexdigest()
+		key = hashlib.sha256(f"device-v1:{self._signature}:{path.lower()}".encode()).hexdigest()
 		return self._cache_dir / key[:2] / f"{key}.png"
 
 	def _on_ready(self, path: str, generation: int, result):
 		if generation != self._generation:
 			return
-		if isinstance(result, MeshThumbnailScene):
-			self._mesh_renderer.enqueue(
-				(path, generation), result.mesh, result.profiles, result.images
-			)
-			return
-		self._finish(path, result)
-
-	def _on_mesh_rendered(self, token, image: QImage):
-		path, generation = token
-		if generation != self._generation:
-			return
-		if not image.isNull():
-			cache_path = self._cache_path(path)
-			cache_path.parent.mkdir(parents=True, exist_ok=True)
-			image.save(str(cache_path), "PNG")
-		self._finish(path, image)
-
-	def _finish(self, path: str, image: QImage):
 		self._pending.discard(path)
-		if not image.isNull():
-			self._icons[path] = QIcon(QPixmap.fromImage(image))
+		if not result.isNull():
+			self._icons[path] = _asset_tile(asset_family(path), result)
 		else:
 			self._failed.add(path)
 		self.ready.emit(path)
 
 
-def _prepare_mesh_scene(
+def _mesh_thumbnail(
 	data: bytes, path: str, quality: str,
-	resource_context: ResourceResolutionContext,
-	resource_cache=None, upload_cache=None,
-) -> MeshThumbnailScene:
+	resource_context: ResourceResolutionContext, resource_cache, passes: dict,
+) -> QImage:
 	handler = MeshHandler.from_bytes(
 		path,
 		data,
@@ -375,14 +367,13 @@ def _prepare_mesh_scene(
 		texture_quality=quality,
 		parse_in_subprocess=False,
 		resource_cache=resource_cache,
-		upload_cache=upload_cache,
 	)
-	materials.prepare_all()
-	for cache in (resource_cache, upload_cache):
-		while cache is not None and len(cache) > 32:
-			cache.popitem(last=False)
-	return MeshThumbnailScene(
-		handler.mesh,
-		dict(materials.profiles),
-		dict(materials.images),
-	)
+	materials.reload()
+	while len(resource_cache) > 32:
+		resource_cache.popitem(last=False)
+	pixels = thumbnail(handler, materials, THUMBNAIL_SIZE, MESH_BACKGROUND, passes)
+	if pixels is None:
+		return QImage()
+	return QImage(
+		pixels.tobytes(), THUMBNAIL_SIZE, THUMBNAIL_SIZE, 4 * THUMBNAIL_SIZE, QImage.Format.Format_RGBA8888,
+	).copy()

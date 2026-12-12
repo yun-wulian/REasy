@@ -216,6 +216,7 @@ def build_v140_object(type_id: int, object_id: int, fields: dict) -> bytes:
         raise ValueError('Object ID must be a nonzero uint32')
     values = dict(fields, **{'Object ID': object_id})
     emitter = _Emitter(values)
+    emitter.playlist_ordinals = type_id == 13 and 'Music playlist/Segment' not in fields
     emitter.scalar('Object ID', 'u32', editable=False, visible=False)
     _PARSERS[type_id](emitter)
     unused = set(values) - emitter.used
@@ -362,8 +363,6 @@ def _legacy_values(node, version):
             resolutions.append({'path': prefix + 'Legacy position type', 'value': legacy_type, 'kind': 'positioning'})
             values[prefix + 'Spatialization'] = 1
             values[prefix + 'Enable attenuation'] = int(bool(values.get(prefix + 'Attenuation', 0)))
-            loop = values.pop(prefix + 'Loop 3D automation path')
-            values[prefix + 'Do not loop 3D automation path'] = int(not loop)
             values[prefix + 'Enable diffraction'] = 0
             values[prefix + '3D flags reserved bits'] = 0
         attenuation = values.pop(prefix + 'Attenuation', 0)
@@ -482,7 +481,13 @@ def compile_v140_graph(graph: dict, *, object_ids: dict, media: dict,
                 continue
             kind = field.id_kind
             if kind in ('hirc', 'event'):
-                if value in ids:
+                bus_flag = ('Target is a bus' if field.path == 'Target' else
+                            field.path.removesuffix('Object') + 'Object is a bus' if field.reference_role == 'exception'
+                            else None)
+                if bus_flag and values.get(bus_flag):
+                    kind = 'bus'
+                    target = external_ids.get(kind, {}).get(value)
+                elif value in ids:
                     target = object_ids.get(value)
                 else:
                     kind = 'bus' if 'bus' in field.reference_role else kind

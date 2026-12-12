@@ -94,11 +94,10 @@ class MotListPreviewWidget(QWidget):
         self.playback.set_frame_driver(
             self.viewport.set_frame_callback,
         )
-        self.viewport.render_failure.connect(
-            self._on_render_failure,
-            Qt.ConnectionType.QueuedConnection,
-        )
         self._materials = MeshMaterialCollection(self.viewport, parent=self)
+        from file_handlers.mesh.scene_lit import SceneDevicePreview
+        self._device_preview = SceneDevicePreview(self.viewport, self._materials, self)
+        self._device_preview.set_active(True)
         self.viewport.texture_quality_changed.connect(
             self._materials.set_texture_quality
         )
@@ -323,11 +322,11 @@ class MotListPreviewWidget(QWidget):
         self._target = target
         self._using_source_rig = False
         if target.parts:
-            resource_cache, upload_cache = {}, {}
+            resource_cache = {}
             for part in target.parts:
                 session = MeshMaterialSession(
                     part.handler, explicit_mdf_path=part.mdf_path,
-                    material_scope=part.key, resource_cache=resource_cache, upload_cache=upload_cache,
+                    material_scope=part.key, resource_cache=resource_cache,
                     parse_in_subprocess=False,
                     texture_quality=self._materials.texture_quality, parent=self._materials)
                 self._materials.add(part.key, session)
@@ -469,16 +468,11 @@ class MotListPreviewWidget(QWidget):
         self._scene_renderer.clear(reset_camera=True)
         self.status_label.setText(message)
 
-    def _on_render_failure(self, message: str) -> None:
-        if not self._cleaned:
-            self._clear_scene(
-                self.tr("Material preview failed: {error}").format(error=message)
-            )
-
     def cleanup(self) -> None:
         if self._cleaned:
             return
         self._cleaned = True
+        self._device_preview.set_active(False)
         self.playback.cleanup()
         self._materials.clear()
         self.viewport.cleanup()

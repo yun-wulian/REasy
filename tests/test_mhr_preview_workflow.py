@@ -1,4 +1,5 @@
 from dataclasses import asdict
+import os
 from pathlib import Path
 import math
 import sys
@@ -23,7 +24,7 @@ from file_handlers.mesh.material_session import MeshMaterialSession
 from ui.scene.mesh_scene import build_mesh_scene
 
 
-CORPUS = Path(__file__).parent/'TESTFILE/natives/STM/player/mot'
+CORPUS = Path(os.environ.get('REASY_MHR_PLAYER_MOT', Path(__file__).parent/'TESTFILE/natives/STM/player/mot'))
 
 
 class AttachmentTransformTests(unittest.TestCase):

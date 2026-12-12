@@ -1,60 +1,65 @@
 from PySide6.QtWidgets import (QColorDialog, QWidget, QHBoxLayout, QLineEdit,
                               QGridLayout, QLabel, QComboBox, QCheckBox, QSizePolicy,
-                              QTreeView, QApplication, QSlider, QToolButton, QInputDialog, QMessageBox)
-from PySide6.QtCore import QT_TRANSLATE_NOOP, Signal, Qt, QRegularExpression, QTimer
-from PySide6.QtGui import (
+                              QTreeView, QApplication, QSlider, QStyle, QInputDialog, QMessageBox,
+                              QMenu)
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Signal, Qt, QRegularExpression, QTimer, QRect, QRectF
+lazy from PySide6.QtGui import (
     QDoubleValidator,
     QRegularExpressionValidator,
     QIntValidator,
     QColor,
-    QPalette,
     QFontMetrics,
     QKeySequence,
+    QPainter,
+    QPainterPath,
 )
 import uuid
 import re
+import weakref
 import os
 import math
 
-from file_handlers.rsz.rsz_data_types import RawBytesData, ResourceData
-from file_handlers.pyside.component_selector import ComponentSelectorDialog
-from ui.widgets_utils import ColorPreviewButton
-from utils.number_format import format_display_value, format_full_float
+lazy from file_handlers.rsz.rsz_data_types import RawBytesData, ResourceData
+lazy from file_handlers.rsz.utils.rsz_field_utils import INTEGER_BOUNDS
+lazy from utils.enum_manager import flag_names
+lazy from file_handlers.pyside.component_selector import ComponentSelectorDialog
+lazy from ui.editor_widgets import set_invalid, tool_button
+lazy from ui.icons import line_icon
+lazy from ui.qt_timers import call_later
+lazy from ui.widgets_utils import ColorPreviewButton
+lazy from utils.number_format import format_display_value, format_full_float
+lazy from utils.resource_file_utils import (
+    resource_context_for_app, resource_context_for_handler, copy_resource_to_project,
+)
 
-
-_COMPONENT_LABEL_STYLE = """
-    QLabel {
-        margin: 0;
-        padding: 0;
-        border: none;
-    }
-"""
-
-_COMPONENT_INPUT_STYLE = """
-    QLineEdit {
-        margin: 0;
-        padding: 1px 2px;
-        border: 1px solid #888888;
-    }
-    QLineEdit:focus {
-        border: 1px solid #aaaaaa;
-    }
-    QLineEdit[invalid="true"] {
-        border: 1px solid red;
-    }
-"""
-
-_INVALID_BORDER_STYLE = "border: 1px solid red;"
-_INDENTED_INPUT_STYLE = "margin-left: 6px;"
 
 ADD_RESOURCE_TITLE = QT_TRANSLATE_NOOP("StringInput", "Add Resource")
 OPEN_RESOURCE_TITLE = QT_TRANSLATE_NOOP("StringInput", "Open Resource")
 
+_AXIS_COLORS = {
+    "x": "#d9534f", "y": "#5cb85c", "z": "#4a8fe0", "w": "#8a8d94",
+    "r": "#d9534f", "g": "#5cb85c", "b": "#4a8fe0", "a": "#8a8d94",
+}
 
-def _set_invalid_state(widget, invalid):
-    widget.setProperty("invalid", invalid)
-    widget.style().unpolish(widget)
-    widget.style().polish(widget)
+
+class AxisLineEdit(QLineEdit):
+    def __init__(self, axis=None, parent=None):
+        super().__init__(parent)
+        color = _AXIS_COLORS.get(axis)
+        self._color = QColor(color) if color else None
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        color = self._color
+        if color is None:
+            return
+        frame = self.rect().adjusted(1, 1, -1, -1)
+        clip = QPainterPath()
+        clip.addRoundedRect(QRectF(frame), 2, 2)
+        painter = QPainter(self)
+        painter.setClipPath(clip)
+        painter.fillRect(QRect(frame.left(), frame.top(), 2, frame.height()), color)
+        painter.end()
 
 
 def _create_component_inputs(grid, components, validator_factory, input_width):
@@ -62,22 +67,20 @@ def _create_component_inputs(grid, components, validator_factory, input_width):
     last_index = len(components) - 1
     for i, comp in enumerate(components):
         label = QLabel(comp)
-        label.setFixedWidth(8)
+        label.setFixedWidth(10)
         label.setAlignment(Qt.AlignCenter)
-        label.setStyleSheet(_COMPONENT_LABEL_STYLE)
+        label.setProperty("tone", "subtle")
 
-        line_edit = QLineEdit()
+        line_edit = AxisLineEdit(comp.lower())
         line_edit.setValidator(validator_factory())
         line_edit.setFixedWidth(input_width)
-        line_edit.setFixedHeight(20)
         line_edit.setProperty("component", comp.lower())
-        line_edit.setStyleSheet(_COMPONENT_INPUT_STYLE)
 
         col_offset = (i * 3) + 2
         grid.addWidget(label, 0, col_offset)
         grid.addWidget(line_edit, 0, col_offset + 1)
         if i < last_index:
-            grid.setColumnMinimumWidth(col_offset + 2, 3)
+            grid.setColumnMinimumWidth(col_offset + 2, 4)
         inputs.append(line_edit)
     return inputs
 
@@ -89,7 +92,7 @@ def _double_validator(decimals=None):
     return validator
 
 
-def _rgba_dialog_result(parent, initial_color):
+def rgba_dialog_result(parent, initial_color, changed=None):
     dlg = QColorDialog(initial_color, parent)
     dlg.setOption(QColorDialog.DontUseNativeDialog, True)
     dlg.setOption(QColorDialog.ShowAlphaChannel, True)
@@ -111,19 +114,24 @@ def _rgba_dialog_result(parent, initial_color):
         if not hex_edit:
             return
         text = f"#{color.red():02X}{color.green():02X}{color.blue():02X}{color.alpha():02X}"
-        QTimer.singleShot(0, lambda t=text: (
+        call_later(hex_edit, 0, lambda t=text: (
             hex_edit.blockSignals(True),
             hex_edit.setText(t),
             hex_edit.blockSignals(False))
         )
 
+    def shown(color):
+        write_html(color)
+        if changed is not None:
+            changed((color.red(), color.green(), color.blue(), color.alpha()))
+
     write_html(initial_color)
-    dlg.currentColorChanged.connect(write_html)
+    dlg.currentColorChanged.connect(shown)
 
     for slider in dlg.findChildren(QSlider):
         if slider.minimum() == 0 and slider.maximum() == 255:
             slider.valueChanged.connect(
-                lambda value, d=dlg: write_html(d.currentColor().withAlpha(value))
+                lambda value, d=dlg: shown(d.currentColor().withAlpha(value))
             )
             break
 
@@ -140,7 +148,7 @@ def _rgba_dialog_result(parent, initial_color):
                 pass
         hex_edit.textChanged.connect(on_hex)
 
-    if not dlg.exec_():
+    if not dlg.exec():
         return None
 
     final = hex_edit.text() if hex_edit and len(hex_edit.text()) == 9 else None
@@ -170,7 +178,6 @@ class BaseValueWidget(QWidget):
         self._modified = False
 
     def mark_modified(self):
-        """Mark data as modified and notify"""
         self._modified = True
         self.modified_changed.emit(True)
 
@@ -183,8 +190,6 @@ class BaseValueWidget(QWidget):
 
 
 class ClipboardContentError(ValueError):
-    """Error raised when clipboard content cannot be parsed for vector inputs."""
-
     def __init__(self, reason, actual_count=None):
         super().__init__(reason)
         self.reason = reason
@@ -192,27 +197,21 @@ class ClipboardContentError(ValueError):
 
 
 class VectorClipboardMixin:
-    """Mixin that adds copy/paste helpers for vector-style inputs."""
-
     clipboard_precision = 8
 
-    clipboard_button_width = 44
-
-    def _create_clipboard_button(self, text, tooltip, handler):
-        button = QToolButton(self)
+    def _create_clipboard_button(self, icon_name, text, tooltip, handler):
+        button = tool_button(icon_name, tooltip, handler, parent=self)
         button.setText(text)
-        button.setToolTip(tooltip)
-        button.setFixedWidth(self.clipboard_button_width)
-        button.clicked.connect(handler)
         self.layout.addWidget(button)
         return button
 
     def _setup_clipboard_buttons(self):
+        self.layout.addSpacing(2)
         self.copy_button = self._create_clipboard_button(
-            self.tr("Copy"), self.tr("Copy values to clipboard"), self._copy_values_to_clipboard
+            "copy", self.tr("Copy"), self.tr("Copy values to clipboard"), self._copy_values_to_clipboard
         )
         self.paste_button = self._create_clipboard_button(
-            self.tr("Paste"), self.tr("Paste values from clipboard"), self._paste_values_from_clipboard
+            "paste", self.tr("Paste"), self.tr("Paste values from clipboard"), self._paste_values_from_clipboard
         )
 
     def _format_clipboard_value(self, value):
@@ -289,7 +288,7 @@ class FloatVectorInput(VectorClipboardMixin, BaseValueWidget):
         
         self.inputs = []
         for coord in self.fields:
-            line_edit = QLineEdit()
+            line_edit = AxisLineEdit(coord)
             line_edit.setValidator(QDoubleValidator())
             line_edit.setFixedWidth(self.input_width)
             line_edit.setProperty("coord", coord)
@@ -299,10 +298,10 @@ class FloatVectorInput(VectorClipboardMixin, BaseValueWidget):
 
         self._setup_clipboard_buttons()
         self.layout.addStretch()
-            
+
         if data:
             self.set_data(data)
-            
+
         for input_field in self.inputs:
             input_field.textEdited.connect(self._on_value_changed)
 
@@ -312,7 +311,7 @@ class FloatVectorInput(VectorClipboardMixin, BaseValueWidget):
         values = self._data_values()
         for input_field, val in zip(self.inputs, values):
             input_field.setText(format_full_float(val, self.precision))
-            input_field.setStyleSheet("")
+            set_invalid(input_field, False)
 
     def setValues(self, values):
         for input_field, val in zip(self.inputs, values):
@@ -329,16 +328,16 @@ class FloatVectorInput(VectorClipboardMixin, BaseValueWidget):
             new_values = tuple(self._parse_input_value(input_field) for input_field in self.inputs)
             self._set_data_values(new_values)
             for input_field in self.inputs:
-                input_field.setStyleSheet("")
+                set_invalid(input_field, False)
             self.valueChanged.emit(new_values)
             self.mark_modified()
         except ValueError:
             for input_field in self.inputs:
                 try:
                     self._parse_input_value(input_field)
-                    input_field.setStyleSheet("")
+                    set_invalid(input_field, False)
                 except ValueError:
-                    input_field.setStyleSheet(_INVALID_BORDER_STYLE)
+                    set_invalid(input_field, True)
 
     def _data_values(self):
         return tuple(getattr(self._data, field) for field in self.fields)
@@ -378,7 +377,11 @@ class GuidInput(BaseValueWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.line_edit = OverwriteGuidLineEdit(self)
-        self.line_edit.setFixedWidth(238)
+        self.line_edit.setProperty("mono", True)
+        self.line_edit.ensurePolished()
+        self.line_edit.setFixedWidth(
+            self.line_edit.fontMetrics().horizontalAdvance("0" * 36) + 18
+        )
         self.line_edit.setAlignment(Qt.AlignLeft)
         self.layout.addWidget(self.line_edit)
         self.line_edit.textEdited.connect(self._on_text_edited)
@@ -386,22 +389,18 @@ class GuidInput(BaseValueWidget):
         self._PENDING_ATTR = "__pending_guid_state"
         self._history_anchor = None
 
-        self.gen_button = QToolButton()
+        self.layout.addSpacing(2)
+        self.gen_button = tool_button("wand", self.tr("Generate a random GUID"), self._generate_guid, parent=self)
         self.gen_button.setText(self.tr("Generate"))
-        self.gen_button.setToolTip(self.tr("Generate a random GUID"))
-        self.gen_button.setFixedWidth(60)
         self.layout.addWidget(self.gen_button)
-        self.gen_button.clicked.connect(self._generate_guid)
-        
-        self.reset_button = QToolButton()
+
+        self.reset_button = tool_button(
+            "reset", self.tr("Reset to null GUID (all zeros)"), self._reset_guid, parent=self
+        )
         self.reset_button.setText(self.tr("Reset"))
-        self.reset_button.setToolTip(self.tr("Reset to null GUID (all zeros)"))
-        self.reset_button.setFixedWidth(40)
         self.layout.addWidget(self.reset_button)
-        self.reset_button.clicked.connect(self._reset_guid)
 
     def _generate_guid(self):
-        """Generate a new random GUID"""
         if not self._data:
             return
 
@@ -409,7 +408,6 @@ class GuidInput(BaseValueWidget):
         self._apply_programmatic_guid(new_guid)
 
     def _reset_guid(self):
-        """Reset to null GUID (all zeros)"""
         if not self._data:
             return
 
@@ -422,9 +420,10 @@ class GuidInput(BaseValueWidget):
 
         self.line_edit.apply_text(text)
         self._data.guid_str = text
+        self._data.raw_bytes = uuid.UUID(text).bytes_le
         self.valueChanged.emit(text)
         self.mark_modified()
-        self.line_edit.setStyleSheet("")
+        set_invalid(self.line_edit, False)
         self._clear_pending_guid()
         self._history_anchor = ("valid", text)
 
@@ -459,7 +458,6 @@ class GuidInput(BaseValueWidget):
         self._history_anchor = ("valid", base_guid)
 
     def _format_guid(self, text):
-        """Format text as UUID, removing invalid chars and adding hyphens"""
         hex_only = ''.join(c for c in text.lower() if c in '0123456789abcdef')
         hex_only = hex_only[:32]
         
@@ -518,15 +516,16 @@ class GuidInput(BaseValueWidget):
 
         if is_valid:
             self._data.guid_str = formatted
+            self._data.raw_bytes = uuid.UUID(formatted).bytes_le
             self.valueChanged.emit(formatted)
             self.mark_modified()
-            self.line_edit.setStyleSheet("")
+            set_invalid(self.line_edit, False)
             self._clear_pending_guid()
             self._history_anchor = ("valid", formatted)
         else:
             cursor_snapshot = self.line_edit.cursorPosition()
             self._remember_pending_guid(formatted, cursor_snapshot)
-            self.line_edit.setStyleSheet(_INVALID_BORDER_STYLE)
+            set_invalid(self.line_edit, True)
 
     def update_display(self):
         if not self._data:
@@ -554,18 +553,22 @@ class GuidInput(BaseValueWidget):
             self.line_edit.apply_text(display_text, cursor=cursor_pos, record_history=False)
 
         if is_valid:
-            self.line_edit.setStyleSheet("")
+            set_invalid(self.line_edit, False)
         else:
-            self.line_edit.setStyleSheet(_INVALID_BORDER_STYLE)
+            set_invalid(self.line_edit, True)
 
 class OverwriteGuidLineEdit(QLineEdit):
     def __init__(self, guid_widget, parent=None):
         super().__init__(parent)
-        self.guid_widget = guid_widget
+        self._guid_widget = weakref.ref(guid_widget)
         self._history = []
         self._history_index = -1
         self._suspend_history = False
         self._restoring_history = False
+
+    @property
+    def guid_widget(self):
+        return self._guid_widget()
 
     def reset_history(self, text, cursor=None):
         if cursor is None:
@@ -646,7 +649,6 @@ class OverwriteGuidLineEdit(QLineEdit):
         self.guid_widget._on_text_edited(text, from_history=True)
 
 class NumberInput(BaseValueWidget):
-    """Base class for numeric inputs"""
     valueChanged = Signal(float)
     
     def __init__(self, parent=None):
@@ -658,7 +660,6 @@ class NumberInput(BaseValueWidget):
         self.line_edit.textChanged.connect(self._on_text_changed)
 
     def validate_and_convert(self, text):
-        """Override in child classes to provide type-specific validation"""
         raise NotImplementedError()
 
     def _on_text_changed(self, text):
@@ -673,9 +674,9 @@ class NumberInput(BaseValueWidget):
                 if old_value != value:
                     self.valueChanged.emit(value)
                     self.mark_modified()
-                self.line_edit.setStyleSheet("")
+                set_invalid(self.line_edit, False)
         except ValueError:
-            self.line_edit.setStyleSheet(_INVALID_BORDER_STYLE)
+            set_invalid(self.line_edit, True)
 
 class F32Input(NumberInput):
     def __init__(self, parent=None):
@@ -739,8 +740,8 @@ class IntVectorInput(BaseValueWidget):
         super().__init__(parent)
         
         self.inputs = []
-        for _ in self.fields:
-            line_edit = QLineEdit()
+        for axis in self.fields:
+            line_edit = AxisLineEdit(axis)
             validator = QIntValidator()
             line_edit.setValidator(validator)
             line_edit.setMaxLength(self.max_length)
@@ -785,10 +786,10 @@ class IntVectorInput(BaseValueWidget):
             for input_field in self.inputs:
                 try:
                     value = self._parse_input_value(input_field.text())
-                    input_field.setStyleSheet("")
+                    set_invalid(input_field, False)
                         
                 except ValueError:
-                    input_field.setStyleSheet(_INVALID_BORDER_STYLE)
+                    set_invalid(input_field, True)
                     valid_input = False
                     value = 0
                     
@@ -980,17 +981,19 @@ class BoundsInput(BaseValueWidget):
         for i, name in enumerate(self._COMPONENTS, 1):
             hdr = QLabel(name)
             hdr.setAlignment(Qt.AlignCenter)
+            hdr.setProperty("tone", "subtle")
             grid.addWidget(hdr, 0, i)
 
         def make_row(row_idx: int, title: str):
             lbl = QLabel(title)
             lbl.setFixedWidth(self._LABEL_W)
             lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            lbl.setProperty("tone", "muted")
             grid.addWidget(lbl, row_idx, 0)
 
             edits = []
-            for col in range(1, len(self._COMPONENTS) + 1):
-                le = QLineEdit()
+            for col, axis in enumerate(self._COMPONENTS.lower(), 1):
+                le = AxisLineEdit(axis)
                 le.setValidator(QDoubleValidator())
                 le.setFixedWidth(self._FIELD_W)
                 le.setAlignment(Qt.AlignLeft)
@@ -1086,13 +1089,15 @@ class OBBInput(BaseValueWidget):
         
         labels = ['AxisX', 'AxisY', 'AxisZ', 'Center', 'Extent']
         for i, label in enumerate(labels):
-            grid.addWidget(QLabel(label), i, 0, alignment=Qt.AlignRight)
-            
+            row_label = QLabel(label)
+            row_label.setProperty("tone", "muted")
+            grid.addWidget(row_label, i, 0, alignment=Qt.AlignRight)
+
         self.inputs = []
         for row in range(5):
             row_inputs = []
-            for col in range(4):
-                line_edit = QLineEdit()
+            for col, axis in enumerate("xyzw"):
+                line_edit = AxisLineEdit(axis)
                 line_edit.setValidator(QDoubleValidator())
                 line_edit.setFixedWidth(100)
                 line_edit.setAlignment(Qt.AlignLeft)
@@ -1123,7 +1128,7 @@ class OBBInput(BaseValueWidget):
                 self.inputs[row][col].setText(format_full_float(values[idx], 8))
 
     def setValues(self, values):
-        flat_inputs = [input_field for row in self.inputs for input_field in row]
+        flat_inputs = [*row for row in self.inputs]
         for input_field, val in zip(flat_inputs, values):
             input_field.setText(format_display_value(val))
             
@@ -1164,28 +1169,15 @@ class HexBytesInput(BaseValueWidget):
         self.max_size = 0
         self.overwrite_mode = True 
         self.edit_second_digit = False
-        
-        layout = QHBoxLayout()
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(2)
-        
+
         self.text_field = OverwriteHexLineEdit(self, hex_widget=self)
-        font = self.text_field.font()
-        font.setFamily("Courier New")
-        font.setPointSize(9) 
-        self.text_field.setFont(font)
-        self.text_field.textEdited.connect(self._on_text_edited) 
+        self.text_field.setProperty("mono", True)
+        self.text_field.ensurePolished()
+        self.text_field.textEdited.connect(self._on_text_edited)
         self.text_field.setMinimumWidth(15)
-        
-        
-        layout.addWidget(self.text_field, 1) 
-        
-        self.normal_palette = self.text_field.palette()
-        self.warning_palette = QPalette(self.normal_palette)
-        self.warning_palette.setColor(QPalette.Base, QColor(255, 240, 240)) 
-        
-        self.setLayout(layout)
-        
+        self.layout.addWidget(self.text_field)
+        self.layout.addStretch(1)
+
         size_policy = self.sizePolicy()
         size_policy.setHorizontalPolicy(QSizePolicy.Expanding)
         self.setSizePolicy(size_policy)
@@ -1212,17 +1204,10 @@ class HexBytesInput(BaseValueWidget):
                 self.text_field.setCursorPosition(cursor_pos) 
             self.text_field.blockSignals(False)
         
-            current_size = len(raw_bytes)
-            
             if self.max_size > 0:
                 char_width = self.text_field.fontMetrics().averageCharWidth()
-                width = (self.max_size * 3.05) * char_width 
-                self.text_field.setMinimumWidth(min(800, max(100, width))) 
-                
-            if self.max_size > 0 and current_size >= self.max_size:
-                self.text_field.setPalette(self.warning_palette)
-            else:
-                self.text_field.setPalette(self.normal_palette)
+                width = (self.max_size * 3.05) * char_width + 14
+                self.text_field.setMinimumWidth(min(800, max(100, width)))
         except Exception as e:
             print(f"Error displaying raw bytes data: {e}")
             self.text_field.setText(self.tr("[Error displaying data]"))
@@ -1244,7 +1229,6 @@ class HexBytesInput(BaseValueWidget):
         return self.raw_data
     
     def _on_text_edited(self, text):
-        """Handle text editing in overwrite mode"""
         if not self.raw_data:
             return
             
@@ -1253,7 +1237,7 @@ class HexBytesInput(BaseValueWidget):
             
             original_text = self.text_field.text()
             
-            text_no_spaces = ''.join(c for c in text if c in '0123456789abcdef')
+            text_no_spaces = ''.join(c for c in text.lower() if c in '0123456789abcdef')
             
             if text_no_spaces:
                 if len(text_no_spaces) % 2 != 0:
@@ -1286,17 +1270,20 @@ class HexBytesInput(BaseValueWidget):
             print(f"Error processing hex input: {e}")
     
     def _update_raw_bytes(self, new_bytes):
-        """Update the raw bytes data using the appropriate attribute"""
         self.raw_data.raw_bytes = new_bytes
 
 class OverwriteHexLineEdit(QLineEdit):
-    def __init__(self, parent=None, hex_widget=None):
+    def __init__(self, parent, hex_widget):
         super().__init__(parent)
-        self.hex_widget = hex_widget
+        self._hex_widget = weakref.ref(hex_widget)
+
+    @property
+    def hex_widget(self):
+        return self._hex_widget()
 
     def keyPressEvent(self, event):
         text = event.text()
-        if text and text.upper() in "0123456789abcdef":
+        if text and text.lower() in "0123456789abcdef":
             pos = self.cursorPosition()
             full_text = self.text()
             
@@ -1334,7 +1321,6 @@ class OverwriteHexLineEdit(QLineEdit):
             super().keyPressEvent(event)
 
 class StringInput(BaseValueWidget):
-    """Widget for editing string values"""
     valueChanged = Signal(str)
 
     def __init__(self, parent=None):
@@ -1358,31 +1344,27 @@ class StringInput(BaseValueWidget):
             self.line_edit.blockSignals(True)
             self.line_edit.setText(self._data.value.rstrip('\x00'))
             self.line_edit.blockSignals(False)
-            fm = QFontMetrics(self.line_edit.font())
-            text_width = fm.horizontalAdvance(self._data.value) + 10
-            new_width = max(text_width, self.minimum_width)
-            self.line_edit.setFixedWidth(new_width)
-        
+            self._fit_width(self._data.value)
+
         if isinstance(self._data, ResourceData):
             if self.resource_indicator is None:
-                self.resource_indicator = QLabel(self.tr("Resource"))
-                self.resource_indicator.setStyleSheet("color: yellow; padding: 2px; border-radius: 2px;")
-                self.layout.addWidget(self.resource_indicator)
-            
+                # Inside the field, so resource paths keep the value column.
+                self.resource_indicator = self.line_edit.addAction(line_icon("file"), QLineEdit.LeadingPosition)
+                self.resource_indicator.setToolTip(self.tr("Resource"))
+                self._fit_width(self._data.value)
+
             if self.open_button is None:
-                self.open_button = QToolButton()
+                self.open_button = tool_button(
+                    "external", self.tr("Open resource file"), self._on_open_clicked, parent=self
+                )
                 self.open_button.setText(self.tr("Open"))
-                self.open_button.setToolTip(self.tr("Open resource file"))
-                self.open_button.setFixedWidth(60)
-                self.open_button.clicked.connect(self._on_open_clicked)
                 self.layout.addWidget(self.open_button)
-            
+
             if self.add_open_button is None:
-                self.add_open_button = QToolButton()
+                self.add_open_button = tool_button(
+                    "new_file", self.tr("Add resource file to project"), self._on_add_clicked, parent=self
+                )
                 self.add_open_button.setText(self.tr("Add"))
-                self.add_open_button.setToolTip(self.tr("Add resource file to project"))
-                self.add_open_button.setFixedWidth(50)
-                self.add_open_button.clicked.connect(self._on_add_clicked)
                 self.layout.addWidget(self.add_open_button)
             
             self.layout.addStretch()
@@ -1412,11 +1394,6 @@ class StringInput(BaseValueWidget):
         return getattr(self._get_handler(), "app", None)
 
     def _get_resource_context(self, app_window):
-        from utils.resource_file_utils import (
-            resource_context_for_app,
-            resource_context_for_handler,
-        )
-
         handler = self._get_handler()
         context = resource_context_for_handler(handler) if handler is not None else None
         project_dir = str(getattr(context, "project_dir", "") or "")
@@ -1505,8 +1482,6 @@ class StringInput(BaseValueWidget):
         context,
         add_to_project=False,
     ):
-        from utils.resource_file_utils import copy_resource_to_project
-        
         proj_dock = app_window.proj_dock
         if add_to_project:
             if not context.project_dir:
@@ -1553,11 +1528,11 @@ class StringInput(BaseValueWidget):
         dest_path = copy_resource_to_project(
             resource_path,
             project_dir,
-            context.unpacked_dir,
             context.path_prefix,
             context.pak_cached_reader,
             should_overwrite=_confirm_overwrite,
             selection_parent=self,
+            game=context.game,
         )
         if dest_path:
             same_active_project = (
@@ -1580,7 +1555,7 @@ class StringInput(BaseValueWidget):
             self.tr(ADD_RESOURCE_TITLE),
             self.tr(
                 "Error: Resource file not found.\n\nResource: {}\n\n"
-                "Searched in both PAK files and system files."
+                "Searched in project files and PAK files."
             ).format(resource_path),
         )
 
@@ -1615,7 +1590,7 @@ class StringInput(BaseValueWidget):
             self.tr(OPEN_RESOURCE_TITLE),
             self.tr(
                 "Error: Resource file not found.\n\nResource: {}\n\n"
-                "Searched in both PAK files and system files."
+                "Searched in project files and PAK files."
             ).format(resource_path),
         )
 
@@ -1626,26 +1601,32 @@ class StringInput(BaseValueWidget):
         self._data.value = text
         self.valueChanged.emit(text)
         self.mark_modified()
-        fm = QFontMetrics(self.line_edit.font())
-        text_width = fm.horizontalAdvance(text) + 10
-        self.line_edit.setFixedWidth(max(text_width, self.minimum_width))
+        self._fit_width(text)
         self._sync_bound_node_name(text)
 
+    def _fit_width(self, text):
+        width = QFontMetrics(self.line_edit.font()).horizontalAdvance(text) + 18
+        if self.resource_indicator is not None:
+            style = self.line_edit.style()
+            icon_size = style.pixelMetric(QStyle.PM_LineEditIconSize, None, self.line_edit)
+            width += icon_size + 6 + style.pixelMetric(QStyle.PM_LineEditIconMargin, None, self.line_edit)
+        self.line_edit.setFixedWidth(max(width, self.minimum_width))
+
     def _sync_bound_node_name(self, text):
-        node_dict = getattr(
+        label = getattr(
             self._data, "is_gameobject_or_folder_name", None
         )
-        if not isinstance(node_dict, dict):
+        if not isinstance(label, list):
             return
 
-        current_name = node_dict["data"][0]
+        current_name = label[0]
         id_part = (
             current_name[current_name.find("(ID:"):]
             if "(ID:" in current_name
             else ""
         )
         new_node_name = f"{text} {id_part}"
-        node_dict["data"][0] = new_node_name
+        label[0] = new_node_name
 
         tree_view = self._find_tree_view()
         if tree_view and tree_view.model():
@@ -1692,10 +1673,10 @@ class UserDataInput(BaseValueWidget):
         self.line_edit.setMinimumWidth(200) 
         self.line_edit.setAlignment(Qt.AlignLeft)
         self.layout.addWidget(self.line_edit)
-        self.modify_button = QToolButton()
+        self.modify_button = tool_button(
+            "edit", self.tr("Edit userdata string and instance type"), self._on_modify_clicked, parent=self
+        )
         self.modify_button.setText(self.tr("Modify…"))
-        self.modify_button.setToolTip(self.tr("Edit userdata string and instance type"))
-        self.modify_button.clicked.connect(self._on_modify_clicked)
         self.layout.addWidget(self.modify_button)
         self.layout.addStretch()
         self.line_edit.textChanged.connect(self._on_value_changed)
@@ -1811,16 +1792,6 @@ class BoolInput(BaseValueWidget):
         self.checkbox = QCheckBox()
         self.checkbox.setText("")
         self.checkbox.setFixedWidth(20)
-        self.checkbox.setStyleSheet("""
-            QCheckBox {
-                background-color: transparent;
-                padding: 2px;
-            }
-            QCheckBox::indicator {
-                width: 16px;
-                height: 16px;
-            }
-        """)
         self.layout.addWidget(self.checkbox)
         self.layout.addStretch()
         self.checkbox.stateChanged.connect(self._on_state_changed)
@@ -1841,34 +1812,28 @@ class BaseRangeInput(BaseValueWidget):
     def __init__(self, data=None, parent=None):
         super().__init__(parent)
         
-        self.layout.setSpacing(4)
-        
+        self.layout.setSpacing(10)
+
         self.inputs = []
-        for i, (name, property_name) in enumerate(
-            [(self.tr("Min"), "min"), (self.tr("Max"), "max")]
+        for name, property_name in (
+            (self.tr("Min"), "min"), (self.tr("Max"), "max")
         ):
             container = QWidget()
             container_layout = QHBoxLayout(container)
             container_layout.setContentsMargins(0, 0, 0, 0)
-            container_layout.setSpacing(2)
-            
+            container_layout.setSpacing(4)
+
             label = QLabel(name)
-            label.setFixedWidth(33)
-            label.setStyleSheet("padding-right: 2px;")
+            label.setProperty("tone", "muted")
             container_layout.addWidget(label)
-            
+
             line_edit = QLineEdit()
             line_edit.setValidator(self._create_validator())
             line_edit.setFixedWidth(80)
             line_edit.setProperty("name", property_name)
             line_edit.setAlignment(Qt.AlignLeft)
-            line_edit.setStyleSheet("margin-left: 2px;")
             container_layout.addWidget(line_edit)
-            
-            if i == 0:
-                container.setFixedWidth(120)
-                container.setStyleSheet("margin-right: 6px;")
-            
+
             self.layout.addWidget(container)
             self.inputs.append(line_edit)
         
@@ -1934,8 +1899,6 @@ class RangeInput(BaseRangeInput):
 
 
 class RangeIInput(BaseRangeInput):
-    """Widget for editing integer range values"""
-
     def _create_validator(self):
         return QIntValidator()
 
@@ -1953,9 +1916,16 @@ class RangeIInput(BaseRangeInput):
     def _fallback_values(self):
         return (0, 0)
 
+class _EnumComboBox(QComboBox):
+    def showPopup(self):
+        view = self.view()
+        content = view.sizeHintForColumn(0) + view.verticalScrollBar().sizeHint().width() + 8
+        view.setMinimumWidth(max(self.width(), content))
+        super().showPopup()
+
+
 class EnumInput(BaseValueWidget):
-    """Widget for editing enum values with dropdown selection"""
-    valueChanged = Signal(int)
+    valueChanged = Signal(object)
     
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1966,79 +1936,71 @@ class EnumInput(BaseValueWidget):
         self.line_edit.setAlignment(Qt.AlignLeft)
         self.layout.addWidget(self.line_edit)
         
-        self.combo_box = QComboBox()
+        self.combo_box = _EnumComboBox()
         self.combo_box.setFixedWidth(150)
-        self.combo_box.setMaxVisibleItems(15) 
-        self.combo_box.view().setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded) 
+        self.combo_box.setMaxVisibleItems(15)
+        self.combo_box.view().setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.layout.addWidget(self.combo_box)
-        
-        # Connect signals
+
         self.line_edit.textChanged.connect(self._on_text_changed)
         self.combo_box.currentIndexChanged.connect(self._on_combo_changed)
+        self.combo_box.currentTextChanged.connect(self.combo_box.setToolTip)
         
     def set_enum_values(self, enum_values):
-        """Set available enum values and populate dropdown"""
         self.enum_values = enum_values
         
         # Block signals during population to prevent auto-selection
         self.combo_box.blockSignals(True)
         self.combo_box.clear()
         
-        # Populate dropdown with enum values
         for enum_value in enum_values:
             self.combo_box.addItem(f"{enum_value['name']} ({enum_value['value']})")
         
-        # Restore signals
         self.combo_box.blockSignals(False)
         
-        # Set combo selection to match current value if it exists
         if self._data and hasattr(self._data, 'value'):
             self.update_combo_selection()
             
     def update_combo_selection(self):
-        """Set the combo box selection to match current value"""
         if not self._data or not self.enum_values:
             return
         
         current_value = self._data.value
         found_match = False
         
-        # Block signals to prevent triggering _on_combo_changed
         self.combo_box.blockSignals(True)
         
-        # Try to find matching enum value
         for i, enum_value in enumerate(self.enum_values):
             if enum_value['value'] == current_value:
                 self.combo_box.setCurrentIndex(i)
                 found_match = True
                 break
                 
-        # If no match found, set combo to -1 (no selection)
         if not found_match:
             self.combo_box.setCurrentIndex(-1)
-            
+
         self.combo_box.blockSignals(False)
+        self.combo_box.setToolTip(self.combo_box.currentText())
                 
     def update_display(self):
-        """Update both the text input and dropdown to match data"""
         if not self._data:
             return
         
-        # First update text field with actual value
         self.line_edit.blockSignals(True)
         self.line_edit.setText(str(self._data.value))
         self.line_edit.blockSignals(False)
         
-        # Then update combo box selection to match value, if possible
         self.update_combo_selection()
         
     def _on_text_changed(self, text):
-        """Update value when text is changed manually"""
         if not self._data or not text:
             return
             
         try:
             value = int(text)
+            bounds = INTEGER_BOUNDS.get(type(self._data).__name__)
+            if bounds and not bounds[0] <= value <= bounds[1]:
+                raise ValueError("Out of range")
             old_value = self._data.value
             
             if old_value != value:
@@ -2047,15 +2009,13 @@ class EnumInput(BaseValueWidget):
                 self._modified = True 
                 self.modified_changed.emit(True)
                 
-                # Update dropdown to match new value, but don't trigger another change
                 self.update_combo_selection()
                 
-            self.line_edit.setStyleSheet("")
+            set_invalid(self.line_edit, False)
         except ValueError:
-            self.line_edit.setStyleSheet(_INVALID_BORDER_STYLE)
+            set_invalid(self.line_edit, True)
             
     def _on_combo_changed(self, index):
-        """Update value when an enum option is selected"""
         if not self._data or index < 0 or index >= len(self.enum_values):
             return
             
@@ -2073,8 +2033,116 @@ class EnumInput(BaseValueWidget):
             self._modified = True 
             self.modified_changed.emit(True)
 
+
+class _FlagMenu(QMenu):
+    def mouseReleaseEvent(self, event):
+        action = self.activeAction()
+        if action is not None and action.isEnabled() and action.isCheckable():
+            action.trigger()
+            return
+        super().mouseReleaseEvent(event)
+
+
+class _FlagComboBox(QComboBox):
+    def __init__(self):
+        super().__init__()
+        self.menu = _FlagMenu(self)
+
+    def showPopup(self):
+        self.menu.setMinimumWidth(self.width())
+        self.menu.popup(self.mapToGlobal(self.rect().bottomLeft()))
+
+
+class FlagEnumInput(BaseValueWidget):
+    valueChanged = Signal(object)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.enum_values, self._member_bits = [], []
+        self.line_edit = QLineEdit()
+        self.line_edit.setFixedWidth(100)
+        self.layout.addWidget(self.line_edit)
+        self.combo_box = _FlagComboBox()
+        self.combo_box.setFixedWidth(150)
+        self.menu = self.combo_box.menu
+        self.layout.addWidget(self.combo_box)
+        self.line_edit.textChanged.connect(self._on_text_changed)
+        self.menu.triggered.connect(self._on_member_triggered)
+
+    def _bounds(self):
+        return INTEGER_BOUNDS[type(self._data).__name__]
+
+    def _bits(self):
+        low, high = self._bounds()
+        return (high - low).bit_length()
+
+    def set_enum_values(self, enum_values):
+        self.enum_values = enum_values
+        self.menu.clear()
+        mask = (1 << self._bits()) - 1 if self._data else -1
+        self._member_bits = [member["value"] & mask for member in enum_values]
+        for member, member_bits in zip(enum_values, self._member_bits):
+            self.menu.addAction(f"{member['name']} ({member['value']})").setCheckable(bool(member_bits))
+        self.update_display()
+
+    def update_display(self):
+        if not self._data:
+            return
+        self.line_edit.blockSignals(True)
+        self.line_edit.setText(str(self._data.value))
+        self.line_edit.blockSignals(False)
+        set_invalid(self.line_edit, False)
+        self._show_members()
+
+    def _show_members(self):
+        bits = self._bits()
+        value = self._data.value & ((1 << bits) - 1)
+        names, rest = flag_names(self.enum_values, value, bits)
+        text = " | ".join(names + ([f"0x{rest:X}"] if rest else [])) or "0"
+        self.combo_box.clear()
+        self.combo_box.addItem(text)
+        self.combo_box.setToolTip(text)
+        for action, member_bits in zip(self.menu.actions(), self._member_bits):
+            action.setChecked(bool(member_bits) and value & member_bits == member_bits)
+
+    def _store(self, value):
+        if self._data.value != value:
+            self._data.value = value
+            self.valueChanged.emit(value)
+            self.mark_modified()
+
+    def _on_text_changed(self, text):
+        if not self._data or not text:
+            return
+        try:
+            value = int(text)
+        except ValueError:
+            set_invalid(self.line_edit, True)
+            return
+        low, high = self._bounds()
+        invalid = not low <= value <= high
+        set_invalid(self.line_edit, invalid)
+        if not invalid:
+            self._store(value)
+            self._show_members()
+
+    def _on_member_triggered(self, action):
+        if not self._data:
+            return
+        member_bits = self._member_bits[self.menu.actions().index(action)]
+        value = self._data.value & ((1 << self._bits()) - 1)
+        if not member_bits:
+            value = 0
+        elif action.isChecked():
+            value |= member_bits
+        else:
+            value &= ~member_bits
+        if value > self._bounds()[1]:
+            value -= 1 << self._bits()
+        self._store(value)
+        self.update_display()
+
 class Mat4Input(BaseValueWidget):
-    """Widget for editing 4x4 matrix values"""
     valueChanged = Signal(list)
     
     def __init__(self, data=None, parent=None):
@@ -2088,10 +2156,10 @@ class Mat4Input(BaseValueWidget):
         self.inputs = []
         for row in range(4):
             row_inputs = []
-            for col in range(4):
-                line_edit = QLineEdit()
+            for col, axis in enumerate("xyzw"):
+                line_edit = AxisLineEdit(axis)
                 line_edit.setValidator(QDoubleValidator())
-                line_edit.setFixedWidth(75) 
+                line_edit.setFixedWidth(75)
                 line_edit.setFixedHeight(24)
                 line_edit.setAlignment(Qt.AlignLeft)
                 grid.addWidget(line_edit, row, col)
@@ -2105,7 +2173,6 @@ class Mat4Input(BaseValueWidget):
             self.set_data(data)
 
     def update_display(self):
-        """Update input fields from the data"""
         if not self._data or not hasattr(self._data, 'values'):
             return
         
@@ -2119,7 +2186,6 @@ class Mat4Input(BaseValueWidget):
                 self.inputs[row][col].setText(format_full_float(values[idx], 8))
 
     def _on_value_changed(self):
-        """Handle input changes and update the data model"""
         if not self._data:
             return
         
@@ -2141,7 +2207,6 @@ class Mat4Input(BaseValueWidget):
             pass 
 
     def setValues(self, values):
-        """Set all input values at once"""
         if len(values) != 16:
             return
 
@@ -2151,7 +2216,6 @@ class Mat4Input(BaseValueWidget):
                 self.inputs[row][col].setText(format_display_value(values[idx]))
     
     def getValues(self):
-        """Get all values as a flat list"""
         try:
             return [float(input_field.text() or "0") 
                    for row in self.inputs 
@@ -2179,7 +2243,7 @@ class ColorInput(BaseValueWidget):
         grid.setColumnMinimumWidth(1, 6) 
 
         self.inputs = _create_component_inputs(
-            grid, ["R", "G", "B", "A"], lambda: QIntValidator(0, 255), 28
+            grid, ["R", "G", "B", "A"], lambda: QIntValidator(0, 255), 42
         )
         
         self.layout.addLayout(grid)
@@ -2192,7 +2256,6 @@ class ColorInput(BaseValueWidget):
             input_field.textEdited.connect(self._validate_and_update)
 
     def _validate_and_update(self):
-        """Validate input and update values"""
         if not self._data:
             return
             
@@ -2200,10 +2263,8 @@ class ColorInput(BaseValueWidget):
             values, valid = self._validated_channel_values()
             self._set_channel_values(values)
             self._update_color_button()
-
-            if valid:
-                self.valueChanged.emit(tuple(values))
-                self.mark_modified()
+            self.valueChanged.emit(tuple(values))
+            self.mark_modified()
         except ValueError:
             pass
 
@@ -2218,7 +2279,6 @@ class ColorInput(BaseValueWidget):
         self._update_color_button()
     
     def _update_color_button(self):
-        """Update the color button appearance based on current RGBA values"""
         if not self._data:
             return
 
@@ -2228,7 +2288,7 @@ class ColorInput(BaseValueWidget):
         if not self._data:
             return
 
-        result = _rgba_dialog_result(self, QColor(*self._channel_values()))
+        result = rgba_dialog_result(self, QColor(*self._channel_values()))
         if result is None:
             return
 
@@ -2249,7 +2309,6 @@ class ColorInput(BaseValueWidget):
             return (0, 0, 0, 255) 
     
     def _on_value_changed(self):
-        """Handle changes from manual input of RGBA values"""
         if not self._data:
             return
             
@@ -2292,18 +2351,16 @@ class ColorInput(BaseValueWidget):
                 value = 0
 
             values.append(value)
-            _set_invalid_state(input_field, not valid)
+            set_invalid(input_field, not valid)
             if not valid:
                 input_field.setText(format_display_value(value))
         return values, valid
 
 
 class Int4ColorInput(ColorInput):
-    """Color widget for Int4ColorData objects that store channels as x/y/z/w."""
     channel_attrs = ("x", "y", "z", "w")
 
 class Vec3ColorInput(VectorClipboardMixin, BaseValueWidget):
-    """Widget for editing Vec3 RGB color values as floats"""
     valueChanged = Signal(tuple)
 
     clipboard_precision = 6
@@ -2324,7 +2381,7 @@ class Vec3ColorInput(VectorClipboardMixin, BaseValueWidget):
         grid.setColumnMinimumWidth(1, 6)
 
         self.inputs = _create_component_inputs(
-            grid, ["R", "G", "B"], lambda: _double_validator(6), 60
+            grid, ["R", "G", "B"], lambda: _double_validator(6), 72
         )
         
         self.layout.addLayout(grid)
@@ -2338,7 +2395,6 @@ class Vec3ColorInput(VectorClipboardMixin, BaseValueWidget):
             input_field.textEdited.connect(self._validate_and_update)
 
     def _validate_and_update(self):
-        """Validate input and update values"""
         if not self._data:
             return
             
@@ -2360,7 +2416,7 @@ class Vec3ColorInput(VectorClipboardMixin, BaseValueWidget):
                 
                 values.append(value)
                 
-                _set_invalid_state(input_field, not valid)
+                set_invalid(input_field, not valid)
                 
                 if not valid:
                     input_field.setText(format_display_value(value))
@@ -2389,11 +2445,9 @@ class Vec3ColorInput(VectorClipboardMixin, BaseValueWidget):
         self._update_color_button()
     
     def _update_color_button(self):
-        """Update the color button appearance based on current RGB values"""
         if not self._data:
             return
             
-        # Clamp RGB values between 0 and 1 for display purposes
         r = max(0, min(1, float(self._data.x))) * 255
         g = max(0, min(1, float(self._data.y))) * 255
         b = max(0, min(1, float(self._data.z))) * 255
@@ -2401,11 +2455,9 @@ class Vec3ColorInput(VectorClipboardMixin, BaseValueWidget):
         self.color_button.setColor(int(r), int(g), int(b), 255)
     
     def _show_color_dialog(self):
-        """Open color picker dialog and update values if user selects a color"""
         if not self._data:
             return
             
-        # Convert float values [0.0-1.0] to integer values [0-255] for QColor
         r = int(max(0, min(1, float(self._data.x))) * 255)
         g = int(max(0, min(1, float(self._data.y))) * 255)
         b = int(max(0, min(1, float(self._data.z))) * 255)
@@ -2414,11 +2466,10 @@ class Vec3ColorInput(VectorClipboardMixin, BaseValueWidget):
         
         dialog = QColorDialog(initial_color, self)
         dialog.setWindowTitle(self.tr("Select Color"))
-        dialog.setOption(QColorDialog.ShowAlphaChannel, False)  # No alpha channel
+        dialog.setOption(QColorDialog.ShowAlphaChannel, False)
         
         if dialog.exec_():
             color = dialog.currentColor()
-            # Convert integer values [0-255] back to float values [0.0-1.0]
             self._data.x = color.red() / 255.0
             self._data.y = color.green() / 255.0
             self._data.z = color.blue() / 255.0
@@ -2440,7 +2491,6 @@ class Vec3ColorInput(VectorClipboardMixin, BaseValueWidget):
             return (0.0, 0.0, 0.0)
     
     def _on_value_changed(self):
-        """Handle changes from manual input of RGB values"""
         if not self._data:
             return
             
@@ -2465,50 +2515,40 @@ class Vec3ColorInput(VectorClipboardMixin, BaseValueWidget):
             pass
 
 class CapsuleInput(BaseValueWidget):
-    """Widget for editing capsule collision shapes (start point, end point, and radius)"""
     valueChanged = Signal(tuple)
     
     def __init__(self, data=None, parent=None):
         super().__init__(parent)
         
         grid = QGridLayout()
-        grid.setSpacing(4) 
+        grid.setSpacing(4)
         grid.setAlignment(Qt.AlignLeft)
         self.layout.addLayout(grid)
-        
-        grid.addWidget(QLabel(self.tr("Start:")), 0, 0, alignment=Qt.AlignRight)
-        grid.addWidget(QLabel(self.tr("End:")), 1, 0, alignment=Qt.AlignRight)
-        grid.addWidget(QLabel(self.tr("Radius:")), 2, 0, alignment=Qt.AlignRight)
-        
+
+        for row, title in enumerate((self.tr("Start:"), self.tr("End:"), self.tr("Radius:"))):
+            row_label = QLabel(title)
+            row_label.setProperty("tone", "muted")
+            grid.addWidget(row_label, row, 0, alignment=Qt.AlignRight)
+
         self.start_inputs = []
-        for i, coord in enumerate(['X', 'Y', 'Z']):
-            grid.addWidget(QLabel(coord), 0, (i*2)+1, alignment=Qt.AlignRight | Qt.AlignVCenter)
-            
-            line_edit = QLineEdit()
-            line_edit.setValidator(QDoubleValidator())
-            line_edit.setFixedWidth(80)
-            line_edit.setAlignment(Qt.AlignLeft)
-            line_edit.setStyleSheet(_INDENTED_INPUT_STYLE)
-            grid.addWidget(line_edit, 0, (i*2)+2)
-            self.start_inputs.append(line_edit)
-            
         self.end_inputs = []
-        for i, coord in enumerate(['X', 'Y', 'Z']):
-            grid.addWidget(QLabel(coord), 1, (i*2)+1, alignment=Qt.AlignRight | Qt.AlignVCenter)
-            
-            line_edit = QLineEdit()
-            line_edit.setValidator(QDoubleValidator())
-            line_edit.setFixedWidth(80)
-            line_edit.setAlignment(Qt.AlignLeft)
-            line_edit.setStyleSheet(_INDENTED_INPUT_STYLE)
-            grid.addWidget(line_edit, 1, (i*2)+2)
-            self.end_inputs.append(line_edit)
-            
+        for row, inputs in enumerate((self.start_inputs, self.end_inputs)):
+            for i, coord in enumerate(['X', 'Y', 'Z']):
+                axis_label = QLabel(coord)
+                axis_label.setProperty("tone", "subtle")
+                grid.addWidget(axis_label, row, (i*2)+1, alignment=Qt.AlignRight | Qt.AlignVCenter)
+
+                line_edit = AxisLineEdit(coord.lower())
+                line_edit.setValidator(QDoubleValidator())
+                line_edit.setFixedWidth(80)
+                line_edit.setAlignment(Qt.AlignLeft)
+                grid.addWidget(line_edit, row, (i*2)+2)
+                inputs.append(line_edit)
+
         self.radius_input = QLineEdit()
         self.radius_input.setValidator(QDoubleValidator())
         self.radius_input.setFixedWidth(80)
         self.radius_input.setAlignment(Qt.AlignLeft)
-        self.radius_input.setStyleSheet(_INDENTED_INPUT_STYLE)
         grid.addWidget(self.radius_input, 2, 2)
         
         self.layout.addStretch()
@@ -2521,7 +2561,6 @@ class CapsuleInput(BaseValueWidget):
         self.radius_input.textEdited.connect(self._on_value_changed)
 
     def update_display(self):
-        """Update input fields from data object"""
         if not self._data:
             return
             
@@ -2539,7 +2578,6 @@ class CapsuleInput(BaseValueWidget):
             self.radius_input.setText(format_full_float(self._data.radius, 8))
 
     def _on_value_changed(self):
-        """Handle input changes and update the data model"""
         if not self._data:
             return
             
@@ -2583,7 +2621,6 @@ class CapsuleInput(BaseValueWidget):
             pass  # Ignore invalid input during typing
             
     def setValues(self, values):
-        """Set all input values at once (start_x, start_y, start_z, end_x, end_y, end_z, radius)"""
         if len(values) != 7:
             return
             
@@ -2596,7 +2633,6 @@ class CapsuleInput(BaseValueWidget):
         self.radius_input.setText(format_display_value(values[6]))
     
     def getValues(self):
-        """Get all values as a tuple (start_x, start_y, start_z, end_x, end_y, end_z, radius)"""
         try:
             start_values = [float(input_field.text() or "0") for input_field in self.start_inputs]
             end_values = [float(input_field.text() or "0") for input_field in self.end_inputs]
@@ -2693,7 +2729,7 @@ class AreaInput(BaseValueWidget):
             return
         try:
             vals = []
-            for i, inp in enumerate(self.inputs):
+            for inp in self.inputs:
                 t = inp.text()
                 vals.append(float(t) if t else 0.0)
 

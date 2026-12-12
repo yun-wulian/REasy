@@ -2,16 +2,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QTimer, Signal
-from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import QItemSelectionModel, QModelIndex, QPersistentModelIndex, Signal
+from PySide6.QtWidgets import QFrame, QVBoxLayout, QWidget
 
-from file_handlers.rsz.rsz_array_operations import RszArrayOperations
-from file_handlers.rsz.rsz_handler import RszViewer
-from file_handlers.rsz.rsz_lazy_loading import RszLazyNodeBuilder
-from file_handlers.rsz.rsz_object_operations import RszObjectOperations
-from file_handlers.rsz.rsz_data_types import is_reference_type
-from file_handlers.rsz.utils.rsz_name_helper import RszViewerNameHelper
-from ui.styles import get_color_scheme, get_tree_stylesheet
+lazy from file_handlers.rsz.rsz_array_operations import RszArrayOperations
+lazy from file_handlers.rsz.rsz_handler import RszViewer
+lazy from file_handlers.rsz.rsz_lazy_loading import RszLazyNodeBuilder
+lazy from file_handlers.rsz.rsz_object_operations import RszObjectOperations
+lazy from file_handlers.rsz.rsz_data_types import is_reference_type
+lazy from file_handlers.rsz.utils.rsz_name_helper import RszViewerNameHelper
+lazy from ui.editor_widgets import styled_label
+lazy from ui.qt_timers import call_later
+lazy from ui.styles import current_colors, get_tree_stylesheet
+lazy from utils.number_format import format_display_value
 
 
 class ScnRawInspector(QFrame):
@@ -31,7 +34,7 @@ class ScnRawInspector(QFrame):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(4)
-        self.title = QLabel(self.tr("Raw SCN"), self)
+        self.title = styled_label(self.tr("Raw SCN"), self, heading="panel")
         layout.addWidget(self.title)
 
         self.body = QWidget(self)
@@ -42,14 +45,16 @@ class ScnRawInspector(QFrame):
         self.clear()
 
     def set_record(self, document, scene_object, renderable) -> None:
-        instance_id = scene_object.instance_id if scene_object else renderable.source_component_id.instance_id
+        fields = (scene_object or document.components[renderable.source_component_id]).fields
+        instance_id = next((key for key, value in document.rsz_file.parsed_elements.items() if value is fields), None)
         if (self.viewer is None or self.document_id != document.document_id) and not self._mount(document):
             return
         raw_name = Path((document.source_path or document.document_id).replace("\\", "/")).name
         self.title.setText(self.tr("Raw SCN | {name} | ID {instance_id}").format(
             name=raw_name, instance_id=instance_id
         ))
-        QTimer.singleShot(0, self, lambda iid=instance_id: select_instance_in_tree(getattr(self.viewer, "tree", None), iid, self._instance_indexes))
+        if instance_id is not None:
+            call_later(self, 0, lambda iid=instance_id, key=id(fields): select_instance_in_tree(getattr(self.viewer, "tree", None), iid, self._instance_indexes, key))
 
     def clear(self, text: str | None = None) -> None:
         if text is None:
@@ -58,7 +63,7 @@ class ScnRawInspector(QFrame):
             )
         self._reset()
         self.title.setText(self.tr("Raw SCN"))
-        hint = QLabel(text, self.body)
+        hint = styled_label(text, self.body, tone="muted")
         hint.setWordWrap(True)
         self.body_layout.addWidget(hint)
 
@@ -78,12 +83,12 @@ class ScnRawInspector(QFrame):
         viewer.type_registry = getattr(document.rsz_file, "type_registry", None) or getattr(handler, "type_registry", None)
         viewer.game_version = getattr(document.rsz_file, "game_version", "") or getattr(handler, "game_version", "")
         viewer.show_advanced = False
-        viewer.tree.setStyleSheet(get_tree_stylesheet(get_color_scheme()))
+        viewer.tree.setStyleSheet(get_tree_stylesheet(current_colors()))
         viewer.name_helper = RszViewerNameHelper(viewer.scn, viewer.type_registry)
         viewer.array_operations = RszArrayOperations(viewer)
         viewer.object_operations = RszObjectOperations(viewer)
         viewer.lazy_builder = RszLazyNodeBuilder(viewer)
-        viewer._configure_scene_actions = lambda: None
+        viewer._configure_toolbar = lambda: None
         viewer.modified_changed.connect(lambda changed, doc_id=document.document_id: self._on_viewer_modified(doc_id, changed))
         viewer.populate_tree()
         handler._scene_raw_viewer = viewer
@@ -115,36 +120,49 @@ class ScnRawInspector(QFrame):
                 widget.deleteLater()
 
 
-def select_instance_in_tree(tree, instance_id: int, cache: dict[int, QPersistentModelIndex] | None = None) -> None:
+def select_instance_in_tree(tree, instance_id: int, cache: dict[int, QPersistentModelIndex] | None = None, key: int | None = None) -> None:
     model = tree.model() if tree is not None else None
-    index = QModelIndex(cache.get(instance_id)) if cache and cache.get(instance_id) else QModelIndex()
+    index = QModelIndex(cache.get(key)) if cache and cache.get(key) else QModelIndex()
     if model is None or not (index.isValid() or (index := _find_instance_index(model, instance_id)).isValid()):
         return
     if cache is not None:
-        cache[instance_id] = QPersistentModelIndex(index)
+        cache[key] = QPersistentModelIndex(index)
     parent = index.parent()
     while parent.isValid():
         tree.expand(parent)
         parent = parent.parent()
-    tree.setCurrentIndex(index)
+    tree.selectionModel().setCurrentIndex(index, QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows)
     tree.scrollTo(index)
 
 
-def _find_instance_index(model, instance_id: int, parent=QModelIndex(), visited=None) -> QModelIndex:
-    visited = visited if visited is not None else set()
+def _find_instance_index(model, instance_id: int) -> QModelIndex:
+    """The instance's first node in tree order: of the nodes built so far, else of all (building fields)."""
     needle = f"(ID: {instance_id})"
-    for row in range(model.rowCount(parent)):
-        index = model.index(row, 0, parent)
-        if str(model.data(index) or "") == "Advanced Information":
+    rows = _instance_rows(model.rootItem, instance_id, needle, set(), False) \
+        or _instance_rows(model.rootItem, instance_id, needle, set(), True)
+    index = QModelIndex()
+    for row in rows or ():
+        index = model.index(row, 0, index)
+    return index
+
+
+def _instance_rows(item, instance_id: int, needle: str, visited: set, build: bool) -> list[int] | None:
+    if not (build or item.built):
+        return None
+    for row in range(item.child_count()):
+        child = item.child(row)
+        data = child.data
+        text = format_display_value(data[0] if isinstance(data, (list, tuple)) else data)
+        raw = child.raw or {}
+        if text == "Advanced Information" or raw.get("embedded") or raw.get("embedded_context"):
             continue
-        raw = getattr(index.internalPointer(), "raw", {}) or {}
         obj = raw.get("obj")
         node_id = obj.value if is_reference_type(obj) else raw.get("instance_id")
-        if node_id == instance_id or needle in str(model.data(index) or ""):
-            return index
+        if node_id == instance_id or (node_id is None and needle in text):
+            return [row]
         if node_id is not None and node_id in visited:
             continue
         visited.add(node_id)
-        if (hit := _find_instance_index(model, instance_id, index, visited)).isValid():
-            return hit
-    return QModelIndex()
+        if (rows := _instance_rows(child, instance_id, needle, visited, build)) is not None:
+            return [row, *rows]
+    return None

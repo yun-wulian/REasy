@@ -2,9 +2,9 @@ $UseCurrentPython = $args -contains "-UseCurrentPython"
 $ErrorActionPreference = "Continue"
 Set-Location (Join-Path $PSScriptRoot "..")
 
-$venv = ".venv"
+$venv = ".venv315"
 $py = if ($UseCurrentPython) { "python" } else { Join-Path $venv "Scripts\python.exe" }
-$check = "import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)"
+$check = "import sys; raise SystemExit(sys.version_info[:2] != (3, 15))"
 $pyStamp = Join-Path $venv ".reasy-python.stamp"
 $gdeflateRoot = Join-Path ".cache" "gdeflate"
 $gdeflateSource = Join-Path $gdeflateRoot "GDeflateCore"
@@ -13,6 +13,7 @@ $gdeflateDll = Join-Path $gdeflateRoot "libGDeflate.dll"
 $gdeflateStamp = Join-Path $gdeflateRoot ".reasy-gdeflate.stamp"
 $gdeflateCoreUrl = "https://github.com/yretenai/GDeflateCore.git"
 $gdeflateCoreCommit = "92e065dd0d616a3330cd37d197fc55d3b99a1a2f"
+$msvcRuntime = Join-Path ".cache" "msvc\msvcp140.dll"
 $env:PYTHONNOUSERSITE = "1"
 if (-not $UseCurrentPython) { $env:PATH = "$(Join-Path (Get-Location) "$venv\Scripts");$env:PATH" }
 
@@ -21,17 +22,12 @@ function OK($exe, [string[]] $argv) {
     & $exe @argv | Out-Host
     $LASTEXITCODE -eq 0
 }
-function Clean { if (Test-Path $venv) { Remove-Item -LiteralPath $venv -Recurse -Force } }
 function Create-Venv($exe, [string[]] $prefix) {
     # Prefer the unpacked stdlib so Windows launchers can be copied even when venv is also in pythonXY.zip.
-    $create = "import sys, sysconfig; sys.path.insert(0, sysconfig.get_path('stdlib')); import venv; venv.create(sys.argv[1], system_site_packages=True, **({'scm_ignore_files': {'git'}} if sys.version_info >= (3, 13) else {}))"
-    if (-not (OK $exe ($prefix + @("-c", $create, $venv)))) { Clean; return $false }
-    if (-not (Test-Path $py) -or -not (OK $py @("-c", $check))) { Clean; return $false }
+    $create = "import sys, sysconfig; sys.path.insert(0, sysconfig.get_path('stdlib')); import venv; venv.create(sys.argv[1], scm_ignore_files={'git'})"
+    if (-not (OK $exe ($prefix + @("-c", $create, $venv)))) { return $false }
+    if (-not (Test-Path $py) -or -not (OK $py @("-c", $check))) { return $false }
     return $true
-}
-function Uses-SystemSite {
-    $cfg = Join-Path $venv "pyvenv.cfg"
-    (Test-Path $cfg) -and ((Get-Content $cfg -Raw) -match "include-system-site-packages\s*=\s*true")
 }
 function Fresh($stamp, $inputs, $outputs) {
     if (-not (Test-Path $stamp)) { return $false }
@@ -40,22 +36,16 @@ function Fresh($stamp, $inputs, $outputs) {
     -not (Get-ChildItem $inputs -File -ErrorAction SilentlyContinue | Where-Object LastWriteTimeUtc -gt $t | Select-Object -First 1)
 }
 function Prep {
-    if (-not $UseCurrentPython -and (Fresh $pyStamp @("requirements.txt", "setup.py", "native\*.c", "scripts\compile_qm.py", "resources\i18n\*.ts") @("fast_pakresolve*.pyd", "fast_string_scan*.pyd", "fastmesh*.pyd", "resources\i18n\*.qm"))) { return $true }
-    if (-not $UseCurrentPython -and -not (OK $py @("-m", "ensurepip", "--upgrade"))) { return $false }
-    if (-not $UseCurrentPython -and -not (OK $py @("-m", "pip", "--disable-pip-version-check", "install", "-r", "requirements.txt"))) { return $false }
-    if (-not (OK $py @("setup.py", "build_ext", "--inplace"))) { return $false }
+    $native = @("setup.py", "native\*.c", "native\*.cpp")
+    $pyds = @("fast_pakresolve*.pyd", "fast_string_scan*.pyd", "fastmesh*.pyd", "fastmatpreview*.pyd", "fastdxil*.pyd", "fastdxiltext*.pyd", "fastsurface*.pyd", "fastgraph*.pyd", "fastjcns*.pyd", "fast_path_search*.pyd", "fastsdftex*.pyd", "fastkey*.pyd", "fastaudio*.pyd", "fastwem*.pyd", "fasttexenc*.pyd", "fastglyph*.pyd", "fastefx*.pyd", "fastparticles*.pyd")
+    if (-not $UseCurrentPython -and (Fresh $pyStamp ($native + @("requirements.txt", "scripts\compile_qm.py", "resources\i18n\*.ts")) ($pyds + "resources\i18n\*.qm"))) { return $true }
+    $deps = $UseCurrentPython -or (Fresh $pyStamp @("requirements.txt") @())
+    if (-not $deps -and -not (OK $py @("-m", "ensurepip", "--upgrade"))) { return $false }
+    if (-not $deps -and -not (OK $py @("-m", "pip", "--disable-pip-version-check", "install", "-r", "requirements.txt"))) { return $false }
+    if (($UseCurrentPython -or -not (Fresh $pyStamp $native $pyds)) -and -not (OK $py @("setup.py", "build_ext", "--inplace", "-j", $env:NUMBER_OF_PROCESSORS))) { return $false }
     if (-not (OK $py @("scripts\compile_qm.py"))) { return $false }
     if (-not $UseCurrentPython) { Set-Content $pyStamp (Get-Date).ToUniversalTime().ToString("o") }
     return $true
-}
-function Try-Python($exe, [string[]] $prefix, $name) {
-    Write-Host "Trying $name..."
-    if (-not (OK $exe ($prefix + @("-c", $check)))) { return $false }
-    Clean
-    if (-not (Create-Venv $exe $prefix)) { return $false }
-    if (Prep) { return $true }
-    Clean
-    return $false
 }
 function Find-VsDevCmd {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
@@ -72,6 +62,17 @@ function Find-VsDevCmd {
         if ($candidate) { return $candidate.FullName }
     }
     return $null
+}
+function Copy-MsvcRuntime {
+    $vsDevCmd = Find-VsDevCmd
+    if (-not $vsDevCmd) { Write-Error "Visual Studio C++ Build Tools are required to bundle msvcp140.dll."; return $false }
+    $install = Split-Path (Split-Path (Split-Path $vsDevCmd))
+    $version = Get-Content (Join-Path $install "VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt") -ErrorAction SilentlyContinue | Select-Object -First 1
+    $dll = if ($version) { Get-ChildItem (Join-Path $install "VC\Redist\MSVC\$($version.Trim())\x64\Microsoft.VC*.CRT\msvcp140.dll") -ErrorAction SilentlyContinue | Select-Object -First 1 }
+    if (-not $dll) { Write-Error "msvcp140.dll was not found in the Visual Studio redistributable folder."; return $false }
+    New-Item -ItemType Directory -Force (Split-Path $msvcRuntime) | Out-Null
+    Copy-Item -LiteralPath $dll.FullName -Destination $msvcRuntime -Force
+    return $true
 }
 function Git-InRepo($repo, [string[]] $argv) {
     $repoPath = [IO.Path]::GetFullPath($repo).Replace("\", "/")
@@ -130,18 +131,15 @@ function Build-GDeflate {
     return $true
 }
 
-$ready = ($UseCurrentPython -or ((Test-Path $py) -and (Uses-SystemSite))) -and (OK $py @("-c", $check)) -and (Prep)
-if (-not $ready) {
-    if ($UseCurrentPython) { Write-Error "Python 3.12+ with dependencies is required."; exit 1 }
-    Clean
-    $ready = Try-Python "python" ([string[]]@()) "python"
-    $versions = @()
-    if (-not $ready -and (Get-Command py -ErrorAction SilentlyContinue)) {
-        $versions = & py -0p 2>$null | ForEach-Object { if ($_ -match "^\s*(-V:3(?:\.\d+)?)\b") { $Matches[1] } }
+if (-not $UseCurrentPython -and -not (Test-Path $py)) {
+    if (-not (OK "py" @("-3.15", "-c", $check)) -or -not (Create-Venv "py" @("-3.15"))) {
+        Write-Error "Could not create $venv. Install Python 3.15 and verify 'py -3.15' works."
+        exit 1
     }
-    foreach ($v in $versions) { if (Try-Python "py" ([string[]]@($v)) $v) { $ready = $true; break } }
 }
-if (-not $ready) { Write-Error "Python 3.12+ with pip is required."; exit 1 }
+if (-not (OK $py @("-c", $check))) { Write-Error "$py must use Python 3.15."; exit 1 }
+if (-not (Prep)) { Write-Error "Failed to prepare REasy dependencies or native modules."; exit 1 }
 
 if (-not (Restore-GDeflateNet)) { Write-Error "Failed to initialize or repair the GDeflateNet submodule."; exit 1 }
 if (-not (Build-GDeflate)) { Write-Error "Failed to build libGDeflate.dll from source."; exit 1 }
+if (-not (Copy-MsvcRuntime)) { exit 1 }

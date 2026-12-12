@@ -9,6 +9,9 @@ __pycache__/
 build/
 dist/
 *.spec
+!REasy.spec
+.venv315/
+.venv/
 
 # Local settings, caches and secrets
 settings.json
@@ -16,7 +19,7 @@ settings.json
 .sonar/**
 .vscode/
 secrets
-resources/i18n/REasy_zh-CN.qm
+resources/i18n/*.qm
 
 # Runtime data written by the application
 backups/

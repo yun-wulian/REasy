@@ -153,10 +153,6 @@ class PfbMotionPreviewWidget(QWidget):
         self.playback.set_stop_on_hide(False)
         self.playback.render_requested.connect(self._render)
         self.scene.renderables_changed.connect(self._sync_mesh_targets)
-        self.scene.preview.render_failure.connect(
-            self._on_render_failure,
-            Qt.ConnectionType.QueuedConnection,
-        )
         self._build_ui()
 
     def showEvent(self, event) -> None:
@@ -165,8 +161,7 @@ class PfbMotionPreviewWidget(QWidget):
             QTimer.singleShot(0, self, self.initialize)
 
     def hideEvent(self, event) -> None:
-        if not self.scene.preview.is_fullscreen_transitioning():
-            self.playback.stop()
+        self.playback.stop()
         super().hideEvent(event)
 
     def _build_ui(self) -> None:
@@ -1019,7 +1014,7 @@ class PfbMotionPreviewWidget(QWidget):
 
     def _apply_attachments(self, result: ScnJointAttachmentResult) -> None:
         keys = set(result.matrices)
-        self.scene.preview.set_mesh_draw_transforms(result.matrices)
+        self.scene.preview.update_mesh_transforms(result.matrices, recompute_bounds=False)
         self._active_attachment_keys = keys
         self._sync_animated_visibility_scope()
 
@@ -1036,14 +1031,6 @@ class PfbMotionPreviewWidget(QWidget):
         self._debug_status = message
         self._show_notice(message)
         self._refresh_advanced_info()
-
-    def _on_render_failure(self, message: str) -> None:
-        if not self._cleaned:
-            self._clear_animation(
-                self.tr("Material preview failed: {error}").format(
-                    error=message
-                )
-            )
 
     def _show_notice(self, message: str) -> None:
         self.notice_label.setText(message)

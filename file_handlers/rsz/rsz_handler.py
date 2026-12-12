@@ -1,60 +1,63 @@
-"""
-RSZ file handler and viewer implementation.
-
-This file contains:
-- RszHandler: Main handler for RSZ file loading and management
-- RszViewer: Qt widget for displaying and editing RSZ file contents
-"""
-
 import functools
-from PySide6.QtCore import Signal, QModelIndex, Qt
+import re
+import weakref
+from PySide6.QtCore import QCoreApplication, Signal, QModelIndex, Qt
 from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
+    QLabel,
     QMessageBox,
     QToolButton,
-    QHBoxLayout,
     QMenu,
     QTabWidget,
 )
 
-from utils.enum_manager import EnumManager
-from utils.registry_manager import RegistryManager
-from utils.hex_util import guid_le_to_str
+lazy from utils.enum_manager import EnumManager
+lazy from utils.registry_manager import RegistryManager
+lazy from utils.hex_util import guid_le_to_str
 from ..base_handler import BaseFileHandler
-from file_handlers.rsz.rsz_data_types import (
+lazy from file_handlers.rsz.rsz_data_types import (
     StructData,
     ArrayData,
-    ObjectData,
     UserDataData,
     is_reference_type,
     is_array_type,
 )
-from file_handlers.rsz.pfb_16.pfb_structure import create_pfb16_resource
-from .rsz_file import RszFile, RszInstanceInfo, TypeRegistryValidationError
-from ui.styles import get_color_scheme, get_tree_stylesheet
-from ..pyside.tree_model import DataTreeBuilder
-from ..pyside.tree_core import DeferredChildBuilder
-from ..pyside.tree_widgets import AdvancedTreeView
-from utils.id_manager import IdManager, EmbeddedIdManager
-from .rsz_array_operations import RszArrayOperations
-from .rsz_instance_operations import RszInstanceOperations
-from .utils.rsz_name_helper import RszViewerNameHelper
-from .rsz_object_operations import RszObjectOperations
-from .rsz_array_clipboard import RszArrayClipboard
-from .rsz_gameobject_clipboard import RszGameObjectClipboard
-from .rsz_component_clipboard import RszComponentClipboard
-from .utils.rsz_field_utils import (
+lazy from file_handlers.rsz.pfb_16.pfb_structure import create_pfb16_resource
+lazy from .rsz_file import RszFile, RszInstanceInfo, TypeRegistryValidationError, RszFolderInfo, RszResourceInfo
+lazy from ui.editor_widgets import editor_strip, tool_button
+lazy from ui.highlight_button import HighlightButton
+lazy from ui.styles import current_colors, get_tree_stylesheet
+lazy from ui.qt_timers import call_later
+lazy from ..pyside.tree_model import DataTreeBuilder
+lazy from ..pyside.tree_core import DeferredChildBuilder
+lazy from ..pyside.tree_widgets import AdvancedTreeView
+lazy from utils.id_manager import IdManager, EmbeddedIdManager
+lazy from .rsz_array_operations import RszArrayOperations
+lazy from .rsz_instance_operations import RszInstanceOperations
+lazy from .utils.rsz_name_helper import RszViewerNameHelper
+lazy from .rsz_object_operations import RszObjectOperations
+lazy from .rsz_array_clipboard import RszArrayClipboard
+lazy from .rsz_gameobject_clipboard import RszGameObjectClipboard
+lazy from .rsz_component_clipboard import RszComponentClipboard
+lazy from .utils.rsz_field_utils import (
     create_default_field_value,
     create_field_from_definition,
     iter_field_references,
     shift_references_above_threshold,
 )
-from .utils.rsz_guid_utils import create_guid_data
-from .rsz_lazy_loading import RszLazyNodeBuilder
+lazy from .utils.rsz_guid_utils import create_guid_data
+lazy from .utils.rsz_instance_defaults import apply_instance_defaults
+lazy from .rsz_lazy_loading import RszLazyNodeBuilder
+lazy from file_handlers.motion.character_preview import create_motion_preview
+lazy from file_handlers.strands.pfb_preview import create_pfb_strands_preview
+lazy from .scn_scene_loader import holds_scene
+lazy import ui.scene.scn_scene_workspace as scn_scene_workspace
+lazy from file_handlers.rsz.rsz_embedded_array_operations import RszEmbeddedArrayOperations
 
 ADVANCED_SECTION_TITLE = "Advanced Information"
 DATA_BLOCK_TITLE = "Data Block"
+_ID_LABEL = re.compile(r"\(ID: \d+\)$")
 USERDATA_INFO_TBL_LABEL = "UserData Info Tbl"
 DATA_OFFSET_LABEL = "Data Offset"
 INFO_COUNT_LABEL = "Info Count"
@@ -64,7 +67,6 @@ RESOURCE_INFO_TBL_LABEL = "Resource Info Tbl"
 PARENT_ID_LABEL = "Parent ID"
 
 class RszHandler(BaseFileHandler):
-    """Handler for SCN/PFB/USR files"""
     @staticmethod
     def needs_json_path() -> bool:
         return True
@@ -76,12 +78,12 @@ class RszHandler(BaseFileHandler):
         self._viewer = None
         self._game_version = "RE4"
         self.filepath = ""
-        # RszArrayClipboard is a static class, no instance needed
         self.gameobject_clipboard = None
         self.component_clipboard = None
         self.type_registry = None
         self.auto_resource_management = False
         self.suppress_load_error_dialog = False
+        self._scn_background_handler = False
 
     @property
     def game_version(self):
@@ -89,7 +91,6 @@ class RszHandler(BaseFileHandler):
 
     @game_version.setter 
     def game_version(self, value):
-        """Set game version on handler and all child objects"""
         self._game_version = value
         if self.rsz_file:
             self.rsz_file.game_version = value
@@ -98,7 +99,6 @@ class RszHandler(BaseFileHandler):
 
     @classmethod
     def can_handle(cls, data: bytes) -> bool:
-        """Check if data appears to be an SCN, USR, PFB file"""
         if len(data) < 4:
             return False
         scn_sig = b"SCN\x00"
@@ -107,16 +107,17 @@ class RszHandler(BaseFileHandler):
         return data[:4] in [scn_sig, usr_sig, pfb_sig]
 
     def init_type_registry(self):
-        """Initialize type registry using shared registry manager"""
+        """Kept when already set: a file read on another file's behalf has that file's registry."""
         if hasattr(self, 'app') and self.app:
             json_path = self.app.settings.get("rcol_json_path")
-            if (registry := getattr(self.app, "_rsz_type_registry_override", None)) or json_path:
+            if self.type_registry is None and (
+                    (registry := getattr(self.app, "_rsz_type_registry_override", None)) or json_path):
                 self.type_registry = registry or RegistryManager.instance().get_registry(json_path)
-                if self.type_registry and (self.type_registry.registry.get("metadata", {}).get("complete", False) or self.type_registry.registry.get("metadata", {}).get("resources_identified", False)):
-                    self.auto_resource_management = True
+            metadata = self.type_registry.registry.get("metadata", {}) if self.type_registry else {}
+            if metadata.get("complete", False) or metadata.get("resources_identified", False):
+                self.auto_resource_management = True
 
     def read(self, data: bytes, validate_type_registry: bool = False):
-        """Parse the file data"""
         self.id_manager = IdManager.instance()
         self.suppress_load_error_dialog = False
         self.init_type_registry()
@@ -128,7 +129,7 @@ class RszHandler(BaseFileHandler):
         try:
             self.rsz_file.read(data, validate_type_registry=validate_type_registry)
         except TypeRegistryValidationError as exc:
-            if not self._prompt_validation_continue(exc.issues):
+            if self._scn_background_handler or not self._prompt_validation_continue(exc.issues):
                 self.suppress_load_error_dialog = True
                 raise
             self.rsz_file.read(data, validate_type_registry=False)
@@ -137,7 +138,6 @@ class RszHandler(BaseFileHandler):
         self.component_clipboard = RszComponentClipboard()
 
     def _prompt_validation_continue(self, issues) -> bool:
-        """Show validation details and ask whether parsing should continue."""
         issue_preview = "\n".join(issues[:10])
         more_count = len(issues) - 10
         if more_count > 0:
@@ -177,9 +177,16 @@ class RszHandler(BaseFileHandler):
             QMessageBox.No,
         )
         return reply == QMessageBox.Yes
-        
+
+    @property
+    def _viewer(self):
+        return None if self._viewer_ref is None else self._viewer_ref()
+
+    @_viewer.setter
+    def _viewer(self, viewer):
+        self._viewer_ref = None if viewer is None else weakref.ref(viewer)
+
     def create_viewer(self, *, instance_roots=None):
-        """Create a new viewer instance"""
         viewer = RszViewer()
         viewer.scn = self.rsz_file
         viewer.handler = self
@@ -187,19 +194,15 @@ class RszHandler(BaseFileHandler):
         viewer.game_version = self.game_version
         viewer.show_advanced = self.show_advanced
         viewer.instance_roots = tuple(instance_roots) if instance_roots is not None else None
-        
-        if hasattr(self, 'highlight_manager') and self.highlight_manager:
-            viewer.tree.highlight_manager = self.highlight_manager
 
-        colors = get_color_scheme()
-        viewer.tree.setStyleSheet(get_tree_stylesheet(colors))
+        viewer.tree.setStyleSheet(get_tree_stylesheet(current_colors()))
         viewer._initialize_editor_services()
         viewer.populate_tree()
-        from file_handlers.motion.preview.integration import create_pfb_motion_preview
 
-        motion_preview = create_pfb_motion_preview(self)
-        if motion_preview is not None:
-            viewer.add_preview_tab(motion_preview, viewer.tr("3D"))
+        if (strands := create_pfb_strands_preview(self)) is not None:
+            viewer.add_preview_tab(strands, QCoreApplication.translate("RszViewer", "3D"))
+        if (motions := create_motion_preview(self)) is not None:
+            viewer.add_preview_tab(motions, QCoreApplication.translate("RszViewer", "Motion"))
         from .effect_browser import create_effect_browser
         effect_browser = create_effect_browser(self.rsz_file, viewer, handler=self)
         if effect_browser is not None:
@@ -213,45 +216,37 @@ class RszHandler(BaseFileHandler):
         return viewer
     
     def set_advanced_mode(self, show_advanced):
-        """Set whether to show advanced options"""
         self.show_advanced = show_advanced
         if self._viewer:
             self._viewer.show_advanced = show_advanced
     
     def set_confirmation_prompts(self, confirmation_prompt):
-        """Set whether to show confirmation prompts"""
         self.confirmation_prompt = confirmation_prompt
         if self._viewer:
             self._viewer.confirmation_prompt = confirmation_prompt
     
     def set_game_version(self, version):
-        """Set game version and update all related objects"""
         self.game_version = version  
         if self._viewer:
             self._viewer.game_version = version
 
     def rebuild(self) -> bytes:
-        """Rebuild SCN file data with better error handling"""
         if not self.rsz_file:
             raise ValueError("No SCN file loaded")
         return self.rsz_file.build()
         
     def get_array_clipboard(self):
-        """Get the array clipboard instance"""
         return RszArrayClipboard
     
     def get_component_clipboard(self):
-        """Get the component clipboard instance."""
         if not self.component_clipboard:
             self.component_clipboard = RszComponentClipboard()
         return self.component_clipboard
         
     def copy_gameobject_to_clipboard(self, widget, gameobject_id, embedded_context=None):
-        """Copy a GameObject to clipboard through the handler"""
         return RszGameObjectClipboard.copy_gameobject_to_clipboard(widget, gameobject_id, embedded_context)
         
     def paste_gameobject_from_clipboard(self, viewer=None, parent_id=-1, new_name=None, clipboard_data=None):
-        """Paste a GameObject from clipboard through the handler"""
         actual_viewer = viewer if viewer is not None else self
         
         return RszGameObjectClipboard.paste_gameobject_from_clipboard(
@@ -259,33 +254,26 @@ class RszHandler(BaseFileHandler):
         )
         
     def get_clipboard_data(self, widget):
-        """Get clipboard data through the handler"""
         return self.get_array_clipboard().get_clipboard_data(widget)
     
     def get_gameobject_clipboard_data(self, widget):
-        """Get GameObject clipboard data through the handler"""
         return RszGameObjectClipboard.get_clipboard_data(widget)
         
     def has_gameobject_clipboard_data(self, widget):
-        """Check if GameObject clipboard data exists without loading it"""
         return RszGameObjectClipboard.has_clipboard_data(widget)
     
     def copy_component_to_clipboard(self, widget, component_instance_id):
-        """Copy a component to clipboard through the handler"""
         return self.get_component_clipboard().copy_component_to_clipboard(widget, component_instance_id)
         
     def paste_component_from_clipboard(self, widget, go_instance_id, clipboard_data=None):
-        """Paste a component from clipboard to a GameObject through the handler"""
         return self.get_component_clipboard().paste_component_from_clipboard(
             widget, go_instance_id, clipboard_data
         )
         
     def get_component_clipboard_data(self, widget):
-        """Get component clipboard data through the handler"""
         return self.get_component_clipboard().get_clipboard_data(widget)
         
     def has_component_clipboard_data(self, widget):
-        """Check if component clipboard data exists without loading it"""
         return self.get_component_clipboard().has_clipboard_data(widget)
 
 class RszViewer(QWidget):
@@ -297,6 +285,7 @@ class RszViewer(QWidget):
         self.setObjectName("rszViewer")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._modified = False
+        self._views_refresh_queued = False
         self.scn = RszFile()
         self.handler = None
         self.type_registry = None
@@ -304,6 +293,7 @@ class RszViewer(QWidget):
         self.confirmation_prompt = False
         self._cleanup_pending = False
         self.tree = AdvancedTreeView(self)
+        self.highlight_button = None
         self.scene_button = None
         self._layout = QVBoxLayout(self)
         self._layout.addWidget(self.tree)
@@ -319,7 +309,6 @@ class RszViewer(QWidget):
         self.instance_roots = None
 
     def add_preview_tab(self, widget: QWidget, label: str) -> None:
-        """Add a format preview while keeping this viewer as the RSZ editor."""
         if self._preview_tabs is None:
             self._layout.removeWidget(self.tree)
             self._preview_tabs = QTabWidget(self)
@@ -332,6 +321,12 @@ class RszViewer(QWidget):
         self._preview_tabs.addTab(widget, label)
         self._preview_widgets.append(widget)
 
+    def show_spawned(self, instance: int | None, picks) -> None:
+        for widget in self._preview_widgets:
+            if hasattr(widget, "pick_spawned"):
+                self._preview_tabs.setCurrentWidget(widget)
+                widget.pick_spawned(instance, picks)
+
     def _initialize_editor_services(self):
         """Initialize helpers shared by handler-created and directly loaded viewers."""
         self.name_helper = RszViewerNameHelper(self.scn, self.type_registry)
@@ -340,7 +335,6 @@ class RszViewer(QWidget):
         self.lazy_builder = RszLazyNodeBuilder(self)
 
     def mark_modified(self, changed_obj=None):
-        """Mark the viewer as modified and emit signal"""
         if not self._modified:
             self._modified = True
             self.modified_changed.emit(True)
@@ -349,7 +343,54 @@ class RszViewer(QWidget):
             app = getattr(self.handler, "app", None)
             if app is not None and hasattr(app, "scenes"):
                 app.scenes.mark_stale(self.handler, changed_obj)
+            if changed_obj is None and not self._views_refresh_queued:
+                self._views_refresh_queued = True
+                call_later(self, 0, self._refresh_instance_views)
+
         self.data_changed.emit(changed_obj)
+
+    def _relabel_instances(self, model, item, index, raws):
+        for row, raw in enumerate(raws):
+            child = item._children.get(row) if item is not None else None
+            instance_id = None if raw.get("embedded") else self.handler.id_manager.get_instance_id(raw.get("reasy_id"))
+            if instance_id is not None:
+                raw["instance_id"] = instance_id
+                text = _ID_LABEL.sub(f"(ID: {instance_id})", raw["data"][0])
+                if text != raw["data"][0]:
+                    raw["data"][0] = text
+                    if child is not None:
+                        child_index = model.index(row, 0, index)
+                        if widget := self.tree.indexWidget(child_index):
+                            widget.findChildren(QLabel)[-1].setText(text)
+                        model.dataChanged.emit(child_index, child_index)
+            if child is not None and child.built and child._raw_children:
+                self._relabel_instances(model, child, model.index(row, 0, index), child._raw_children)
+            elif child is None and "deferred_builder" not in raw:
+                self._relabel_instances(model, None, None, raw.get("children", ()))
+
+    def _refresh_instance_views(self):
+        self._views_refresh_queued = False
+        model = self.tree.model()
+        if model is None:
+            return
+        root = model.rootItem
+        for row, raw in enumerate(root._raw_children):
+            section = root.child(row)
+            index = model.index(row, 0)
+            if raw["data"][0] != ADVANCED_SECTION_TITLE:
+                self._relabel_instances(model, section, index, section._raw_children)
+            elif section.built and not self.tree.isExpanded(index):
+                model.removeRows(0, section.child_count(), index)
+                section._deferred_builder.reset()
+                section._children_built = False
+            elif section.built:
+                expanded = {child.data[0] for child in section.children if self.tree.isExpanded(model.getIndexFromItem(child))}
+                model.removeRows(0, section.child_count(), index)
+                model.addChildren(section, [node for node in self._iter_advanced_sections() if node is not None])
+                self.tree.create_widgets_for_children(index)
+                for child in section.children:
+                    if child.data[0] in expanded:
+                        self.tree.expand(model.getIndexFromItem(child))
 
     @property
     def modified(self):
@@ -362,7 +403,6 @@ class RszViewer(QWidget):
             self.modified_changed.emit(value)
 
     def cleanup(self):
-        """Safer cleanup that prevents access to deleted widgets"""
         if self._cleanup_pending:
             return
         self._cleanup_pending = True
@@ -383,7 +423,6 @@ class RszViewer(QWidget):
         self._cleanup_pending = False
 
     def closeEvent(self, event):
-        """Handle cleanup before closing"""
         self.cleanup()
         super().closeEvent(event)
 
@@ -397,42 +436,40 @@ class RszViewer(QWidget):
         print("Populating tree")
         self.tree.setModelData(self._build_tree_data())
         self.embed_forms()
-        self._configure_scene_actions()
+        self._configure_toolbar()
 
-    def _configure_scene_actions(self):
-        if not getattr(self.scn, "is_scn", False):
+    def _configure_toolbar(self):
+        if self.highlight_button is not None:
             return
-        if self.scene_button is not None:
-            return
-        scene_bar = QWidget(self)
-        scene_bar.setObjectName("rszSceneBar")
-        row = QHBoxLayout(scene_bar)
-        row.setContentsMargins(4, 4, 4, 0)
+        toolbar, row = editor_strip(margins=(6, 2, 6, 2))
+        toolbar.setObjectName("rszToolbar")
+        self.highlight_button = HighlightButton(self.tree, toolbar)
+        row.addWidget(self.highlight_button)
         row.addStretch(1)
-        self.scene_button = QToolButton(scene_bar)
-        self.scene_button.setPopupMode(QToolButton.InstantPopup)
-        self.scene_button.setMenu(QMenu(self.scene_button))
-        row.addWidget(self.scene_button)
-        self.layout().insertWidget(0, scene_bar)
+        if holds_scene(self.scn):
+            self.scene_button = tool_button("layers", parent=toolbar)
+            self.scene_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            self.scene_button.setPopupMode(QToolButton.InstantPopup)
+            self.scene_button.setMenu(QMenu(self.scene_button))
+            self.scene_button.menu().aboutToShow.connect(self._populate_scene_button_menu)
+            row.addWidget(self.scene_button)
+        self.layout().insertWidget(0, toolbar)
         self.refresh_scene_button()
+
+    def _scene_source(self):
+        return scn_scene_workspace.scn_source_from_tab(self.handler.app._resolve_tab_from_widget(self))
+
+    def _populate_scene_button_menu(self):
+        if self.handler.app is not None:
+            self.handler.app.scenes.populate_add_to_scene_menu(self.scene_button.menu(), self._scene_source())
 
     def refresh_scene_button(self):
         if self.scene_button is None:
             return
-        menu = self.scene_button.menu()
-        menu.clear()
         self.scene_button.setText(self.tr("Add to Scene"))
-        self.scene_button.setToolTip(self.tr("Add this SCN to a scene"))
-        app = getattr(self.handler, "app", None)
-        if app is None:
-            self.scene_button.setEnabled(False)
-            return
-        from ui.scene.scn_scene_workspace import scn_source_from_tab
-
-        tab = app._resolve_tab_from_widget(self) if hasattr(app, "_resolve_tab_from_widget") else None
-        source = scn_source_from_tab(tab)
-        self.scene_button.setEnabled(app.scenes.can_add_source(source))
-        app.scenes.populate_add_to_scene_menu(menu, source)
+        self.scene_button.setToolTip(self.tr("Add this file to a scene"))
+        scenes = getattr(self.handler.app, "scenes", None)
+        self.scene_button.setEnabled(scenes is not None and scenes.can_add_source(self._scene_source()))
 
     def _find_model_item_by_prefix(self, label_prefix: str):
         model = self.tree.model()
@@ -610,7 +647,6 @@ class RszViewer(QWidget):
         return header_pairs
 
     def _create_header_info(self):
-        """Create Header info section for self.scn.header"""
         header = self.scn.header
         signature = header.signature.decode("ascii", errors="replace").strip("\x00")
 
@@ -652,7 +688,6 @@ class RszViewer(QWidget):
         return DataTreeBuilder.create_data_node("RSZHeader", "")
 
     def _create_resources_info(self):
-        """Create Resources info section for resource string references"""
         node = DataTreeBuilder.create_count_node(
             "Resources", len(self.scn.resource_infos)
         )
@@ -676,7 +711,6 @@ class RszViewer(QWidget):
         return node
 
     def _create_gameobject_ref_infos(self):
-        """Create GameObjectRefInfo section for PFB files"""
         node = DataTreeBuilder.create_count_node(
             "GameObjectRefInfos", len(self.scn.gameobject_ref_infos)
         )
@@ -695,7 +729,6 @@ class RszViewer(QWidget):
         return node
 
     def _create_gameobjects_info(self):
-        """Create GameObjects info section"""
         node = DataTreeBuilder.create_count_node(
             "GameObjects", len(self.scn.gameobjects)
         )
@@ -803,14 +836,12 @@ class RszViewer(QWidget):
 
         for i, rui in enumerate(self.scn.rsz_userdata_infos):
             if is_scn19:
-                # SCN.19 format - use existing user data string or build a descriptive one
                 str_val = self.scn.get_rsz_userdata_string(rui)
                 if not str_val:
                     data_size = getattr(rui, 'data_size', 0)
                     type_id = getattr(rui, 'type_id', 0)
                     str_val = f"Binary UserData (Type: 0x{type_id:08X}, Size: {data_size} bytes)"
             else:
-                # Standard format - check for string offset attribute
                 str_val = ""
                 if hasattr(rui, 'string_offset') and rui.string_offset != 0:
                     str_val = self.scn.get_rsz_userdata_string(rui)
@@ -822,7 +853,6 @@ class RszViewer(QWidget):
         return node
     
     def _create_id_adjustment_map(self, deleted_instance_ids):
-        """Create a mapping of old instance IDs to new instance IDs after deletion"""
         original_instance_count = len(self.scn.instance_infos) + len(deleted_instance_ids)
         return RszInstanceOperations.build_deletion_id_adjustments(
             original_instance_count,
@@ -844,6 +874,7 @@ class RszViewer(QWidget):
                     )
                     root_dict = {
                         "data": [f"{type_name} (ID: {root_instance_id})", ""],
+                        "reasy_id": self.handler.id_manager.register_instance(root_instance_id),
                         "children": [],
                     }
                     fields = self.scn.parsed_elements[root_instance_id]
@@ -882,7 +913,7 @@ class RszViewer(QWidget):
 
             fields = self.scn.parsed_elements.get(go_instance_id)
             if fields is not None:
-                def build_gameobject_settings(go=go, go_dict=go_dict, fields=fields):
+                def build_gameobject_settings(go=go, label=go_dict["data"], fields=fields):
                     children = []
                     if not self.scn.is_pfb:
                         guid_data = create_guid_data(go.guid)
@@ -891,7 +922,7 @@ class RszViewer(QWidget):
                     first_field = True
                     for field_name, field_data in fields.items():
                         if first_field:
-                            field_data.is_gameobject_or_folder_name = go_dict
+                            field_data.is_gameobject_or_folder_name = label
                             first_field = False
                         children.append(self._create_field_dict(field_name, field_data, embedded_context=None))
                     return children
@@ -958,12 +989,12 @@ class RszViewer(QWidget):
             folder_dict["children"].append(settings_node)
             if folder_instance_id in self.scn.parsed_elements:
                 fields = self.scn.parsed_elements[folder_instance_id]
-                def build_folder_settings(folder_dict=folder_dict, fields=fields):
+                def build_folder_settings(label=folder_dict["data"], fields=fields):
                     children = []
                     first_field = True
                     for field_name, field_data in fields.items():
                         if first_field:
-                            field_data.is_gameobject_or_folder_name = folder_dict
+                            field_data.is_gameobject_or_folder_name = label
                             first_field = False
                         children.append(self._create_field_dict(field_name, field_data))
                     return children
@@ -971,7 +1002,7 @@ class RszViewer(QWidget):
                 settings_node["expandable"] = bool(fields)
             processed.add(folder_instance_id)
             folders_folder["children"].append(folder_dict)
-        for id_, (node_dict, parent_id) in nodes.items():
+        for node_dict, parent_id in nodes.values():
             if parent_id in nodes:
                 parent_node_dict, _ = nodes[parent_id]
                 children_node = None
@@ -992,7 +1023,6 @@ class RszViewer(QWidget):
         print("added data block")
 
     def _add_headless_data_block(self, parent_dict):
-        """Build a headless RSZ hierarchy from object-table roots and parsed instance links."""
         nodes = {}
         instance_ids = self.instance_roots if self.instance_roots is not None else range(len(self.scn.instance_infos))
         for instance_id in instance_ids:
@@ -1032,7 +1062,6 @@ class RszViewer(QWidget):
             parent_dict["children"].append(nodes[instance_id])
 
     def _create_field_dict(self, field_name, data_obj, embedded_context=None, use_lazy=True):
-        """Create a dictionary representation of a field for the tree view"""
         builder = getattr(self, "lazy_builder", None)
         if isinstance(data_obj, (StructData, ArrayData)) and builder is None:
             builder = RszLazyNodeBuilder(self)
@@ -1055,34 +1084,29 @@ class RszViewer(QWidget):
         )
 
     def _handle_reference_in_array(self, index, element, embedded_context, domain_id):
-        """Handle object or userdata reference in an array"""
         if not is_reference_type(element):
             raise ValueError("Invalid data object type for reference handling")
         ref_id = element.value
         return self._handle_reference(str(index), ref_id, embedded_context, element)
     
     def _handle_object_reference(self, field_name, data_obj, embedded_context, domain_id):
-        """Handle object or userdata reference"""
         if not is_reference_type(data_obj):
             raise ValueError("Invalid data object type for reference handling")
         ref_id = data_obj.value
         return self._handle_reference(field_name, ref_id, embedded_context, data_obj)
     
     def _handle_reference(self, label, ref_id, embedded_context, data_obj):
-        """Unified reference handling for both array elements and direct object references"""
         if embedded_context:
             return self._handle_embedded_reference(label, ref_id, embedded_context, data_obj)
         else:
             return self._handle_standard_reference(label, ref_id, data_obj)
 
     def _handle_embedded_reference(self, field_name, ref_id, embedded_context, data_obj):
-        """Handle reference in embedded context"""
         if isinstance(data_obj, UserDataData):
             if hasattr(embedded_context, 'embedded_userdata_infos'):
                 for embedded_rui in embedded_context.embedded_userdata_infos:
                     if embedded_rui.instance_id == ref_id:
                         if hasattr(embedded_rui, 'embedded_instances') and embedded_rui.embedded_instances:
-                            # This is a nested embedded RSZ container
                             embedded_rui.parent_userdata_rui = embedded_context
                             return self._create_direct_embedded_usr_node(field_name, embedded_rui)
                         return DataTreeBuilder.create_data_node(
@@ -1102,30 +1126,24 @@ class RszViewer(QWidget):
         if hasattr(embedded_context, 'embedded_instances') and ref_id in embedded_context.embedded_instances:
             return self._create_embedded_instance_node(field_name, ref_id, embedded_context)
         
-        # Generic reference representation
         type_label = "UserData" if isinstance(data_obj, UserDataData) else "Object"
         return DataTreeBuilder.create_data_node(
             f"{field_name}: ({type_label} ID: {ref_id})", "", None, None
         )
 
     def _create_embedded_instance_node(self, field_name, ref_id, embedded_context):
-        """Create node for embedded instance reference"""
         instance_data = embedded_context.embedded_instances[ref_id]
         type_name = self._get_embedded_type_name(ref_id, embedded_context)
         
-        # Special handling for nested embedded userdata
         if isinstance(instance_data, dict) and "embedded_rsz" in instance_data:
-            # This is a reference to another embedded RSZ structure
             nested_rui = instance_data["embedded_rsz"]
             if nested_rui and hasattr(nested_rui, 'embedded_instances') and nested_rui.embedded_instances:
-                # Make sure we preserve the outer domain ID for reference
                 if not hasattr(nested_rui, 'parent_domain_id'):
                     nested_rui.parent_domain_id = getattr(embedded_context, 'instance_id', None)
                 return self._create_direct_embedded_usr_node(field_name, nested_rui)
         
         obj_node = DataTreeBuilder.create_data_node(f"{field_name}: ({type_name})", "")
         
-        # Add all fields from the referenced instance
         if isinstance(instance_data, dict) and "embedded_rsz" not in instance_data:
             for sub_field_name, sub_field_data in instance_data.items():
                 field_node = self._create_field_dict(sub_field_name, sub_field_data, embedded_context)
@@ -1134,10 +1152,6 @@ class RszViewer(QWidget):
         return obj_node
     
     def cycle_guard(func):
-        """
-        Decorator to prevent infinite recursion: if ref_id is already
-        on the current stack, returns a stub leaf immediately.
-        """
         @functools.wraps(func)
         def wrapper(self, field_name, ref_id, *args, **kwargs):
 
@@ -1160,14 +1174,8 @@ class RszViewer(QWidget):
     def _handle_standard_reference(self, field_name, ref_id, data_obj=None):
         scn = self.scn
         
-        # UserData reference
         if ref_id in scn._rsz_userdata_set:
-            try:
-                from file_handlers.rsz.rsz_data_types import UserDataData
-            except Exception:
-                UserDataData = None
-
-            if UserDataData is not None and isinstance(data_obj, UserDataData) and not getattr(self.scn, 'has_embedded_rsz', False):
+            if isinstance(data_obj, UserDataData) and not getattr(self.scn, 'has_embedded_rsz', False):
                 rui = scn._rsz_userdata_dict.get(ref_id)
                 display_value = self.name_helper.get_userdata_display_value(ref_id)
                 try:
@@ -1192,11 +1200,7 @@ class RszViewer(QWidget):
                         f"{field_name}: {display_value}", "", None, None, []
                     )
         
-        try:
-            from file_handlers.rsz.rsz_data_types import UserDataData
-        except Exception:
-            UserDataData = None
-        if (UserDataData is not None and isinstance(data_obj, UserDataData)
+        if (isinstance(data_obj, UserDataData)
             and not getattr(self.scn, 'has_embedded_rsz', False)
             and (ref_id == 0)):
             display_value = getattr(data_obj, 'string', '') or ''
@@ -1204,7 +1208,6 @@ class RszViewer(QWidget):
                 f"{field_name}:", display_value, "UserDataData", data_obj
             )
         
-        # Object reference
         if hasattr(self, 'lazy_builder') and self.lazy_builder:
             return self.lazy_builder.create_lazy_reference_node(
                 field_name, ref_id, "Object", None, data_obj
@@ -1219,51 +1222,47 @@ class RszViewer(QWidget):
         )
             
     def _create_direct_embedded_usr_node(self, field_name, rui):
-        """Display embedded RSZ structure as a direct .user object with proper relationships."""
-        # Get domain ID and prepare structure
         domain_id = getattr(rui, 'instance_id', 0)
         
-        # Create an embedded ID manager for this structure
         if not hasattr(rui, 'id_manager'):
             rui.id_manager = EmbeddedIdManager(domain_id)
         
-        # Clear modified flag so we can track new changes
         rui.modified = False
         
-        # Get root instance and create the root node
         root_instance_id = self._get_root_embedded_instance_id(rui)
         type_name = self._get_embedded_type_name(root_instance_id, rui) if root_instance_id else "UserData"
 
         reference_count = self._count_embedded_rsz_references(rui)
+        colors = current_colors()
         multi_ref_indicator = ""
         if reference_count > 1:
-            multi_ref_indicator = f" <span style='color: #FF00FF;'>(multi-reference: {reference_count})</span>"
+            multi_ref_indicator = (
+                f" <span style='color: {colors['warning']};'>(multi-reference: {reference_count})</span>"
+            )
             rui.reference_count = reference_count
-        root_node = DataTreeBuilder.create_data_node(f"{field_name}: {type_name} <span style='color: #FFFF00;'>(embedded RSZ)</span>{multi_ref_indicator}", "")
+        root_node = DataTreeBuilder.create_data_node(
+            f"{field_name}: {type_name} <span style='color: {colors['info']};'>(embedded RSZ)</span>"
+            f"{multi_ref_indicator}",
+            "",
+        )
         
-        # Build hierarchy if needed
         hierarchy = getattr(rui, 'embedded_instance_hierarchy', None)
         if not hierarchy and hasattr(rui, 'embedded_instances'):
             hierarchy = self._build_embedded_hierarchy(rui.embedded_instances)
         
-        # Skip further processing if embedded_instances doesn't exist or is empty
         if not hasattr(rui, 'embedded_instances') or not rui.embedded_instances:
             return root_node
         
-        # Create all instance nodes with their fields
         nodes = self._create_embedded_instance_nodes(rui, domain_id)
         
-        # Add root instance fields if it exists
         if root_instance_id and root_instance_id != 0 and root_instance_id in rui.embedded_instances:
             self._add_root_instance_fields(root_node, root_instance_id, rui, domain_id)
         
-        # Build the hierarchy relationships between nodes
         self._build_embedded_node_hierarchy(nodes, hierarchy, root_node, root_instance_id, rui)
         
         return root_node
 
     def _count_embedded_rsz_references(self, rui):
-        """Count how many times an embedded RSZ structure is referenced across the file"""
         if hasattr(rui, 'reference_count'):
             return rui.reference_count
             
@@ -1278,30 +1277,25 @@ class RszViewer(QWidget):
         
         reference_count = 0
         
-        for instance_id, fields in self.scn.parsed_elements.items():
+        for fields in self.scn.parsed_elements.values():
             for ref_obj in iter_field_references(fields):
                 if isinstance(ref_obj, UserDataData) and ref_obj.value == rui_id:
                     reference_count += 1
         
         return reference_count        
     def _create_embedded_instance_nodes(self, rui, domain_id):
-        """Create nodes for all instances in an embedded RSZ structure"""
         nodes = {}
         if not hasattr(rui, 'embedded_instances'):
             return nodes
             
         for instance_id, instance_data in rui.embedded_instances.items():
-            # Skip null instance and non-dict instances
             if instance_id == 0 or not isinstance(instance_data, dict) or "embedded_rsz" in instance_data:
                 continue
                 
-            # Use the embedded ID manager to register this instance
             reasy_id = rui.id_manager.register_instance(instance_id)
             
-            # Get type name for this instance
             inst_type_name = self._get_embedded_type_name(instance_id, rui)
             
-            # Create the node
             node_dict = {
                 "data": [f"{inst_type_name} (ID: {instance_id})", ""],
                 "instance_id": instance_id,
@@ -1311,7 +1305,6 @@ class RszViewer(QWidget):
                 "children": [],
             }
             
-            # Add fields to the node
             for field_name, field_data in instance_data.items():
                 if isinstance(field_data, ArrayData):
                     field_data._owning_context = rui
@@ -1327,40 +1320,32 @@ class RszViewer(QWidget):
             
         return nodes
     def _get_root_embedded_instance_id(self, rui):
-        """Get the root instance ID from an embedded RSZ structure"""
         if hasattr(rui, 'embedded_object_table') and rui.embedded_object_table:
             return rui.embedded_object_table[0] if len(rui.embedded_object_table) > 0 else None
         return None
     
     def _add_root_instance_fields(self, root_node, root_instance_id, rui, domain_id):
-        """Add fields from the root instance to the root node"""
         if not hasattr(rui, 'embedded_instances'):
             return
             
         root_data = rui.embedded_instances[root_instance_id]
         if isinstance(root_data, dict):
-            # Register the root instance with the embedded ID manager
             reasy_root_id = rui.id_manager.register_instance(root_instance_id)
             
-            # Update root node with IDs
             root_node["embedded"] = True
             root_node["domain_id"] = domain_id
             root_node["instance_id"] = root_instance_id
             root_node["reasy_id"] = reasy_root_id
             
-            # Add fields
             for field_name, field_data in root_data.items():
                 field_node = self._create_field_dict(field_name, field_data, rui)
                 root_node["children"].append(field_node)
 
     def _build_embedded_node_hierarchy(self, nodes, hierarchy, root_node, root_instance_id, rui):
-        """Build parent-child relationships between nodes"""
-        # Track which nodes have been attached to the tree
         attached = set()
         if root_instance_id:
             attached.add(root_instance_id)
             
-        # Phase 1: Use explicit hierarchy information
         if hierarchy:
             for instance_id, node_dict in nodes.items():
                 if instance_id == root_instance_id:
@@ -1372,7 +1357,6 @@ class RszViewer(QWidget):
                     attached.add(instance_id)
     
     def _get_embedded_type_name(self, instance_id, rui):
-        """Get the type name for an instance in embedded RSZ"""
         type_name = f"Instance[{instance_id}]"
         
         if hasattr(rui, 'embedded_instance_infos') and instance_id < len(rui.embedded_instance_infos):
@@ -1385,7 +1369,6 @@ class RszViewer(QWidget):
         return type_name
 
     def _build_embedded_hierarchy(self, embedded_instances):
-        """Build hierarchy structure from object references in embedded instances"""
         return RszInstanceOperations.build_reference_hierarchy(embedded_instances)
 
     def _count_all_children(self, node_id, hierarchy, visited=None):
@@ -1401,8 +1384,9 @@ class RszViewer(QWidget):
         )
 
     def embed_forms(self):
+        viewer = weakref.ref(self)
         def on_modified(changed_obj=None):
-            self.mark_modified(changed_obj)
+            viewer().mark_modified(changed_obj)
         self.tree.embed_forms(parent_modified_callback=on_modified)
 
     def rebuild(self) -> bytes:
@@ -1416,7 +1400,6 @@ class RszViewer(QWidget):
     def _resolve_array_operations(self, array_data):
         embedded_context = getattr(array_data, '_owning_context', None)
         if embedded_context:
-            from file_handlers.rsz.rsz_embedded_array_operations import RszEmbeddedArrayOperations
             return RszEmbeddedArrayOperations(self), embedded_context
 
         if not self.array_operations:
@@ -1457,32 +1440,25 @@ class RszViewer(QWidget):
         return array_operations.delete_array_element(array_data, element_index)
 
     def create_component_for_gameobject(self, gameobject_instance_id, component_type):
-        """Create a new component on the specified GameObject"""
         return self.object_operations.create_component_for_gameobject(
             gameobject_instance_id, component_type
         )
 
     def delete_component_from_gameobject(self, component_instance_id, owner_go_id=None):
-        """Delete a component from its GameObject"""
         return self.object_operations.delete_component_from_gameobject(
             component_instance_id, owner_go_id
         )
 
     def create_gameobject(self, name, parent_id):
-        """Create a new GameObject with the given name and parent"""
         return self.object_operations.create_gameobject(name, parent_id)
 
     def delete_gameobject(self, gameobject_id):
-        """Delete a GameObject with the given ID"""
         return self.object_operations.delete_gameobject(gameobject_id)
 
     def delete_folder(self, folder_id):
-        """Delete a folder with the given ID"""
         return self.object_operations.delete_folder(folder_id)
 
     def create_scn_folder_object(self):
-        """Create a new RszFolderInfo object for SCN files"""
-        from .rsz_file import RszFolderInfo
         return RszFolderInfo()
 
     def _create_default_field(self, data_class, original_type, is_array=False, field_size=1):
@@ -1572,11 +1548,9 @@ class RszViewer(QWidget):
                 self.scn.object_table[i] = 0
                 
     def _cleanup_userdata_for_instance(self, instance_id):
-        """Clean up UserData related to an instance being removed"""
         rsz_indices_to_remove = []
         rsz_userdata_to_remove = []
         
-        # First, identify which RSZ UserData entries need to be removed
         for i, rui in enumerate(self.scn.rsz_userdata_infos):
             if rui.instance_id == instance_id:
                 rsz_indices_to_remove.append(i)
@@ -1601,13 +1575,11 @@ class RszViewer(QWidget):
                         userdata_infos_to_remove.append(ui)
                         break 
         
-        # Remove from mapping tables
         if instance_id in self.scn._rsz_userdata_dict:
             del self.scn._rsz_userdata_dict[instance_id]
         if instance_id in self.scn._rsz_userdata_set:
             self.scn._rsz_userdata_set.remove(instance_id)
         
-        # Remove string mappings for RSZ UserData being removed
         for rui in rsz_userdata_to_remove:
             if rui in self.scn._rsz_userdata_str_map:
                 del self.scn._rsz_userdata_str_map[rui]
@@ -1681,7 +1653,6 @@ class RszViewer(QWidget):
                 del self.scn._userdata_str_map[ui]
 
     def _initialize_new_instance(self, type_id, type_info):
-        """Create a new instance from type info with proper CRC"""
         if type_id == 0 or not type_info:
             return None
             
@@ -1696,7 +1667,6 @@ class RszViewer(QWidget):
         return new_instance
         
     def _parse_crc_value(self, crc_value):
-        """Parse a CRC value from various formats"""
         if isinstance(crc_value, int):
             return crc_value
 
@@ -1725,6 +1695,7 @@ class RszViewer(QWidget):
                 field_obj._container_context = rui
                 field_obj._container_parent_id = instance_id
                 field_obj._container_field = field_name
+        apply_instance_defaults(fields_dict, type_info)
 
     def _ensure_manual_resource_management(self):
         if self.handler.auto_resource_management:
@@ -1733,7 +1704,6 @@ class RszViewer(QWidget):
             ))
 
     def manage_resource(self, resource_index, new_path):
-        """Update an existing resource path"""
         self._ensure_manual_resource_management()
         
         if resource_index < 0 or resource_index >= len(self.scn.resource_infos):
@@ -1761,7 +1731,6 @@ class RszViewer(QWidget):
         return True
 
     def add_resource(self, path):
-        """Add a new resource path"""
         self._ensure_manual_resource_management()
         
         if not path or not hasattr(self.scn, '_resource_str_map'):
@@ -1774,7 +1743,6 @@ class RszViewer(QWidget):
                 self.scn._pfb16_direct_strings.append(path)
                 print(f"Added '{path}' to _pfb16_direct_strings")
         else:
-            from file_handlers.rsz.rsz_file import RszResourceInfo
             new_res = RszResourceInfo()
             new_res.string_offset = 0
         
@@ -1786,7 +1754,6 @@ class RszViewer(QWidget):
         return resource_index
 
     def delete_resource(self, resource_index):
-        """Delete a resource path"""
         self._ensure_manual_resource_management()
         if resource_index < 0 or resource_index >= len(self.scn.resource_infos):
             return False

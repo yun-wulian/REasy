@@ -7,13 +7,23 @@ from PySide6.QtWidgets import (
     QTreeWidget, QTreeWidgetItem, QWidget, QVBoxLayout
 )
 from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt, Signal
-from PySide6.QtGui import QAction, QBrush, QColor
+lazy from PySide6.QtGui import QBrush, QColor, QGuiApplication
 
 from file_handlers.base_handler import FileHandler as BaseFileHandler
-from file_handlers.uvar import (
-    UVarFile, Variable, TypeKind, UVAR_MAGIC
+lazy from ui.editor_widgets import icon_action
+lazy from ui.icons import line_icon
+lazy from ui.styles import current_colors
+lazy from file_handlers.uvar import (
+    UVarFile, Variable, TypeKind, UVAR_MAGIC, UvarFlags
 )
-from utils.number_format import format_float_sequence, format_full_float
+lazy from utils.number_format import format_float_sequence, format_full_float
+lazy from file_handlers.pyside.uvar_value_dialog import UvarValueEditDialog
+lazy from file_handlers.uvar.uvar_expression import UvarExpression
+lazy from file_handlers.uvar.uvar_node import UvarNode
+lazy from file_handlers.uvar.expression_nodes import expression_parameter_names
+lazy from file_handlers.uvar.node_parameter import FORMATS
+lazy from file_handlers.uvar.uvar_types import NodeConnection, ParamType
+lazy from file_handlers.uvar.node_parameter import NodeParameter
 
 
 _ITEM_COUNT_TEXT = QT_TRANSLATE_NOOP(
@@ -26,7 +36,7 @@ _VARIABLE_COUNT_TEXT = QT_TRANSLATE_NOOP(
     "UvarHandler", "{count} variables"
 )
 _EXPRESSION_LABEL = QT_TRANSLATE_NOOP(
-    "UvarHandler", "🔗 Expression"
+    "UvarHandler", "Expression"
 )
 _EXPRESSION_SUMMARY_TEXT = QT_TRANSLATE_NOOP(
     "UvarHandler", "{nodes} nodes, {relations} relations"
@@ -35,16 +45,16 @@ _OUTPUT_NODE_LABEL = QT_TRANSLATE_NOOP(
     "UvarHandler", "Output Node"
 )
 _NODES_LABEL = QT_TRANSLATE_NOOP(
-    "UvarHandler", "🧩 Nodes"
+    "UvarHandler", "Nodes"
 )
 _NODE_SUMMARY_TEXT = QT_TRANSLATE_NOOP(
     "UvarHandler", "id {id}, {count} params"
 )
 _OUTPUTS_LABEL = QT_TRANSLATE_NOOP(
-    "UvarHandler", "➡️ Outputs"
+    "UvarHandler", "Outputs"
 )
 _INPUTS_LABEL = QT_TRANSLATE_NOOP(
-    "UvarHandler", "⬅️ Inputs"
+    "UvarHandler", "Inputs"
 )
 _EDIT_NAME_TITLE = QT_TRANSLATE_NOOP(
     "UvarHandler", "Edit Name"
@@ -76,6 +86,38 @@ _PARAMETER_VALUE_TITLE = QT_TRANSLATE_NOOP(
 _INVALID_RELATION_TITLE = QT_TRANSLATE_NOOP(
     "UvarHandler", "Invalid Relation"
 )
+_TYPE_LABEL = QT_TRANSLATE_NOOP(
+    "UvarHandler", "Type"
+)
+_ACTIONS_HINT = QT_TRANSLATE_NOOP(
+    "UvarHandler", "Right-click for actions"
+)
+
+_TYPE_ICONS = {
+    "Boolean": "check",
+    "Uint8": "hash", "Uint16": "hash", "Uint32": "hash", "Uint64": "hash",
+    "Int8": "hash", "Int16": "hash", "Int32": "hash", "Int64": "hash",
+    "Float": "hash", "Double": "hash",
+    "String": "text", "C8": "text", "C16": "text", "C32": "text",
+    "Vec2": "axes", "Vec3": "axes", "Vec4": "axes",
+    "Int3": "grid", "Uint3": "grid",
+    "Guid": "key",
+    "Object": "box",
+    "List": "list",
+}
+
+
+def _muted_brush():
+    return QBrush(QColor(current_colors()["text_muted"]))
+
+
+def _subtle_brush():
+    return QBrush(QColor(current_colors()["text_subtle"]))
+
+
+def _set_label(item, icon_name, text):
+    item.setIcon(0, line_icon(icon_name))
+    item.setText(0, text)
 
 
 def _trailing_decimal_digits(value: str) -> str:
@@ -145,147 +187,19 @@ class UvarViewer(QWidget):
         super().__init__(parent)
         self.handler = handler
         self._modified = False
-        
+        self.setObjectName("uvarViewer")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        
+
         self.tree = LazyTreeWidget()
         layout.addWidget(self.tree)
         
         self.tree.setColumnCount(2)
         self.tree.setHeaderLabels([self.tr("Name"), self.tr("Value")])
-        
-        self.tree.setStyleSheet("""
-            QTreeWidget {
-                background-color: #1e1e1e;
-                color: #d4d4d4;
-                border: none;
-                font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
-                font-size: 12px;
-                outline: none;
-            }
-            
-            QTreeWidget::item {
-                padding: 4px;
-                border-bottom: 1px solid #2d2d2d;
-            }
-            
-            QTreeWidget::item:hover {
-                background-color: #2d2d2d;
-            }
-            
-            QTreeWidget::item:selected {
-                background-color: #094771;
-                color: #ffffff;
-            }
-            
-            QTreeWidget::branch:has-siblings:!adjoins-item {
-                border-image: url(none.png) 0;
-            }
-            
-            QTreeWidget::branch:has-siblings:adjoins-item {
-                border-image: url(none.png) 0;
-            }
-            
-            QTreeWidget::branch:!has-children:!has-siblings:adjoins-item {
-                border-image: url(none.png) 0;
-            }
-            
-            QTreeWidget::branch:has-children:!has-siblings:closed,
-            QTreeWidget::branch:closed:has-children:has-siblings {
-                border-image: none;
-                image: none;
-                padding-left: 10px;
-            }
-            
-            QTreeWidget::branch:open:has-children:!has-siblings,
-            QTreeWidget::branch:open:has-children:has-siblings {
-                border-image: none;
-                image: none;
-            }
-            
-            QTreeWidget::branch:has-children:!has-siblings:closed::indicator,
-            QTreeWidget::branch:closed:has-children:has-siblings::indicator {
-                image: none;
-                width: 0px;
-                height: 0px;
-            }
-            
-            QTreeWidget::branch:has-children:!has-siblings:closed::indicator::hover,
-            QTreeWidget::branch:closed:has-children:has-siblings::indicator::hover {
-                border: none;
-            }
-            
-            QTreeWidget::branch:open:has-children:!has-siblings::indicator,
-            QTreeWidget::branch:open:has-children:has-siblings::indicator {
-                image: none;
-                width: 0px;
-                height: 0px;
-            }
-            
-            QHeaderView::section {
-                background-color: #252526;
-                color: #cccccc;
-                padding: 6px;
-                border: none;
-                border-right: 1px solid #3c3c3c;
-                font-weight: bold;
-                font-size: 13px;
-            }
-            
-            QHeaderView::section:last {
-                border-right: none;
-            }
-            
-            QScrollBar:vertical {
-                background-color: #1e1e1e;
-                width: 14px;
-                border: none;
-            }
-            
-            QScrollBar::handle:vertical {
-                background-color: #424242;
-                min-height: 30px;
-                border-radius: 7px;
-                margin: 2px;
-            }
-            
-            QScrollBar::handle:vertical:hover {
-                background-color: #4f4f4f;
-            }
-            
-            QScrollBar::add-line:vertical,
-            QScrollBar::sub-line:vertical {
-                border: none;
-                background: none;
-                height: 0px;
-            }
-            
-            QScrollBar:horizontal {
-                background-color: #1e1e1e;
-                height: 14px;
-                border: none;
-            }
-            
-            QScrollBar::handle:horizontal {
-                background-color: #424242;
-                min-width: 30px;
-                border-radius: 7px;
-                margin: 2px;
-            }
-            
-            QScrollBar::handle:horizontal:hover {
-                background-color: #4f4f4f;
-            }
-            
-            QScrollBar::add-line:horizontal,
-            QScrollBar::sub-line:horizontal {
-                border: none;
-                background: none;
-                width: 0px;
-            }
-        """)
-        
+        # The shared tree sheet sets an item color that would override the per-item type colors.
+        self.tree.setStyleSheet("QTreeWidget { border: none; }")
         self.tree.setColumnWidth(0, 300)
         
     @property
@@ -351,27 +265,28 @@ class UvarHandler(BaseFileHandler):
             header_item = QTreeWidgetItem(parent_item)
         else:
             header_item = QTreeWidgetItem(tree)
-        header_item.setText(0, self.tr("📋 Header"))
+        _set_label(header_item, "info", self.tr("Header"))
         header_item.setText(1, f"Version: {self.uvar_file.header.version}")
-        header_item.setForeground(1, QBrush(QColor("#888888")))
+        header_item.setForeground(1, _muted_brush())
         metadata_map[id(header_item)] = {"type": "header", "file": self.uvar_file}
         
         name_item = QTreeWidgetItem(header_item)
-        name_item.setText(0, self.tr("📝 Name"))
+        _set_label(name_item, "text", self.tr("Name"))
         name_item.setText(1, self.uvar_file.header.name or self.tr("(unnamed)"))
         if not self.uvar_file.header.name:
-            name_item.setForeground(1, QBrush(QColor("#666666")))
+            name_item.setForeground(1, _subtle_brush())
         metadata_map[id(name_item)] = {"type": "file_name", "file": self.uvar_file}
         
         vars_item = QTreeWidgetItem(parent_item or tree)
-        vars_item.setText(0, self.tr("📦 Variables"))
+        _set_label(vars_item, "variable", self.tr("Variables"))
+        vars_item.setToolTip(0, self.tr(_ACTIONS_HINT))
         vars_item.setText(
             1,
             self.tr(_ITEM_COUNT_TEXT).format(
                 count=len(self.uvar_file.variables)
             ),
         )
-        vars_item.setForeground(1, QBrush(QColor("#4EC9B0")))
+        vars_item.setForeground(1, _muted_brush())
         metadata_map[id(vars_item)] = {"type": "variables_section", "file": self.uvar_file}
         
         for i, var in enumerate(self.uvar_file.variables):
@@ -385,27 +300,28 @@ class UvarHandler(BaseFileHandler):
                 
         if self.uvar_file.embedded_uvars:
             embeds_item = QTreeWidgetItem(parent_item or tree)
-            embeds_item.setText(0, self.tr("📁 Embedded Files"))
+            _set_label(embeds_item, "folder", self.tr("Embedded Files"))
+            embeds_item.setToolTip(0, self.tr(_ACTIONS_HINT))
             embeds_item.setText(
                 1,
                 self.tr(_FILE_COUNT_TEXT).format(
                     count=len(self.uvar_file.embedded_uvars)
                 ),
             )
-            embeds_item.setForeground(1, QBrush(QColor("#4EC9B0")))
+            embeds_item.setForeground(1, _muted_brush())
             metadata_map[id(embeds_item)] = {"type": "embedded_section", "file": self.uvar_file}
             
             for i, embed in enumerate(self.uvar_file.embedded_uvars):
                 embed_item = QTreeWidgetItem(embeds_item)
                 embed_name = embed.header.name or f"Embedded_{i}"
-                embed_item.setText(0, f"📄 {embed_name}")
+                _set_label(embed_item, "file", embed_name)
                 embed_item.setText(
                     1,
                     self.tr(_VARIABLE_COUNT_TEXT).format(
                         count=len(embed.variables)
                     ),
                 )
-                embed_item.setForeground(1, QBrush(QColor("#888888")))
+                embed_item.setForeground(1, _muted_brush())
                 metadata_map[id(embed_item)] = {
                     "type": "embedded_file",
                     "file": self.uvar_file,
@@ -414,8 +330,8 @@ class UvarHandler(BaseFileHandler):
                 }
 
                 placeholder = QTreeWidgetItem(embed_item)
-                placeholder.setText(0, self.tr("⏳ Click to expand..."))
-                placeholder.setForeground(0, QBrush(QColor("#666666")))
+                placeholder.setText(0, self.tr("Click to expand..."))
+                placeholder.setForeground(0, _subtle_brush())
                 metadata_map[id(placeholder)] = {
                     "type": "placeholder",
                     "embedded": embed
@@ -423,41 +339,18 @@ class UvarHandler(BaseFileHandler):
                 
         if not self.uvar_file.embedded_uvars:
             embeds_item = QTreeWidgetItem(parent_item or tree)
-            embeds_item.setText(0, self.tr("📁 Embedded Files"))
+            _set_label(embeds_item, "folder", self.tr("Embedded Files"))
+            embeds_item.setToolTip(0, self.tr(_ACTIONS_HINT))
             embeds_item.setText(
                 1, self.tr(_FILE_COUNT_TEXT).format(count=0)
             )
-            embeds_item.setForeground(1, QBrush(QColor("#4EC9B0")))
+            embeds_item.setForeground(1, _muted_brush())
             metadata_map[id(embeds_item)] = {"type": "embedded_section", "file": self.uvar_file}
 
-    def _get_type_icon(self, var_type) -> str:
-        type_icons = {
-            "Boolean": "🔘",
-            "Uint8": "🔢",
-            "Uint16": "🔢",
-            "Uint32": "🔢",
-            "Uint64": "🔢",
-            "Int8": "🔢",
-            "Int16": "🔢",
-            "Int32": "🔢",
-            "Int64": "🔢",
-            "Float": "🔵",
-            "Double": "🔵",
-            "String": "📝",
-            "Vec2": "📐",
-            "Vec3": "📐",
-            "Vec4": "📐",
-            "Int3": "📏",
-            "Uint3": "📏",
-            "Guid": "🔑",
-            "Object": "📦",
-            "List": "📋",
-            "C8": "🔤",
-            "C16": "🔤",
-            "C32": "🔤",
-        }
-        return type_icons.get(var_type.name if hasattr(var_type, 'name') else str(var_type), "❓")
-    
+    def _get_type_icon(self, var_type):
+        name = var_type.name if hasattr(var_type, 'name') else str(var_type)
+        return line_icon(_TYPE_ICONS.get(name, "question"), self._get_type_color(var_type))
+
     def _get_type_color(self, var_type) -> str:
         type_colors = {
             "Boolean": "#569CD6",  # Blue
@@ -489,12 +382,13 @@ class UvarHandler(BaseFileHandler):
     def _populate_embedded_contents(self, parent_item: 'QTreeWidgetItem', embed: UVarFile, metadata_map: Dict):
         if embed.variables:
             vars_item = QTreeWidgetItem(parent_item)
-            vars_item.setText(0, self.tr("📦 Variables"))
+            _set_label(vars_item, "variable", self.tr("Variables"))
+            vars_item.setToolTip(0, self.tr(_ACTIONS_HINT))
             vars_item.setText(
                 1,
                 self.tr(_ITEM_COUNT_TEXT).format(count=len(embed.variables)),
             )
-            vars_item.setForeground(1, QBrush(QColor("#4EC9B0")))
+            vars_item.setForeground(1, _muted_brush())
             metadata_map[id(vars_item)] = {"type": "variables_section", "file": embed}
             
             for i, var in enumerate(embed.variables):
@@ -511,9 +405,8 @@ class UvarHandler(BaseFileHandler):
         """Create a tree item for a variable and populate metadata."""
         var_item = QTreeWidgetItem(parent_item)
 
-        type_icon = self._get_type_icon(var.type)
-        display_name = var.name or f'Variable_{index}'
-        var_item.setText(0, f"{type_icon} {display_name}")
+        var_item.setIcon(0, self._get_type_icon(var.type))
+        var_item.setText(0, var.name or f'Variable_{index}')
         var_item.setText(1, self._format_variable_value(var))
 
         color = self._get_type_color(var.type)
@@ -536,7 +429,7 @@ class UvarHandler(BaseFileHandler):
                 
     def _format_variable_value(self, var: Variable) -> str:
         if var.value is None:
-            return self.tr("∅ (null)")
+            return self.tr("null")
             
         if hasattr(var.value, 'x') and hasattr(var.value, 'y'):
             if hasattr(var.value, 'z'):
@@ -553,7 +446,7 @@ class UvarHandler(BaseFileHandler):
         elif isinstance(var.value, uuid.UUID):
             return str(var.value)
         elif isinstance(var.value, bool):
-            return self.tr("✓ True") if var.value else self.tr("✗ False")
+            return self.tr("True") if var.value else self.tr("False")
         elif isinstance(var.value, float):
             return format_full_float(var.value)
         elif isinstance(var.value, str):
@@ -571,16 +464,16 @@ class UvarHandler(BaseFileHandler):
             
     def _add_variable_details(self, parent: 'QTreeWidgetItem', var: Variable, metadata_map: Dict):
         type_item = QTreeWidgetItem(parent)
-        type_item.setText(0, self.tr("🏷️ Type"))
+        _set_label(type_item, "tag", self.tr(_TYPE_LABEL))
         type_text = f"{var.type.name}"
         if var.flags:
-            type_text += f" [flags: 0x{var.flags:02x}]"
+            type_text += f" [{UvarFlags(var.flags).name}]"
         type_item.setText(1, type_text)
         type_item.setForeground(1, QBrush(QColor("#9CDCFE")))
         metadata_map[id(type_item)] = {"type": "variable_type", "variable": var}
         
         guid_item = QTreeWidgetItem(parent)
-        guid_item.setText(0, "🔑 GUID")
+        _set_label(guid_item, "key", self.tr("GUID"))
         guid_bytes = var.guid.bytes_le
         guid_mem_str = '-'.join([
             guid_bytes[0:4].hex(),
@@ -594,14 +487,15 @@ class UvarHandler(BaseFileHandler):
         metadata_map[id(guid_item)] = {"type": "variable_guid", "variable": var}
         
         hash_item = QTreeWidgetItem(parent)
-        hash_item.setText(0, "#️⃣ Name Hash")
+        _set_label(hash_item, "hash", self.tr("Name Hash"))
         hash_item.setText(1, str(var.name_hash))
         hash_item.setForeground(1, QBrush(QColor("#B5CEA8"))) 
         metadata_map[id(hash_item)] = {"type": "variable_hash", "variable": var}
         
         if var.expression:
             expr_item = QTreeWidgetItem(parent)
-            expr_item.setText(0, self.tr(_EXPRESSION_LABEL))
+            _set_label(expr_item, "graph", self.tr(_EXPRESSION_LABEL))
+            expr_item.setData(0, Qt.UserRole, _EXPRESSION_LABEL)
             expr_item.setText(
                 1,
                 self.tr(_EXPRESSION_SUMMARY_TEXT).format(
@@ -612,28 +506,28 @@ class UvarHandler(BaseFileHandler):
             metadata_map[id(expr_item)] = {"type": "expression", "variable": var}
  
             out_item = QTreeWidgetItem(expr_item)
-            out_item.setText(0, self.tr(_OUTPUT_NODE_LABEL))
-            out_item.setText(1, str(var.expression.output_node_id))
+            _set_label(out_item, "export", self.tr(_OUTPUT_NODE_LABEL))
+            out_item.setText(1, str(var.expression.root))
             out_item.setForeground(1, QBrush(QColor("#B5CEA8")))
             metadata_map[id(out_item)] = {"type": "expression_output_node", "variable": var}
  
             if var.expression.nodes:
                 nodes_group = QTreeWidgetItem(expr_item)
-                nodes_group.setText(0, self.tr(_NODES_LABEL))
+                _set_label(nodes_group, "component", self.tr(_NODES_LABEL))
                 nodes_group.setText(1, str(len(var.expression.nodes)))
-                nodes_group.setForeground(1, QBrush(QColor("#4EC9B0")))
+                nodes_group.setForeground(1, _muted_brush())
                 metadata_map[id(nodes_group)] = {"type": "expression_nodes", "variable": var}
 
                 outputs_by_node = {}
                 inputs_by_node = {}
                 for rel in var.expression.relations:
-                    outputs_by_node.setdefault(rel.src_node, []).append(rel)
-                    inputs_by_node.setdefault(rel.dst_node, []).append(rel)
+                    outputs_by_node.setdefault(rel.output_node, []).append(rel)
+                    inputs_by_node.setdefault(rel.input_node, []).append(rel)
 
                 for idx, node in enumerate(var.expression.nodes):
                     node_item = QTreeWidgetItem(nodes_group)
                     node_label = node.name or f"Node_{idx}"
-                    node_item.setText(0, f"📦 {node_label}")
+                    _set_label(node_item, "box", node_label)
                     node_item.setText(
                         1,
                         self.tr(_NODE_SUMMARY_TEXT).format(
@@ -641,38 +535,40 @@ class UvarHandler(BaseFileHandler):
                             count=len(getattr(node, "parameters", [])),
                         ),
                     )
-                    node_item.setForeground(1, QBrush(QColor("#888888")))
+                    node_item.setForeground(1, _muted_brush())
                     metadata_map[id(node_item)] = {"type": "expression_node", "node": node, "variable": var}
 
                     if getattr(node, 'parameters', None):
                         for p in node.parameters:
                             p_item = QTreeWidgetItem(node_item)
-                            p_item.setText(0, f"🔹 0x{p.name_hash:08x}")
+                            _set_label(p_item, "variable", self._parameter_label(p))
                             p_item.setText(1, f"{p.type.name}: {p.value}")
                             p_item.setForeground(1, QBrush(QColor("#9CDCFE")))
                             metadata_map[id(p_item)] = {"type": "expression_node_param", "param": p, "node": node, "variable": var}
 
-                    outs = outputs_by_node.get(getattr(node, 'node_id', idx), [])
+                    outs = outputs_by_node.get(idx, [])
                     outs_item = QTreeWidgetItem(node_item)
-                    outs_item.setText(0, self.tr(_OUTPUTS_LABEL))
+                    _set_label(outs_item, "arrow_right", self.tr(_OUTPUTS_LABEL))
                     outs_item.setText(1, str(len(outs)))
                     outs_item.setForeground(1, QBrush(QColor("#B5CEA8")))
                     metadata_map[id(outs_item)] = {"type": "expression_node_outputs", "node": node, "variable": var}
                     for rel in outs:
                         rel_item = QTreeWidgetItem(outs_item)
-                        rel_item.setText(0, f"{rel.src_node} [port: {rel.src_port}] → {rel.dst_node} [port: {rel.dst_port}]")
+                        rel_item.setIcon(0, line_icon("link"))
+                        rel_item.setText(0, self._get_relation_label(rel))
                         rel_item.setForeground(0, QBrush(QColor("#B5CEA8")))
                         metadata_map[id(rel_item)] = {"type": "expression_relation", "relation": rel, "variable": var}
 
-                    ins = inputs_by_node.get(getattr(node, 'node_id', idx), [])
+                    ins = inputs_by_node.get(idx, [])
                     ins_item = QTreeWidgetItem(node_item)
-                    ins_item.setText(0, self.tr(_INPUTS_LABEL))
+                    _set_label(ins_item, "arrow_left", self.tr(_INPUTS_LABEL))
                     ins_item.setText(1, str(len(ins)))
                     ins_item.setForeground(1, QBrush(QColor("#B5CEA8")))
                     metadata_map[id(ins_item)] = {"type": "expression_node_inputs", "node": node, "variable": var}
                     for rel in ins:
                         rel_item = QTreeWidgetItem(ins_item)
-                        rel_item.setText(0, f"{rel.src_node} [port: {rel.src_port}] → {rel.dst_node} [port: {rel.dst_port}]")
+                        rel_item.setIcon(0, line_icon("link"))
+                        rel_item.setText(0, self._get_relation_label(rel))
                         rel_item.setForeground(0, QBrush(QColor("#B5CEA8")))
                         metadata_map[id(rel_item)] = {"type": "expression_relation", "relation": rel, "variable": var}
                 
@@ -684,135 +580,76 @@ class UvarHandler(BaseFileHandler):
             
         menu = QMenu(tree)
         meta_type = meta.get("type")
-        
+
+        def add(icon_name, text, slot, danger=False):
+            icon_action(menu, icon_name, text, danger).triggered.connect(slot)
+
         if meta_type == "file_name":
-            action = QAction(self.tr(_EDIT_NAME_TITLE), menu)
-            action.triggered.connect(lambda: self._edit_file_name(tree, item, meta))
-            menu.addAction(action)
-            
+            add("edit", self.tr(_EDIT_NAME_TITLE), lambda: self._edit_file_name(tree, item, meta))
+
         elif meta_type == "variables_section":
-            action = QAction(self.tr("Add Variable"), menu)
-            action.triggered.connect(lambda: self._add_variable(tree, item, meta))
-            menu.addAction(action)
-            
-            action = QAction(self.tr("Add Many Variables"), menu)
-            action.triggered.connect(lambda: self._add_many_variables(tree, item, meta))
-            menu.addAction(action)
-            
+            add("add", self.tr("Add Variable"), lambda: self._add_variable(tree, item, meta))
+            add("add", self.tr("Add Many Variables"), lambda: self._add_many_variables(tree, item, meta))
+
         elif meta_type == "variable":
-            action = QAction(self.tr(_EDIT_NAME_TITLE), menu)
-            action.triggered.connect(lambda: self._edit_variable_name(tree, item, meta))
-            menu.addAction(action)
-            
-            action = QAction(self.tr("Edit Value"), menu)
-            action.triggered.connect(lambda: self._edit_variable_value(tree, item, meta))
-            menu.addAction(action)
-            
-            action = QAction(self.tr("Edit Type"), menu)
-            action.triggered.connect(lambda: self._edit_variable_type(tree, item, meta))
-            menu.addAction(action)
-            
+            add("edit", self.tr(_EDIT_NAME_TITLE), lambda: self._edit_variable_name(tree, item, meta))
+            add("edit", self.tr("Edit Value"), lambda: self._edit_variable_value(tree, item, meta))
+            add("edit", self.tr("Edit Type"), lambda: self._edit_variable_type(tree, item, meta))
             if meta.get("variable") and getattr(meta["variable"], "expression", None) is None:
-                action = QAction(self.tr("Add Expression"), menu)
-                action.triggered.connect(lambda: self._expr_create_expression(tree, item, meta))
-                menu.addAction(action)
-            
+                add("add", self.tr("Add Expression"), lambda: self._expr_create_expression(tree, item, meta))
             menu.addSeparator()
+            add("delete", self.tr("Delete Variable"), lambda: self._delete_variable(tree, item, meta), danger=True)
 
-            action = QAction(self.tr("Delete Variable"), menu)
-            action.triggered.connect(lambda: self._delete_variable(tree, item, meta))
-            menu.addAction(action)
-            
         elif meta_type == "expression":
-            action = QAction(self.tr("Add Node"), menu)
-            action.triggered.connect(lambda: self._expr_add_node(tree, item, meta))
-            menu.addAction(action)
-
-            action = QAction(self.tr(_ADD_RELATION_TITLE), menu)
-            action.triggered.connect(lambda: self._expr_add_relation(tree, item, meta))
-            menu.addAction(action)
-
-            action = QAction(self.tr(_SET_OUTPUT_NODE_TITLE), menu)
-            action.triggered.connect(lambda: self._expr_set_output_node(tree, item, meta))
-            menu.addAction(action)
-
-            action = QAction(self.tr("Remove Expression"), menu)
-            action.triggered.connect(lambda: self._expr_remove_expression(tree, item, meta))
-            menu.addAction(action)
+            add("add", self.tr("Add Node"), lambda: self._expr_add_node(tree, item, meta))
+            add("add", self.tr(_ADD_RELATION_TITLE), lambda: self._expr_add_relation(tree, item, meta))
+            add("edit", self.tr(_SET_OUTPUT_NODE_TITLE), lambda: self._expr_set_output_node(tree, item, meta))
+            menu.addSeparator()
+            add(
+                "delete", self.tr("Remove Expression"), lambda: self._expr_remove_expression(tree, item, meta),
+                danger=True,
+            )
 
         elif meta_type == "expression_node":
-            action = QAction(self.tr("Rename Node"), menu)
-            action.triggered.connect(lambda: self._expr_rename_node(tree, item, meta))
-            menu.addAction(action)
-
-            action = QAction(self.tr("Change Node Id"), menu)
-            action.triggered.connect(lambda: self._expr_change_node_id(tree, item, meta))
-            menu.addAction(action)
-
-            action = QAction(self.tr("Add Parameter"), menu)
-            action.triggered.connect(lambda: self._expr_add_param(tree, item, meta))
-            menu.addAction(action)
-
-            action = QAction(self.tr("Delete Node"), menu)
-            action.triggered.connect(lambda: self._expr_delete_node(tree, item, meta))
-            menu.addAction(action)
+            add("edit", self.tr("Rename Node"), lambda: self._expr_rename_node(tree, item, meta))
+            add("edit", self.tr("Change Node Id"), lambda: self._expr_change_node_id(tree, item, meta))
+            add("add", self.tr("Add Parameter"), lambda: self._expr_add_param(tree, item, meta))
+            menu.addSeparator()
+            add("delete", self.tr("Delete Node"), lambda: self._expr_delete_node(tree, item, meta), danger=True)
 
         elif meta_type == "expression_node_param":
-            action = QAction(self.tr(_EDIT_PARAMETER_TITLE), menu)
-            action.triggered.connect(lambda: self._expr_edit_param(tree, item, meta))
-            menu.addAction(action)
-
-            action = QAction(self.tr("Change Name Hash"), menu)
-            action.triggered.connect(lambda: self._expr_change_param_namehash(tree, item, meta))
-            menu.addAction(action)
-
-            action = QAction(self.tr("Delete Parameter"), menu)
-            action.triggered.connect(lambda: self._expr_delete_param(tree, item, meta))
-            menu.addAction(action)
+            add("edit", self.tr(_EDIT_PARAMETER_TITLE), lambda: self._expr_edit_param(tree, item, meta))
+            add("edit", self.tr("Change Name Hash"), lambda: self._expr_change_param_namehash(tree, item, meta))
+            menu.addSeparator()
+            add("delete", self.tr("Delete Parameter"), lambda: self._expr_delete_param(tree, item, meta), danger=True)
 
         elif meta_type == "expression_relation":
-            action = QAction(self.tr(_EDIT_RELATION_TITLE), menu)
-            action.triggered.connect(lambda: self._expr_edit_relation(tree, item, meta))
-            menu.addAction(action)
-
-            action = QAction(self.tr("Delete Relation"), menu)
-            action.triggered.connect(lambda: self._expr_delete_relation(tree, item, meta))
-            menu.addAction(action)
+            add("edit", self.tr(_EDIT_RELATION_TITLE), lambda: self._expr_edit_relation(tree, item, meta))
+            menu.addSeparator()
+            add("delete", self.tr("Delete Relation"), lambda: self._expr_delete_relation(tree, item, meta), danger=True)
 
         elif meta_type == "expression_output_node":
-            action = QAction(self.tr(_SET_OUTPUT_NODE_TITLE), menu)
-            action.triggered.connect(lambda: self._expr_set_output_node(tree, item, meta))
-            menu.addAction(action)
+            add("edit", self.tr(_SET_OUTPUT_NODE_TITLE), lambda: self._expr_set_output_node(tree, item, meta))
 
         elif meta_type == "embedded_section":
-            action = QAction(self.tr("Add Embedded File"), menu)
-            action.triggered.connect(lambda: self._add_embedded_file(tree, item, meta))
-            menu.addAction(action)
+            add("add", self.tr("Add Embedded File"), lambda: self._add_embedded_file(tree, item, meta))
 
         elif meta_type == "embedded_file":
-            action = QAction(self.tr("Delete Embedded File"), menu)
-            action.triggered.connect(lambda: self._delete_embedded_file(tree, item, meta))
-            menu.addAction(action)
+            add(
+                "delete", self.tr("Delete Embedded File"), lambda: self._delete_embedded_file(tree, item, meta),
+                danger=True,
+            )
 
         elif meta_type == "variable_guid":
-            action = QAction(self.tr("Copy GUID"), menu)
-            action.triggered.connect(lambda: self._copy_to_clipboard(item.text(1)))
-            menu.addAction(action)
+            add("copy", self.tr("Copy GUID"), lambda: self._copy_to_clipboard(item.text(1)))
+            add("wand", self.tr("Generate New GUID"), lambda: self._generate_new_guid(tree, item, meta))
 
-            action = QAction(self.tr("Generate New GUID"), menu)
-            action.triggered.connect(lambda: self._generate_new_guid(tree, item, meta))
-            menu.addAction(action)
-            
         elif meta_type == "variable_hash":
-            action = QAction(self.tr("Copy Name Hash"), menu)
-            action.triggered.connect(lambda: self._copy_to_clipboard(item.text(1)))
-            menu.addAction(action)
-            
+            add("copy", self.tr("Copy Name Hash"), lambda: self._copy_to_clipboard(item.text(1)))
+
         elif meta_type == "variable_type":
-            action = QAction(self.tr("Change Type"), menu)
-            action.triggered.connect(lambda: self._edit_variable_type(tree, item, meta))
-            menu.addAction(action)
-            
+            add("edit", self.tr("Change Type"), lambda: self._edit_variable_type(tree, item, meta))
+
         return menu if menu.actions() else None
         
     def update_strings(self):
@@ -993,8 +830,6 @@ class UvarHandler(BaseFileHandler):
             self.modified = True
             
     def _edit_variable_value(self, tree: QTreeWidget, item: QTreeWidgetItem, meta: Dict):
-        from file_handlers.pyside.uvar_value_dialog import UvarValueEditDialog
-        
         file = meta.get("file")
         var_index = meta.get("index")
         
@@ -1064,8 +899,8 @@ class UvarHandler(BaseFileHandler):
                     return
                 
                 if var_item:
-                    type_icon = self._get_type_icon(var.type)
-                    var_item.setText(0, f"{type_icon} {var.name or f'Variable_{meta.get("index", 0)}'}")
+                    var_item.setIcon(0, self._get_type_icon(var.type))
+                    var_item.setText(0, var.name or f'Variable_{meta.get("index", 0)}')
                     var_item.setText(1, self._format_variable_value(var))
                     
                     color = self._get_type_color(var.type)
@@ -1076,7 +911,7 @@ class UvarHandler(BaseFileHandler):
                     else:
                         for i in range(var_item.childCount()):
                             child = var_item.child(i)
-                            if child.text(0) == self.tr("🏷️ Type"):
+                            if child.text(0) == self.tr(_TYPE_LABEL):
                                 child.setText(1, f"{var.type.name}")
                                 break
                     
@@ -1135,7 +970,6 @@ class UvarHandler(BaseFileHandler):
                 )
             
     def _copy_to_clipboard(self, text: str):
-        from PySide6.QtGui import QGuiApplication
         clipboard = QGuiApplication.clipboard()
         clipboard.setText(text)
         
@@ -1169,19 +1003,18 @@ class UvarHandler(BaseFileHandler):
         )
         if not ok:
             return
-        from file_handlers.uvar.uvar_file import UVarFile as _UVarFile
-        new_embed = _UVarFile()
+        new_embed = UVarFile()
         new_embed.is_embedded = True
         new_embed.header.version = main_file.header.version
         new_embed.header.magic = main_file.header.magic
         new_embed.header.name = name
         main_file.embedded_uvars.append(new_embed)
         embed_item = QTreeWidgetItem(item)
-        embed_item.setText(0, f"📄 {name}")
+        _set_label(embed_item, "file", name)
         embed_item.setText(
             1, self.tr(_VARIABLE_COUNT_TEXT).format(count=0)
         )
-        embed_item.setForeground(1, QBrush(QColor("#888888")))
+        embed_item.setForeground(1, _muted_brush())
         if hasattr(tree, '_metadata_map'):
             tree._metadata_map[id(embed_item)] = {
                 "type": "embedded_file",
@@ -1190,8 +1023,8 @@ class UvarHandler(BaseFileHandler):
                 "index": len(main_file.embedded_uvars) - 1
             }
             placeholder = QTreeWidgetItem(embed_item)
-            placeholder.setText(0, self.tr("⏳ Click to expand..."))
-            placeholder.setForeground(0, QBrush(QColor("#666666")))
+            placeholder.setText(0, self.tr("Click to expand..."))
+            placeholder.setForeground(0, _subtle_brush())
             tree._metadata_map[id(placeholder)] = {"type": "placeholder", "embedded": new_embed}
         item.setText(
             1,
@@ -1251,13 +1084,13 @@ class UvarHandler(BaseFileHandler):
 
     def _find_parent_expr_item(self, item: 'QTreeWidgetItem') -> 'QTreeWidgetItem':
         cur = item
-        while cur and cur.text(0) != self.tr(_EXPRESSION_LABEL):
+        # Matched by role: a node may carry the same name as the label.
+        while cur and cur.data(0, Qt.UserRole) != _EXPRESSION_LABEL:
             cur = cur.parent()
         return cur
 
     def _get_expr(self, variable):
         if variable.expression is None:
-            from file_handlers.uvar.uvar_expression import UvarExpression
             variable.expression = UvarExpression()
         return variable.expression
 
@@ -1266,7 +1099,8 @@ class UvarHandler(BaseFileHandler):
         var = meta["variable"]
         expr = self._get_expr(var)
         expr_item = QTreeWidgetItem(item)
-        expr_item.setText(0, self.tr(_EXPRESSION_LABEL))
+        _set_label(expr_item, "graph", self.tr(_EXPRESSION_LABEL))
+        expr_item.setData(0, Qt.UserRole, _EXPRESSION_LABEL)
         expr_item.setText(
             1,
             self.tr(_EXPRESSION_SUMMARY_TEXT).format(
@@ -1277,8 +1111,8 @@ class UvarHandler(BaseFileHandler):
         if hasattr(tree, '_metadata_map'):
             tree._metadata_map[id(expr_item)] = {"type": "expression", "variable": var}
         out_item = QTreeWidgetItem(expr_item)
-        out_item.setText(0, self.tr(_OUTPUT_NODE_LABEL))
-        out_item.setText(1, str(expr.output_node_id))
+        _set_label(out_item, "export", self.tr(_OUTPUT_NODE_LABEL))
+        out_item.setText(1, str(expr.root))
         out_item.setForeground(1, QBrush(QColor("#B5CEA8")))
         if hasattr(tree, '_metadata_map'):
             tree._metadata_map[id(out_item)] = {"type": "expression_output_node", "variable": var}
@@ -1295,7 +1129,7 @@ class UvarHandler(BaseFileHandler):
     def _update_output_node_label(self, expr_item: 'QTreeWidgetItem', expr):
         out_item = self._find_output_node_item(expr_item)
         if out_item is not None:
-            out_item.setText(1, str(expr.output_node_id))
+            out_item.setText(1, str(expr.root))
 
     def _expr_set_output_node(self, tree: 'QTreeWidget', item: 'QTreeWidgetItem', meta: Dict):
         var = meta["variable"]
@@ -1312,13 +1146,13 @@ class UvarHandler(BaseFileHandler):
             tree,
             self.tr(_SET_OUTPUT_NODE_TITLE),
             self.tr(_NODE_ID_PROMPT),
-            expr.output_node_id,
+            expr.root,
             0,
             max_id,
         )
         if not ok:
             return
-        expr.output_node_id = value
+        expr.root = value
         expr_item = self._find_parent_expr_item(item)
         if expr_item:
             self._update_output_node_label(expr_item, expr)
@@ -1337,15 +1171,12 @@ class UvarHandler(BaseFileHandler):
     def _expr_add_node(self, tree: 'QTreeWidget', item: 'QTreeWidgetItem', meta: Dict):
         var = meta["variable"]
         expr = self._get_expr(var)
-        from file_handlers.uvar.uvar_node import UvarNode
         node = UvarNode()
         name, ok = QInputDialog.getText(tree, self.tr("Add Node"), self.tr("Node name:"))
         if not ok:
             return
         node.name = name
         node.node_id = len(expr.nodes)
-        node.ukn_offset = 0
-        node.ukn_count = 0
         expr.nodes.append(node)
         expr_item = self._find_parent_expr_item(item)
         if expr_item:
@@ -1357,33 +1188,33 @@ class UvarHandler(BaseFileHandler):
                     break
             if nodes_group is None:
                 nodes_group = QTreeWidgetItem(expr_item)
-                nodes_group.setText(0, self.tr(_NODES_LABEL))
-                nodes_group.setForeground(1, QBrush(QColor("#4EC9B0")))
+                _set_label(nodes_group, "component", self.tr(_NODES_LABEL))
+                nodes_group.setForeground(1, _muted_brush())
                 if hasattr(tree, '_metadata_map'):
                     tree._metadata_map[id(nodes_group)] = {"type": "expression_nodes", "variable": var}
 
             node_item = QTreeWidgetItem(nodes_group)
-            node_item.setText(0, f"📦 {node.name or f'Node_{node.node_id}'}")
+            _set_label(node_item, "box", node.name or f'Node_{node.node_id}')
             node_item.setText(
                 1,
                 self.tr(_NODE_SUMMARY_TEXT).format(
                     id=node.node_id, count=0
                 ),
             )
-            node_item.setForeground(1, QBrush(QColor("#888888")))
+            node_item.setForeground(1, _muted_brush())
 
             if hasattr(tree, '_metadata_map'):
                 tree._metadata_map[id(node_item)] = {"type": "expression_node", "node": node, "variable": var}
 
             outs_item = QTreeWidgetItem(node_item)
-            outs_item.setText(0, self.tr(_OUTPUTS_LABEL))
+            _set_label(outs_item, "arrow_right", self.tr(_OUTPUTS_LABEL))
             outs_item.setText(1, "0")
             outs_item.setForeground(1, QBrush(QColor("#B5CEA8")))
             if hasattr(tree, '_metadata_map'):
                 tree._metadata_map[id(outs_item)] = {"type": "expression_node_outputs", "node": node, "variable": var}
 
             ins_item = QTreeWidgetItem(node_item)
-            ins_item.setText(0, self.tr(_INPUTS_LABEL))
+            _set_label(ins_item, "arrow_left", self.tr(_INPUTS_LABEL))
             ins_item.setText(1, "0")
             ins_item.setForeground(1, QBrush(QColor("#B5CEA8")))
             if hasattr(tree, '_metadata_map'):
@@ -1399,22 +1230,22 @@ class UvarHandler(BaseFileHandler):
         var = meta["variable"]
         node = meta["node"]
         expr = self._get_expr(var)
-        deleted_id = node.node_id
+        deleted_id = expr.nodes.index(node)
         expr_item = self._find_parent_expr_item(item)
         if expr_item:
-            to_remove = [r for r in expr.relations if r.src_node == deleted_id or r.dst_node == deleted_id]
+            to_remove = [r for r in expr.relations if deleted_id in (r.input_node, r.output_node)]
             for rel in to_remove:
                 self._expr_remove_relation_ui(tree, expr_item, var, rel)
-        expr.relations = [r for r in expr.relations if r.src_node != deleted_id and r.dst_node != deleted_id]
+        expr.relations = [r for r in expr.relations if deleted_id not in (r.input_node, r.output_node)]
         expr.nodes = [n for n in expr.nodes if n is not node]
         for i, n in enumerate(expr.nodes):
             n.node_id = i
         for r in expr.relations:
-            if r.src_node > deleted_id:
-                r.src_node -= 1
-            if r.dst_node > deleted_id:
-                r.dst_node -= 1
-        if expr.output_node_id == deleted_id:
+            if r.input_node > deleted_id:
+                r.input_node -= 1
+            if r.output_node > deleted_id:
+                r.output_node -= 1
+        if expr.root == deleted_id:
             if expr.nodes:
                 value, ok = QInputDialog.getInt(
                     tree,
@@ -1426,11 +1257,11 @@ class UvarHandler(BaseFileHandler):
                 )
                 if not ok:
                     value = 0
-                expr.output_node_id = value
+                expr.root = value
             else:
-                expr.output_node_id = 0
-        elif expr.output_node_id > deleted_id:
-            expr.output_node_id -= 1
+                expr.root = 0
+        elif expr.root > deleted_id:
+            expr.root -= 1
         if expr_item:
             self._update_output_node_label(expr_item, expr)
             nodes_group = self._find_nodes_group(expr_item)
@@ -1466,13 +1297,11 @@ class UvarHandler(BaseFileHandler):
         if not ok:
             return
         node.name = name
-        item.setText(0, f"📦 {name}")
+        item.setText(0, name)
         self._refresh_tree(tree)
 
     def _expr_change_node_id(self, tree: 'QTreeWidget', item: 'QTreeWidgetItem', meta: Dict):
-        var = meta["variable"]
         node = meta["node"]
-        expr = self._get_expr(var)
         new_id, ok = QInputDialog.getInt(
             tree,
             self.tr("Change Node Id"),
@@ -1483,24 +1312,18 @@ class UvarHandler(BaseFileHandler):
         )
         if not ok:
             return
-        for r in expr.relations:
-            if r.src_node == node.node_id:
-                r.src_node = new_id
-            if r.dst_node == node.node_id:
-                r.dst_node = new_id
         node.node_id = new_id
         self._refresh_tree(tree)
 
     def _expr_add_param(self, tree: 'QTreeWidget', item: 'QTreeWidgetItem', meta: Dict):
         node = meta["node"]
-        from file_handlers.uvar.uvar_types import NodeValueType
-        types = [t.name for t in NodeValueType]
+        types = [t.name for t in (*FORMATS, ParamType.Guid)]
         type_name, ok = QInputDialog.getItem(
             tree, self.tr("Add Parameter"), self.tr("Type:"), types, 0, False
         )
         if not ok:
             return
-        t = NodeValueType[type_name]
+        t = ParamType[type_name]
         name_hash_str, ok = QInputDialog.getText(
             tree,
             self.tr("Parameter Name Hash"),
@@ -1515,14 +1338,14 @@ class UvarHandler(BaseFileHandler):
             QMessageBox.warning(tree, self.tr("Invalid"), self.tr("Invalid hex value"))
             return
         value = None
-        if t == NodeValueType.Int32:
+        if t == ParamType.S32:
             v, ok = QInputDialog.getInt(
                 tree, self.tr(_PARAMETER_VALUE_TITLE), "Int32:", 0
             )
             if not ok: 
                 return
             value = v
-        elif t == NodeValueType.UInt32Maybe:
+        elif t == ParamType.U32:
             v, ok = QInputDialog.getInt(
                 tree,
                 self.tr(_PARAMETER_VALUE_TITLE),
@@ -1534,14 +1357,14 @@ class UvarHandler(BaseFileHandler):
             if not ok: 
                 return
             value = v
-        elif t == NodeValueType.Single:
+        elif t == ParamType.F32:
             v, ok = QInputDialog.getDouble(
                 tree, self.tr(_PARAMETER_VALUE_TITLE), "Float:", 0.0
             )
             if not ok: 
                 return
             value = v
-        elif t == NodeValueType.Guid:
+        elif t == ParamType.Guid:
             v, ok = QInputDialog.getText(
                 tree,
                 self.tr(_PARAMETER_VALUE_TITLE),
@@ -1550,20 +1373,18 @@ class UvarHandler(BaseFileHandler):
             )
             if not ok: 
                 return
-            import uuid
             try:
                 value = uuid.UUID(v)
             except Exception:
                 QMessageBox.warning(tree, self.tr("Invalid"), self.tr("Invalid GUID"))
                 return
-        from file_handlers.uvar.node_parameter import NodeParameter
         p = NodeParameter()
         p.name_hash = name_hash
         p.type = t
         p.value = value
         node.parameters.append(p)
         p_item = QTreeWidgetItem(item)
-        p_item.setText(0, f"🔹 0x{p.name_hash:08x}")
+        _set_label(p_item, "variable", self._parameter_label(p))
         p_item.setText(1, f"{p.type.name}: {p.value}")
         if hasattr(tree, '_metadata_map'):
             tree._metadata_map[id(p_item)] = {"type": "expression_node_param", "param": p, "node": node, "variable": meta["variable"]}
@@ -1577,8 +1398,7 @@ class UvarHandler(BaseFileHandler):
 
     def _expr_edit_param(self, tree: 'QTreeWidget', item: 'QTreeWidgetItem', meta: Dict):
         p = meta["param"]
-        from file_handlers.uvar.uvar_types import NodeValueType
-        if p.type == NodeValueType.Int32:
+        if p.type == ParamType.S32:
             v, ok = QInputDialog.getInt(
                 tree,
                 self.tr(_EDIT_PARAMETER_TITLE),
@@ -1587,7 +1407,7 @@ class UvarHandler(BaseFileHandler):
             )
             if ok: 
                 p.value = v
-        elif p.type == NodeValueType.UInt32Maybe:
+        elif p.type == ParamType.U32:
             v, ok = QInputDialog.getInt(
                 tree,
                 self.tr(_EDIT_PARAMETER_TITLE),
@@ -1598,7 +1418,7 @@ class UvarHandler(BaseFileHandler):
             )
             if ok: 
                 p.value = v
-        elif p.type == NodeValueType.Single:
+        elif p.type == ParamType.F32:
             v, ok = QInputDialog.getDouble(
                 tree,
                 self.tr(_EDIT_PARAMETER_TITLE),
@@ -1607,7 +1427,7 @@ class UvarHandler(BaseFileHandler):
             )
             if ok: 
                 p.value = v
-        elif p.type == NodeValueType.Guid:
+        elif p.type == ParamType.Guid:
             v, ok = QInputDialog.getText(
                 tree,
                 self.tr(_EDIT_PARAMETER_TITLE),
@@ -1615,7 +1435,6 @@ class UvarHandler(BaseFileHandler):
                 text=str(p.value) if p.value else "00000000-0000-0000-0000-000000000000",
             )
             if ok:
-                import uuid
                 try:
                     p.value = uuid.UUID(v)
                 except Exception:
@@ -1656,7 +1475,7 @@ class UvarHandler(BaseFileHandler):
             QMessageBox.warning(tree, self.tr("Invalid"), self.tr("Invalid hex value"))
             return
         p.name_hash = new_hash
-        item.setText(0, f"🔹 0x{p.name_hash:08x}")
+        item.setText(0, self._parameter_label(p))
         self._refresh_tree(tree)
 
     def _expr_add_relation(self, tree: 'QTreeWidget', item: 'QTreeWidgetItem', meta: Dict):
@@ -1694,8 +1513,7 @@ class UvarHandler(BaseFileHandler):
         )
         if not ok: 
             return
-        existing_ids = {n.node_id for n in expr.nodes}
-        if sn not in existing_ids or dn not in existing_ids:
+        if not (0 <= sn < len(expr.nodes) and 0 <= dn < len(expr.nodes)):
             QMessageBox.warning(
                 tree,
                 self.tr(_INVALID_RELATION_TITLE),
@@ -1709,8 +1527,7 @@ class UvarHandler(BaseFileHandler):
                 self.tr("Self-connections are not allowed."),
             )
             return
-        from file_handlers.uvar.uvar_types import NodeConnection
-        rel = NodeConnection(src_node=sn, src_port=sp, dst_node=dn, dst_port=dp)
+        rel = NodeConnection(input_node=dn, input_pin=dp, output_node=sn, output_pin=sp)
         expr.relations.append(rel)
         expr_item = self._find_parent_expr_item(item)
         if expr_item:
@@ -1724,7 +1541,7 @@ class UvarHandler(BaseFileHandler):
             tree,
             self.tr(_EDIT_RELATION_TITLE),
             self.tr("Source node id:"),
-            rel.src_node,
+            rel.output_node,
         )
         if not ok:
             return
@@ -1732,7 +1549,7 @@ class UvarHandler(BaseFileHandler):
             tree,
             self.tr(_EDIT_RELATION_TITLE),
             self.tr("Source port:"),
-            rel.src_port,
+            rel.output_pin,
         )
         if not ok:
             return
@@ -1740,7 +1557,7 @@ class UvarHandler(BaseFileHandler):
             tree,
             self.tr(_EDIT_RELATION_TITLE),
             self.tr("Destination node id:"),
-            rel.dst_node,
+            rel.input_node,
         )
         if not ok:
             return
@@ -1748,15 +1565,14 @@ class UvarHandler(BaseFileHandler):
             tree,
             self.tr(_EDIT_RELATION_TITLE),
             self.tr("Destination port:"),
-            rel.dst_port,
+            rel.input_pin,
         )
         if not ok:
             return
         var = meta.get("variable")
         if var is not None:
             expr = self._get_expr(var)
-            existing_ids = {n.node_id for n in expr.nodes}
-            if sn not in existing_ids or dn not in existing_ids:
+            if not (0 <= sn < len(expr.nodes) and 0 <= dn < len(expr.nodes)):
                 QMessageBox.warning(
                     tree,
                     self.tr(_INVALID_RELATION_TITLE),
@@ -1770,8 +1586,8 @@ class UvarHandler(BaseFileHandler):
                     self.tr("Self-connections are not allowed."),
                 )
                 return
-        rel.src_node, rel.src_port, rel.dst_node, rel.dst_port = sn, sp, dn, dp
-        item.setText(0, f"{rel.src_node} [port: {rel.src_port}] → {rel.dst_node} [port: {rel.dst_port}]")
+        rel.output_node, rel.output_pin, rel.input_node, rel.input_pin = sn, sp, dn, dp
+        item.setText(0, self._get_relation_label(rel))
         self._refresh_tree(tree)
 
     def _expr_delete_relation(self, tree: 'QTreeWidget', item: 'QTreeWidgetItem', meta: Dict):
@@ -1791,7 +1607,11 @@ class UvarHandler(BaseFileHandler):
         self._refresh_tree(tree)
 
     def _get_relation_label(self, rel):
-        return f"{rel.src_node} [port: {rel.src_port}] → {rel.dst_node} [port: {rel.dst_port}]"
+        return f"{rel.output_node} [port: {rel.output_pin}] → {rel.input_node} [port: {rel.input_pin}]"
+
+    @staticmethod
+    def _parameter_label(parameter) -> str:
+        return expression_parameter_names().get(parameter.name_hash, f"0x{parameter.name_hash:08x}")
 
     def _find_nodes_group(self, expr_item: 'QTreeWidgetItem'):
         for i in range(expr_item.childCount()):
@@ -1808,8 +1628,7 @@ class UvarHandler(BaseFileHandler):
             node_item = nodes_group.child(i)
             meta = getattr(tree, '_metadata_map', {}).get(id(node_item))
             if meta and meta.get('type') == 'expression_node':
-                node = meta.get('node')
-                if getattr(node, 'node_id', -1) == node_id:
+                if meta['variable'].expression.nodes.index(meta['node']) == node_id:
                     return node_item
         return None
 
@@ -1827,10 +1646,10 @@ class UvarHandler(BaseFileHandler):
     def _update_io_counts(self, expr, node_item: 'QTreeWidgetItem', node_id: int):
         outs_item, ins_item = self._find_io_groups(node_item)
         if outs_item is not None:
-            outs = sum(1 for r in expr.relations if r.src_node == node_id)
+            outs = sum(1 for r in expr.relations if r.output_node == node_id)
             outs_item.setText(1, str(outs))
         if ins_item is not None:
-            ins = sum(1 for r in expr.relations if r.dst_node == node_id)
+            ins = sum(1 for r in expr.relations if r.input_node == node_id)
             ins_item.setText(1, str(ins))
 
     def _refresh_all_io_counts(self, tree: 'QTreeWidget', expr_item: 'QTreeWidgetItem', var):
@@ -1844,48 +1663,50 @@ class UvarHandler(BaseFileHandler):
             if meta and meta.get('type') == 'expression_node':
                 node = meta.get('node')
                 if node is not None:
-                    self._update_io_counts(expr, node_item, node.node_id)
+                    self._update_io_counts(expr, node_item, expr.nodes.index(node))
 
     def _expr_add_relation_ui(self, tree: 'QTreeWidget', expr_item: 'QTreeWidgetItem', var, rel):
         expr = self._get_expr(var)
-        src_node_item = self._find_node_item(tree, expr_item, rel.src_node)
-        if src_node_item is not None:
-            outs_item, _ = self._find_io_groups(src_node_item)
+        output_item = self._find_node_item(tree, expr_item, rel.output_node)
+        if output_item is not None:
+            outs_item, _ = self._find_io_groups(output_item)
             if outs_item is None:
-                outs_item = QTreeWidgetItem(src_node_item)
-                outs_item.setText(0, self.tr(_OUTPUTS_LABEL))
+                outs_item = QTreeWidgetItem(output_item)
+                _set_label(outs_item, "arrow_right", self.tr(_OUTPUTS_LABEL))
                 outs_item.setForeground(1, QBrush(QColor("#B5CEA8")))
                 if hasattr(tree, '_metadata_map'):
-                    node_meta = getattr(tree, '_metadata_map', {}).get(id(src_node_item), {})
+                    node_meta = getattr(tree, '_metadata_map', {}).get(id(output_item), {})
                     tree._metadata_map[id(outs_item)] = {"type": "expression_node_outputs", "node": node_meta.get('node'), "variable": var}
             rel_item = QTreeWidgetItem(outs_item)
+            rel_item.setIcon(0, line_icon("link"))
             rel_item.setText(0, self._get_relation_label(rel))
             rel_item.setForeground(0, QBrush(QColor("#B5CEA8")))
             if hasattr(tree, '_metadata_map'):
                 tree._metadata_map[id(rel_item)] = {"type": "expression_relation", "relation": rel, "variable": var}
-            self._update_io_counts(expr, src_node_item, rel.src_node)
-        dst_node_item = self._find_node_item(tree, expr_item, rel.dst_node)
-        if dst_node_item is not None:
-            _, ins_item = self._find_io_groups(dst_node_item)
+            self._update_io_counts(expr, output_item, rel.output_node)
+        input_item = self._find_node_item(tree, expr_item, rel.input_node)
+        if input_item is not None:
+            _, ins_item = self._find_io_groups(input_item)
             if ins_item is None:
-                ins_item = QTreeWidgetItem(dst_node_item)
-                ins_item.setText(0, self.tr(_INPUTS_LABEL))
+                ins_item = QTreeWidgetItem(input_item)
+                _set_label(ins_item, "arrow_left", self.tr(_INPUTS_LABEL))
                 ins_item.setForeground(1, QBrush(QColor("#B5CEA8")))
                 if hasattr(tree, '_metadata_map'):
-                    node_meta = getattr(tree, '_metadata_map', {}).get(id(dst_node_item), {})
+                    node_meta = getattr(tree, '_metadata_map', {}).get(id(input_item), {})
                     tree._metadata_map[id(ins_item)] = {"type": "expression_node_inputs", "node": node_meta.get('node'), "variable": var}
             rel_item = QTreeWidgetItem(ins_item)
+            rel_item.setIcon(0, line_icon("link"))
             rel_item.setText(0, self._get_relation_label(rel))
             rel_item.setForeground(0, QBrush(QColor("#B5CEA8")))
             if hasattr(tree, '_metadata_map'):
                 tree._metadata_map[id(rel_item)] = {"type": "expression_relation", "relation": rel, "variable": var}
-            self._update_io_counts(expr, dst_node_item, rel.dst_node)
+            self._update_io_counts(expr, input_item, rel.input_node)
 
     def _expr_remove_relation_ui(self, tree: 'QTreeWidget', expr_item: 'QTreeWidgetItem', var, rel):
         expr = self._get_expr(var)
-        src_node_item = self._find_node_item(tree, expr_item, rel.src_node)
-        if src_node_item is not None:
-            outs_item, _ = self._find_io_groups(src_node_item)
+        output_item = self._find_node_item(tree, expr_item, rel.output_node)
+        if output_item is not None:
+            outs_item, _ = self._find_io_groups(output_item)
             if outs_item is not None:
                 for i in reversed(range(outs_item.childCount())):
                     child = outs_item.child(i)
@@ -1893,10 +1714,10 @@ class UvarHandler(BaseFileHandler):
                     if meta and meta.get('type') == 'expression_relation' and meta.get('relation') is rel:
                         outs_item.takeChild(i)
                         break
-                self._update_io_counts(expr, src_node_item, rel.src_node)
-        dst_node_item = self._find_node_item(tree, expr_item, rel.dst_node)
-        if dst_node_item is not None:
-            _, ins_item = self._find_io_groups(dst_node_item)
+                self._update_io_counts(expr, output_item, rel.output_node)
+        input_item = self._find_node_item(tree, expr_item, rel.input_node)
+        if input_item is not None:
+            _, ins_item = self._find_io_groups(input_item)
             if ins_item is not None:
                 for i in reversed(range(ins_item.childCount())):
                     child = ins_item.child(i)
@@ -1904,4 +1725,4 @@ class UvarHandler(BaseFileHandler):
                     if meta and meta.get('type') == 'expression_relation' and meta.get('relation') is rel:
                         ins_item.takeChild(i)
                         break
-                self._update_io_counts(expr, dst_node_item, rel.dst_node)
+                self._update_io_counts(expr, input_item, rel.input_node)

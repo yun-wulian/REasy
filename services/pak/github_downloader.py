@@ -1,35 +1,26 @@
 from __future__ import annotations
 
-import io
+import hashlib
 import json
 import os
 import shutil
-import urllib.request
-import zipfile
+import tempfile
+lazy import urllib.request
+lazy import zipfile
 from pathlib import Path
 from typing import Callable, Optional, Tuple
+from urllib.parse import quote
 
 import requests
 
-from utils.app_paths import application_root
-
-# A progress runner takes (title, download_fn) and calls download_fn(bridge), where
-# bridge.text.emit(str) and bridge.prog.emit(int) report progress. The UI supplies a
-# dialog-backed runner; without one, downloads run silently in the calling thread.
-ProgressRunner = Callable[[str, Callable], None]
+from utils.app_paths import downloads_directory
+lazy import tarfile
+lazy from PySide6.QtCore import QCoreApplication
+lazy from PySide6.QtWidgets import QMessageBox
 
 
-class _Ignored:
-    def emit(self, *_):
-        pass
-
-
-class _SilentBridge:
-    text = prog = _Ignored()
-
-
-def run_silently(title: str, download_fn: Callable) -> None:
-    download_fn(_SilentBridge())
+def show_download_failure(parent, error: Exception) -> None:
+    QMessageBox.warning(parent, QCoreApplication.translate("ToolDownloads", "Download Failed"), str(error))
 
 
 def _http_json(url: str, timeout: int = 20) -> dict:
@@ -37,35 +28,56 @@ def _http_json(url: str, timeout: int = 20) -> dict:
         return json.load(r)
 
 
-def _download_and_extract_archive(asset_url: str, cache_dir: Path, display_name: str, *,
-                                  progress_runner: Optional[ProgressRunner] = None):
-    def _do_download(br):
-        br.text.emit(f"Connecting to {display_name}…")
-        with requests.get(asset_url, stream=True, timeout=60) as r:
-            r.raise_for_status()
-            total = int(r.headers.get("content-length", 0))
-            got, buf = 0, io.BytesIO()
-            for chunk in r.iter_content(chunk_size=8192):
-                buf.write(chunk)
-                got += len(chunk)
-                if total:
-                    pct = int(got * 100 / total)
-                    br.prog.emit(pct)
-                    br.text.emit(f"Downloading {display_name}… {pct}%")
-        br.text.emit("Extracting…")
-        buf.seek(0)
-        if cache_dir.exists():
-            shutil.rmtree(cache_dir)
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        if asset_url.endswith(".tar.gz"):
-            import tarfile
-            with tarfile.open(fileobj=buf, mode="r:gz") as tf:
-                tf.extractall(cache_dir)
-        else:
-            with zipfile.ZipFile(buf) as zf:
-                zf.extractall(cache_dir)
+def _download_and_extract_archive(asset_url: str, cache_dir: Path, display_name: str,
+                                  *, page: str, parent_window=None, files=(), sha256=None):
+    """A failure raises RuntimeError naming ``page``, where the user can get the tool, and ``cache_dir``."""
+    from ui.project_manager.pak_status_dialog import run_with_progress
 
-    (progress_runner or run_silently)(f"Download {display_name}", _do_download)
+    if cache_dir.resolve() != downloads_directory(cache_dir.name).resolve():
+        raise ValueError("Tool cache must be a direct child of downloads/")
+
+    def _do_download(bridge):
+        bridge.text.emit(f"Downloading {display_name}…")
+        with tempfile.TemporaryFile() as archive:
+            with requests.get(asset_url, stream=True, timeout=60) as response:
+                response.raise_for_status()
+                total = int(response.headers.get("content-length", 0))
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
+                    archive.write(chunk)
+                    if total:
+                        bridge.prog.emit(min(100, int(archive.tell() * 100 / total)))
+            archive.seek(0)
+            if sha256 and hashlib.file_digest(archive, "sha256").hexdigest() != sha256:
+                raise ValueError(f"{display_name} download failed SHA-256 verification")
+            archive.seek(0)
+            bridge.text.emit("Extracting…")
+            if files:
+                with zipfile.ZipFile(archive) as source:
+                    members = {item.filename.replace("\\", "/"): item for item in source.infolist()}
+                    payload = {Path(name).name: source.read(members[name]) for name in files}
+                if not all(payload.values()):
+                    raise ValueError(f"{display_name} archive contains an empty required file")
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                for name, data in payload.items():
+                    (cache_dir / name).write_bytes(data)
+            else:
+                if cache_dir.exists():
+                    shutil.rmtree(cache_dir)
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                if asset_url.endswith(".tar.gz"):
+                    with tarfile.open(fileobj=archive, mode="r:gz") as source:
+                        source.extractall(cache_dir, filter="data")
+                else:
+                    with zipfile.ZipFile(archive) as source:
+                        source.extractall(cache_dir)
+
+    try:
+        run_with_progress(parent_window, f"Download {display_name}", _do_download)
+    except Exception as exc:
+        raise RuntimeError(QCoreApplication.translate(
+            "ToolDownloads",
+            "{title} could not be downloaded: {error}\n\nDownload it from {page} and extract it into:\n{folder}",
+        ).format(title=display_name, error=exc, page=page, folder=cache_dir)) from exc
 
 
 class GitHubToolDownloader:
@@ -75,7 +87,7 @@ class GitHubToolDownloader:
         self.owner_repo = owner_repo
         self.display_name = display_name or exe_name
         self._api_latest = f"https://api.github.com/repos/{owner_repo}/releases/latest"
-        self.cache_dir = application_root() / "downloads" / cache_subdir
+        self.cache_dir = downloads_directory(cache_subdir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.exe_path = self.cache_dir / exe_name
         self._version_file = self.cache_dir / "VERSION"
@@ -97,30 +109,31 @@ class GitHubToolDownloader:
             return True, latest
         return False, latest
 
-    def ensure(self, *, auto_download: bool = True, progress_runner: Optional[ProgressRunner] = None) -> Path:
+    def ensure(self, *, auto_download: bool = True, parent_window=None) -> Path:
         need, latest = self.status()
         if need:
             if not auto_download:
                 raise RuntimeError(f"{self.display_name} not present or outdated")
-            self._download(latest, progress_runner=progress_runner)
+            self._download(latest, parent_window=parent_window)
         return self.exe_path
 
     def _resolve_asset_url(self, tag: Optional[str]) -> str:
         try:
-            url = (f"https://api.github.com/repos/{self.owner_repo}/releases/tags/{tag}"
+            url = (f"https://api.github.com/repos/{self.owner_repo}/releases/tags/{quote(tag, safe='')}"
                    if tag else self._api_latest)
             assets = _http_json(url).get("assets", [])
         except Exception:
             assets = []
         return self._asset_url_fn(tag, assets)
 
-    def _download(self, tag: Optional[str], *, progress_runner: Optional[ProgressRunner] = None) -> Path:
+    def _download(self, tag: Optional[str], *, parent_window=None) -> Path:
         asset_url = self._resolve_asset_url(tag)
         _download_and_extract_archive(
             asset_url,
             self.cache_dir,
             f"{self.display_name} {tag or 'latest'}",
-            progress_runner=progress_runner,
+            page=f"https://github.com/{self.owner_repo}/releases",
+            parent_window=parent_window,
         )
         if self.exe_path.exists() and os.name != "nt":
             self.exe_path.chmod(self.exe_path.stat().st_mode | 0o755)

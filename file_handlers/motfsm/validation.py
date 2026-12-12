@@ -27,7 +27,7 @@ def variable_snapshot(document):
         for variable in uvar.variables:
             expression = variable.expression
             nodes = [] if expression is None else [
-                (n.name, n.node_id, [(p.name_hash, p.raw_type_code, p.value) for p in n.parameters])
+                (n.name, n.node_id, [(p.name_hash, p.type, p.attribute, p.value) for p in n.parameters])
                 for n in expression.nodes]
             relations = [] if expression is None else [vars(r) for r in expression.relations]
             variables.append((variable.guid, variable.name, variable.type, variable.flags,

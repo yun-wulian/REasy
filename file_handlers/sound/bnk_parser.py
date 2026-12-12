@@ -19,18 +19,22 @@ from .pck_codec import (
     parse_pck_layout,
     rewrite_pck,
 )
-from .wwise_schema import (
+lazy from .wwise_schema import (
+    BNK_FUTZBOX_139_FIELDS,
     BNK_FX_SCHEMAS,
     BNK_PLUGIN_NAMES,
+    BNK_TIME_STRETCH_16_FIELDS,
     STRUCTURED_BANK_VERSIONS,
     attenuation_targets,
     fx_property_names,
     integer_properties,
     property_names,
+    _ACTION_ALL_SCOPES,
     _ACTION_EVENT_TARGETS,
     _ACTION_EXTERNAL_TARGET_KINDS,
     _ACTION_SET_VALUE_TYPES,
     _ACTION_TYPE_NAMES,
+    _ACTION_TYPE_NAMES_150,
     _AUDIO_CONTAINER_TYPES,
     _hirc_layout,
     _hirc_type_name,
@@ -39,8 +43,10 @@ from .wwise_schema import (
 from .wwise_v132 import (
     WwiseChunkLayout,
     WwiseObjectLayout,
+    new_structured_object,
     parse_structured_chunk,
     parse_structured_object,
+    set_wwise_fields,
 )
 from .wwise_media import (
     WwiseMediaKind,
@@ -66,16 +72,29 @@ _WEM_CODEC_NAMES = {
     0xFFFE: "Wwise PCM",
     0xFFFF: "Wwise Vorbis",
 }
+_WEM_BLOCK_FRAMES = {
+    0x0001: lambda size: 1,
+    0x0002: lambda size: 64,
+    0x8311: lambda size: 2 * size - 8,
+    0xFFFE: lambda size: 1,
+}
 
-# Bus references that Wwise routinely keeps in a separate init/master-bus bank,
-# so a bank is allowed to reference them without resolving them locally.
-_CROSS_BANK_BUS_ROLES = frozenset({
+# Buses, devices, ShareSets and modulators Wwise often keeps in another bank (init), and music
+# switch and dialogue event leaves in other banks, so a bank may reference them without resolving them locally.
+_CROSS_BANK_ROLES = frozenset({
     "auxiliary bus",
     "reflections bus",
     "output bus",
     "ducked bus",
-    "action bus target",
-    "exception bus",
+    "feedback bus",
+    "audio device",
+    "attenuation",
+    "effect",
+    "metadata effect",
+    "attached effect",
+    "modulator",
+    "decision leaf",
+    "dialogue leaf",
 })
 
 # Wwise music transition rules use 0xFFFFFFFF as the "Any" source/destination
@@ -342,6 +361,7 @@ class HircObject:
     fx_plugin: BnkFxPlugin | None = None
     structure: WwiseObjectLayout | None = None
     bank_version: int | None = None
+    bank_feedback: bool = False
 
 
 _PLAYBACK_TARGET_TYPES = frozenset({
@@ -393,16 +413,14 @@ def compatible_hirc_reference_types(
 
     if role == "state object":
         return frozenset({0x01})
+    if role == "feedback bus" or role == "output bus" and type_names.get(owner.type_id) == "Feedback Bus":
+        return frozenset(type_id for type_id, name in type_names.items() if name == "Feedback Bus")
     if role in {"effect", "metadata effect", "attached effect"}:
         return effects
     if role in {"auxiliary bus", "reflections bus"}:
         return auxiliary_buses
-    if role == "output bus":
-        # Some RE9 nodes route their output bus directly to an Audio Device
-        # (e.g. 0xE611314A in init), so a device is a valid output target in
-        # addition to the bus types.
-        return frozenset(bus_types) | devices
-    if role in {"ducked bus", "action bus target", "exception bus"}:
+    if role in {"output bus", "ducked bus"}:
+        # A device sharing a bus's ShortID (RE9 init 0xE611314A) is not the output target.
         return frozenset(bus_types)
     if role == "audio device":
         return devices
@@ -414,11 +432,9 @@ def compatible_hirc_reference_types(
         return _PLAYBACK_TARGET_TYPES
     if role in {"stinger segment", "transition segment", "playlist segment"}:
         return frozenset({0x0A})
-    if role in {"transition source", "transition destination"}:
+    if role in {"transition source", "transition destination", "decision leaf"}:
         return _MUSIC_HIERARCHY_TYPES
-    if role == "decision leaf" and owner.type_id == 0x0C:
-        return _MUSIC_HIERARCHY_TYPES
-    if role in {"playlist item", "switch assignment", "switch child", "layer child"}:
+    if role in {"playlist item", "switch assignment", "switch child", "layer child", "dialogue leaf"}:
         return _ACTOR_CHILD_TYPES
     if role == "event action":
         return frozenset({0x03})
@@ -453,13 +469,13 @@ def compatible_hirc_reference_targets(
     """Return unambiguous local objects valid for a decoded reference."""
 
     objects = tuple(objects)
-    counts = Counter(obj.object_id for obj in objects)
     allowed = compatible_hirc_reference_types(owner, field)
+    counts = Counter(obj.object_id for obj in objects if obj.type_id in allowed)
     return tuple(
         obj for obj in objects
-        if counts[obj.object_id] == 1
-        and obj.object_id != owner.object_id
-        and obj.type_id in allowed
+        if obj.type_id in allowed
+        and counts[obj.object_id] == 1
+        and (obj.object_id, obj.type_id) != (owner.object_id, owner.type_id)
     )
 
 
@@ -482,6 +498,8 @@ class BnkEvent:
     source_ids: tuple[int, ...] = ()
     reachable_object_ids: tuple[int, ...] = ()
     unresolved_ids: tuple[int, ...] = ()
+    # Sources reached only through a MIDI target; which notes play them is not decoded.
+    midi_source_ids: tuple[int, ...] = ()
 
 
 @dataclass(slots=True)
@@ -549,6 +567,7 @@ def rewrite_soundbank(
     replacements: dict[int, bytes],
     *,
     added_source_ids: set[int] | None = None,
+    removed_source_ids: set[int] | None = None,
     event_actions: dict[int, list[int] | tuple[int, ...]] | None = None,
     action_targets: dict[int, int] | None = None,
     deleted_event_ids: set[int] | None = None,
@@ -560,6 +579,7 @@ def rewrite_soundbank(
     hirc_payload: bytes | None = None,
     hirc_source_renames: dict[int, int] | None = None,
     parsed_result: BnkParseResult | None = None,
+    pck_languages: dict[int, int] | None = None,
 ) -> bytes:
     """Rewrite supported fields; only explicit additions may create media entries."""
 
@@ -587,12 +607,15 @@ def rewrite_soundbank(
     if hirc_source_renames is not None and hirc_payload is None:
         raise ValueError("HIRC source renames require a final HIRC payload")
     has_hirc_edits = semantic_hirc_edits or hirc_payload is not None
-    if not replacements and not has_hirc_edits and not bank_chunk_payloads:
+    removed_source_ids = {int(value) for value in (removed_source_ids or ())}
+    if removed_source_ids & set(replacements):
+        raise ValueError("A Source ID cannot be replaced and removed together")
+    if not replacements and not removed_source_ids and not has_hirc_edits and not bank_chunk_payloads:
         return bytes(data)
     if data[:4] == _PCK_MAGIC:
         if has_hirc_edits or bank_chunk_payloads:
             raise ValueError("Wwise graph/settings edits require a BNK, not a PCK")
-        return rewrite_pck(data, replacements)
+        return rewrite_pck(data, replacements, removed_source_ids, pck_languages)
     return _rewrite_bnk(
         data,
         replacements,
@@ -607,6 +630,7 @@ def rewrite_soundbank(
         hirc_source_renames=hirc_source_renames,
         parsed_result=parsed_result,
         added_source_ids=added_source_ids,
+        removed_source_ids=removed_source_ids,
     )
 
 
@@ -627,7 +651,7 @@ def parse_bnk(data: bytes) -> BnkParseResult:
     indexed = {entry.source_id: entry for entry in media}
 
     hirc = _read_hirc_objects(chunks.get("HIRC"), warnings, version)
-    _decode_hirc_objects(hirc.objects, version)
+    _decode_hirc_objects(hirc.objects, version, _read_bank_feedback(chunks.get("BKHD"), version))
     if hirc.objects and version not in STRUCTURED_BANK_VERSIONS:
         warnings.append(
             f"No structured HIRC schema is registered for Wwise bank version {version}"
@@ -697,7 +721,7 @@ def parse_bnk(data: bytes) -> BnkParseResult:
         warnings.append("HIRC ended before all declared objects were read")
 
     bank_chunks = []
-    if version in {132, 135, 140, 145, 150}:
+    if version in STRUCTURED_BANK_VERSIONS:
         for record in chunk_records:
             decoded = parse_structured_chunk(record.chunk_id, record.payload, version)
             if decoded is None:
@@ -749,7 +773,7 @@ def parse_pck(data: bytes) -> BnkParseResult:
             warnings=["Invalid or truncated AKPK header"],
         )
 
-    all_entries = [entry for table in layout.tables for entry in table.entries]
+    all_entries = [*table.entries for table in layout.tables]
     media_entries = [entry for entry in all_entries if entry.table_kind != "banks"]
     tracks = [
         BnkTrack(
@@ -924,8 +948,12 @@ def parse_wem_metadata(
         pos = end + (chunk_size & 1)
     if not fmt_chunk or len(fmt_chunk) < 16:
         return unknown
-    tag, channels, sample_rate, average_bps = struct.unpack_from("<HHII", fmt_chunk, 0)
-    duration = (data_size / average_bps) if data_size and average_bps else None
+    tag, channels, sample_rate, _, block_align = struct.unpack_from("<HHIIH", fmt_chunk, 0)
+    frames = 0
+    if tag in (0x3041, 0xFFFF) and len(fmt_chunk) >= 0x1C:
+        frames = struct.unpack_from("<I", fmt_chunk, 0x18)[0]
+    elif tag in _WEM_BLOCK_FRAMES and data_size and block_align and channels:
+        frames = data_size // block_align * _WEM_BLOCK_FRAMES[tag](block_align // channels)
     return WemMetadata(
         codec=(
             _WEM_CODEC_NAMES.get(tag)
@@ -934,9 +962,45 @@ def parse_wem_metadata(
         ),
         channels=channels or None,
         sample_rate=sample_rate or None,
-        duration_seconds=duration,
+        duration_seconds=frames / sample_rate if frames > 0 and sample_rate else None,
         media_kind=kind,
     )
+
+
+# objects that play sources without an event: effects and music nodes.
+_OBJECT_USER_TYPES = frozenset({
+    "FX Share Set", "FX Custom", "Music Segment", "Music Switch", "Music Random/Sequence",
+})
+_MUSIC_USER_ROLES = {"stinger segment": "Stinger", "transition segment": "Transition"}
+
+
+def object_users(result) -> dict[int, tuple[str, ...]]:
+    """Non event users in a bank: effects loading plug in media (reverb IRs), and the
+    music stingers and transition segments that triggers and transitions play"""
+    by_id = {obj.object_id: obj for obj in result.objects}
+
+    def sources(object_id, seen):
+        obj = by_id.get(object_id)
+        if obj is not None and object_id not in seen:
+            seen.add(object_id)
+            yield from (source.source_id for source in obj.sources if source.source_id)
+            for child in obj.child_ids:
+                yield from sources(child, seen)
+
+    users: dict[int, list[str]] = {}
+    for obj in result.objects:
+        if obj.type_name not in _OBJECT_USER_TYPES or not obj.structure:
+            continue
+        label = f"{obj.type_name} {obj.object_id}"
+        for field in obj.structure.fields:
+            if field.label == "Source ID" and field.path.startswith("Plug-in media/"):
+                users.setdefault(field.value, []).append(label)
+            elif field.reference_role in _MUSIC_USER_ROLES:
+                for source_id in sources(field.value, set()):
+                    users.setdefault(source_id, []).append(
+                        f"{_MUSIC_USER_ROLES[field.reference_role]} of {label}"
+                    )
+    return {source_id: tuple(dict.fromkeys(labels)) for source_id, labels in users.items()}
 
 
 def wwise_id_from_name(name: str) -> int:
@@ -989,7 +1053,7 @@ def _pack_chunk_records(chunks: list[ChunkRecord], trailing: bytes = b"") -> byt
         out += chunk.chunk_id + struct.pack("<I", len(chunk.payload))
         out += chunk.payload
     out += trailing
-    return bytes(out)
+    return out.take_bytes()
 
 
 def _read_bank_version(chunk: bytes | None) -> int | None:
@@ -1005,6 +1069,17 @@ def _read_bank_header(
     language_id = struct.unpack_from("<I", chunk, 8)[0]
     project_id = struct.unpack_from("<I", chunk, 16)[0] if version >= 77 and len(chunk) >= 20 else None
     return bank_id, language_id, project_id
+
+
+def _chunks_feedback(chunks: list[ChunkRecord], version: int | None) -> bool:
+    header = next((chunk.payload for chunk in chunks if chunk.chunk_id == b"BKHD"), None)
+    return _read_bank_feedback(header, version)
+
+
+def _read_bank_feedback(chunk: bytes | None, version: int | None) -> bool:
+    if not chunk or version is None or not 26 < version <= 126 or len(chunk) < 16:
+        return False
+    return bool(struct.unpack_from("<I", chunk, 12)[0] & 1)
 
 
 def _read_didx(chunk: bytes | None) -> list[BnkEmbeddedAudio]:
@@ -1072,8 +1147,11 @@ def _decode_hirc_payload(
     known_ids = set(by_id)
     obj.bank_version = bank_version
     obj.type_name = _hirc_type_name(obj.type_id, bank_version)
-    if bank_version in {120, 132, 135, 140, 145, 150}:
-        obj.structure = parse_structured_object(obj.type_id, obj.payload, bank_version)
+    if bank_version in STRUCTURED_BANK_VERSIONS:
+        obj.structure = parse_structured_object(
+            obj.type_id, obj.payload, bank_version, feedback=obj.bank_feedback,
+            playlist_ordinals=bank_version in (120, 140)
+        )
     if obj.type_id == 0x04:
         if obj.structure and obj.structure.complete:
             obj.event_action_ids = tuple(int(field.value) for field in obj.structure.fields
@@ -1151,13 +1229,13 @@ def _infer_hirc_parents(objects: list[HircObject], by_id: dict[int, HircObject])
 def _decode_hirc_references(obj: HircObject, known_ids: set[int]) -> None:
     if obj.structure and obj.structure.complete:
         fields = tuple(
-            HircReference(
-                field.offset, int(field.value), field.reference_role, field.id_kind
+            reference for reference in (
+                HircReference(field.offset, int(field.value), field.reference_role, field.id_kind)
+                for field in obj.structure.fields
+                if field.reference_role and int(field.value)
             )
-            for field in obj.structure.fields
-            if field.reference_role
-            and int(field.value)
-            and int(field.value) != obj.object_id
+            if reference.target_id != obj.object_id
+            or obj.type_id not in compatible_hirc_reference_types(obj, reference)
         )
         obj.reference_fields = fields
         obj.references = tuple(dict.fromkeys(field.target_id for field in fields))
@@ -1216,11 +1294,8 @@ def _resolve_fx_state_property_names(objects: list[HircObject]) -> None:
 
     owners: dict[int, list[dict[int, str]]] = {}
     for owner in objects:
-        names = (
-            fx_property_names(owner.fx_plugin.plugin_id, owner.bank_version)
-            if owner.fx_plugin else None
-        )
-        if names:
+        if owner.fx_plugin:
+            names = fx_property_names(owner.fx_plugin.plugin_id, owner.bank_version) or {}
             for reference in owner.reference_fields:
                 if reference.role == "state object":
                     owners.setdefault(reference.target_id, []).append(names)
@@ -1229,7 +1304,8 @@ def _resolve_fx_state_property_names(objects: list[HircObject]) -> None:
         layout = obj.structure
         if obj.type_id != 0x01 or not layout or not layout.complete:
             continue
-        generic = property_names("state", obj.bank_version)
+        tables = owners.get(obj.object_id) or [property_names("state", obj.bank_version)]
+        enum = tuple(sorted({key: value for names in tables for key, value in names.items()}.items()))
         properties = [
             field for field in layout.fields
             if field.path.startswith("State values/")
@@ -1241,18 +1317,9 @@ def _resolve_fx_state_property_names(objects: list[HircObject]) -> None:
         ]
         updates = {}
         for prop, value in zip(properties, values):
-            labels = {
-                names.get(int(prop.value)) for names in owners.get(obj.object_id, ())
-            }
-            label = (
-                next(iter(labels))
-                if len(labels) == 1 and None not in labels
-                else generic.get(int(prop.value))
-            )
-            enum = dict(generic)
-            if label:
-                enum[int(prop.value)] = label
-            updates[prop.offset] = replace(prop, enum=tuple(sorted(enum.items())))
+            labels = {names.get(int(prop.value)) for names in tables}
+            label = next(iter(labels)) if len(labels) == 1 else None
+            updates[prop.offset] = replace(prop, enum=enum)
             value_label = f"{label or f'Property 0x{int(prop.value):04X}'} value"
             updates[value.offset] = replace(
                 value, label=value_label,
@@ -1265,12 +1332,15 @@ def _resolve_fx_state_property_names(objects: list[HircObject]) -> None:
             )
 
 
-def _decode_hirc_objects(objects: list[HircObject], bank_version: int | None = None) -> None:
+def _decode_hirc_objects(
+    objects: list[HircObject], bank_version: int | None = None, feedback: bool = False
+) -> None:
     if bank_version not in STRUCTURED_BANK_VERSIONS:
         return
     by_id = {obj.object_id: obj for obj in objects if obj.object_id}
     layout = _hirc_layout(bank_version)
     for obj in objects:
+        obj.bank_feedback = feedback
         _decode_hirc_payload(obj, bank_version, by_id, layout)
     _infer_hirc_parents(objects, by_id)
     known_ids = set(by_id)
@@ -1286,6 +1356,7 @@ def _decode_one_hirc_object(obj: HircObject, objects: list[HircObject]) -> None:
     if bank_version not in STRUCTURED_BANK_VERSIONS:
         return
     by_id = {item.object_id: item for item in objects if item.object_id}
+    obj.bank_feedback = any(item.bank_feedback for item in objects)
     _decode_hirc_payload(obj, bank_version, by_id, _hirc_layout(bank_version))
     if obj.parent_id is None:
         for parent in objects:
@@ -1349,9 +1420,16 @@ def _parse_attenuation(
         )
         pos += point_count * 12
         curves.append(BnkAttenuationCurve(scaling, points))
-    if any(index < -1 or index >= curve_count for index in assignments):
+    if not _valid_attenuation_assignments(assignments, curve_count, bank_version):
         return None
     return BnkAttenuation(cone_flags, cone, assignments, tuple(curves), offset, pos)
+
+
+def _valid_attenuation_assignments(assignments, curve_count, bank_version) -> bool:
+    return all(
+        -1 <= index < curve_count or (index == -2 and slot >= 7 and (bank_version or 0) >= 142)
+        for slot, index in enumerate(assignments)
+    )
 
 
 def _parse_silence_source(payload: bytes) -> BnkSilenceSource | None:
@@ -1382,7 +1460,9 @@ def _parse_fx_plugin(payload: bytes) -> BnkFxPlugin | None:
         return None
     name, fields = schema
     if plugin_id == 0x006E1003 and parameter_size == 139:
-        fields = fields[:12] + fields[16:-1]
+        fields = BNK_FUTZBOX_139_FIELDS
+    elif plugin_id == 0x00820003 and parameter_size == 16:
+        fields = BNK_TIME_STRETCH_16_FIELDS
     if plugin_id == 0x00730003 and parameter_size >= 29:
         delay_count = struct.unpack_from("<I", payload, 20)[0]
         delay_mode = struct.unpack_from("<I", payload, 37)[0]
@@ -1393,6 +1473,8 @@ def _parse_fx_plugin(payload: bytes) -> BnkFxPlugin | None:
             )
     if plugin_id == 0x007F0003 and parameter_size == 57:
         fields = fields + (("Block size", "u8", "convolution_block_size"),)
+    elif plugin_id == 0x007F0003 and parameter_size == 52:
+        fields = fields[:-1]
     elif plugin_id == 0x00810003 and parameter_size == 28:
         fields = fields[:5] + (("Infinite hold", "bool"),) + fields[5:]
     if parameter_size == 0:
@@ -1410,7 +1492,8 @@ def _parse_fx_plugin(payload: bytes) -> BnkFxPlugin | None:
     return BnkFxPlugin(plugin_id, name, parameters, 12, 12 + parameter_size)
 
 
-def _action_target_kind(type_key: int, bank_version: int | None = None) -> str:
+def _action_target_kind(action_type: int, bank_version: int | None = None) -> str:
+    type_key = action_type & 0xFF00
     if (bank_version or 0) >= 150 and type_key == 0x1B00:
         return "trigger"
     if type_key in _ACTION_EXTERNAL_TARGET_KINDS:
@@ -1421,7 +1504,7 @@ def _action_target_kind(type_key: int, bank_version: int | None = None) -> str:
         (bank_version or 0) >= 150 and type_key in {0x1500, 0x1600, 0x1700}
     ):
         return "event"
-    return "object"
+    return "all" if action_type & 0xFF in _ACTION_ALL_SCOPES else "object"
 
 
 def _parse_action_exceptions(
@@ -1457,15 +1540,10 @@ def _decode_action(obj: HircObject) -> None:
     action_type = struct.unpack_from("<H", payload, 4)[0]
     type_key = action_type & 0xFF00
     obj.action_type = action_type
-    action_names = (
-        {0x1A00: "Break", 0x1B00: "Trigger"}
-        if (obj.bank_version or 0) >= 150 else {}
-    )
-    obj.action_name = action_names.get(
-        type_key, _ACTION_TYPE_NAMES.get(type_key, f"Action 0x{type_key:04X}")
-    )
+    names = _ACTION_TYPE_NAMES_150 if (obj.bank_version or 0) >= 150 else _ACTION_TYPE_NAMES
+    obj.action_name = names.get(type_key, f"Action 0x{type_key:04X}")
     obj.action_raw_id = struct.unpack_from("<I", payload, 6)[0]
-    obj.action_target_kind = _action_target_kind(type_key, obj.bank_version)
+    obj.action_target_kind = _action_target_kind(action_type, obj.bank_version)
     if obj.action_target_kind in {"object", "event"}:
         obj.action_target_id = obj.action_raw_id
     obj.action_target_is_bus = len(payload) > 10 and bool(payload[10] & 1)
@@ -1613,6 +1691,8 @@ def _decode_node_base(obj: HircObject, known_ids: set[int]) -> None:
                 payload, offset, bank_version=obj.bank_version
             )
         return
+    if (obj.bank_version or 0) > 136:
+        return
     offset = _node_base_parent_offset(payload, start)
     if offset is None or (obj.child_list_offset is not None and offset >= obj.child_list_offset):
         return
@@ -1620,9 +1700,9 @@ def _decode_node_base(obj: HircObject, known_ids: set[int]) -> None:
     if parent_id == 0 or parent_id in known_ids:
         obj.parent_id = parent_id
         obj.parent_reference_offset = offset
-    obj.property_bundle = _parse_property_bundle(
-        payload, offset + 5, bank_version=obj.bank_version
-    )
+        obj.property_bundle = _parse_property_bundle(
+            payload, offset + 5, bank_version=obj.bank_version
+        )
 
 
 def _parse_property_bundle(
@@ -2040,8 +2120,11 @@ def _resolve_events(objects: list[HircObject]) -> list[BnkEvent]:
     for event_obj in (obj for obj in objects if obj.type_id == 0x04):
         reachable: list[int] = []
         sources: list[int] = []
+        midi_sources: list[int] = []
+        midi_targets: list[int] = []
         unresolved: list[int] = []
         visited: set[int] = set()
+        sink = sources
 
         def walk(object_id: int) -> None:
             if not object_id or object_id in visited:
@@ -2068,19 +2151,31 @@ def _resolve_events(objects: list[HircObject]) -> list[BnkEvent]:
                 ):
                     walk(obj.action_target_id)
                 return
-            sources.extend(source.source_id for source in obj.sources if source.source_id)
+            sink.extend(source.source_id for source in obj.sources if source.source_id)
             for child_id in obj.child_ids:
                 walk(child_id)
+            # MIDI segments play the hierarchy their notes drive (MHWilds dialogue).
+            midi_targets.extend(
+                field.target_id for field in obj.reference_fields
+                if field.role == "MIDI target" and field.target_id in by_id
+            )
 
         for action_id in event_obj.event_action_ids:
             walk(action_id)
+        # Walked after every direct path, so a source reached both ways stays direct.
+        sink = midi_sources
+        for target_id in midi_targets:
+            walk(target_id)
+        direct = set(sources)
+        midi_only = tuple(dict.fromkeys(s for s in midi_sources if s not in direct))
         events.append(
             BnkEvent(
                 object_id=event_obj.object_id,
                 action_ids=event_obj.event_action_ids,
-                source_ids=tuple(dict.fromkeys(sources)),
+                source_ids=tuple(dict.fromkeys(sources)) + midi_only,
                 reachable_object_ids=tuple(reachable),
                 unresolved_ids=tuple(dict.fromkeys(unresolved)),
+                midi_source_ids=midi_only,
             )
         )
     return events
@@ -2130,7 +2225,7 @@ def _pack_event_payload(object_id: int, action_ids: tuple[int, ...], bank_versio
     out = bytearray(struct.pack("<I", object_id) + count)
     if action_ids:
         out += struct.pack(f"<{len(action_ids)}I", *action_ids)
-    return bytes(out)
+    return out.take_bytes()
 
 
 def clone_hirc_payload(obj: HircObject, object_id: int) -> bytes:
@@ -2141,23 +2236,13 @@ def clone_hirc_payload(obj: HircObject, object_id: int) -> bytes:
         raise ValueError(f"HIRC object {obj.object_id} has no editable ShortID")
     payload = bytearray(obj.payload)
     struct.pack_into("<I", payload, 0, object_id)
-    return bytes(payload)
+    return payload.take_bytes()
 
 
-def create_play_action_payload(object_id: int, target_id: int) -> bytes:
-    """Create a minimal Play Action for the registered legacy schemas."""
-
-    return struct.pack(
-        "<IHIBBBBI",
-        _object_id(object_id),
-        0x0403,
-        _object_id(target_id),
-        0,  # target is not a bus
-        0,  # property count
-        0,  # ranged-property count
-        0,  # play flags
-        0,  # bank file ID
-    )
+def create_play_action_payload(object_id: int, target_id: int, bank_version: int = 132) -> bytes:
+    return new_structured_object(0x03, _object_id(object_id), bank_version, {
+        "Action type": 0x0403, "Target": _object_id(target_id),
+    })
 
 
 def create_stop_action_payload(
@@ -2165,36 +2250,14 @@ def create_stop_action_payload(
     target_id: int,
     *,
     target_is_bus: bool = False,
+    bank_version: int = 132,
 ) -> bytes:
-    """Create a minimal Stop Action with linear fade settings."""
+    """Create a Stop Action with a linear fade that also stops state transitions and sequences."""
 
-    return struct.pack(
-        "<IHIBBBBBB",
-        _object_id(object_id),
-        0x0102 if target_is_bus else 0x0103,
-        _object_id(target_id),
-        int(bool(target_is_bus)),
-        0,  # property count
-        0,  # ranged-property count
-        4,  # linear fade curve
-        6,  # apply to state transitions and dynamic sequences
-        0,  # exception-list count (varuint)
-    )
-
-
-def create_set_rtpc_action_payload(object_id: int, parameter_id: int, value: float,
-                                   *, game_object: bool = False) -> bytes:
-    """Create a v140 SetGameParameter Action (0x1302 global, 0x1303 object).
-
-    Independent absolute value, no randomization/fade, bypass interpolation.
-    Defaults for newly registered parameters belong in Init's STMG chunk;
-    this action initializes a parameter only when its Event executes.
-    """
-    if not math.isfinite(float(value)):
-        raise ValueError('RTPC value must be finite')
-    return struct.pack('<IHIBBBBBB3fB', _object_id(object_id),
-        0x1303 if game_object else 0x1302, _object_id(parameter_id),
-        0, 0, 0, 4, 1, 1, float(value), 0.0, 0.0, 0)
+    return new_structured_object(0x03, _object_id(object_id), bank_version, {
+        "Action type": 0x0102 if target_is_bus else 0x0103, "Target": _object_id(target_id),
+        "Target flags": int(bool(target_is_bus)), "Fade": 4, "Scope": 6,
+    })
 
 
 def patch_hirc_reference(obj: HircObject, offset: int, target_id: int) -> bytes:
@@ -2205,7 +2268,7 @@ def patch_hirc_reference(obj: HircObject, offset: int, target_id: int) -> bytes:
         raise ValueError(f"Reference offset {offset} is outside HIRC object {obj.object_id}")
     payload = bytearray(obj.payload)
     struct.pack_into("<I", payload, offset, _object_id(target_id, allow_zero=True))
-    return bytes(payload)
+    return payload.take_bytes()
 
 
 def _validate_hirc_reference_target(
@@ -2230,13 +2293,14 @@ def _validate_hirc_reference_target(
             "safely typed HIRC reference"
         )
     matches = [obj for obj in objects if obj.object_id == target_id]
+    if len(matches) > 1:
+        matches = [obj for obj in matches if obj.type_id in allowed] or matches
     if not matches and (
         field.target_kind == "event"
-        or field.role in _CROSS_BANK_BUS_ROLES
+        or field.role in _CROSS_BANK_ROLES
+        or (field.role in {"action target", "exception"} and allowed == _hirc_layout(owner.bank_version)[1])
     ):
-        # Event Actions may intentionally call an Event in another loaded bank,
-        # and buses (output/auxiliary/reflections/ducked) conventionally live in
-        # a separate init/master-bus bank, so both are valid cross-bank links.
+        # Events and _CROSS_BANK_ROLES targets may live in another loaded bank.
         return
     if len(matches) != 1:
         state = "missing" if not matches else f"ambiguous ({len(matches)} objects)"
@@ -2269,14 +2333,63 @@ def set_action_fields(
     action_type = int(action_type)
     if not 0 <= action_type <= 0xFFFF:
         raise ValueError("Action type is outside the u16 range")
-    if obj.action_type is not None and (action_type & 0xFF00) != (obj.action_type & 0xFF00):
-        raise ValueError(
-            "Changing the Action family would invalidate its type-specific payload; clone a matching template"
-        )
     payload = bytearray(obj.payload)
+    if obj.action_type is not None and (action_type & 0xFF00) != (obj.action_type & 0xFF00):
+        if obj.structure is None:
+            raise ValueError(f"Action {obj.object_id} has no decoded layout to rebuild")
+        payload = bytearray(set_wwise_fields(obj.payload, obj.structure, {"Action type": action_type}))
     struct.pack_into("<HI", payload, 4, action_type, _object_id(target_id, allow_zero=True))
     payload[10] = (payload[10] & ~1) | int(bool(target_is_bus))
-    return bytes(payload)
+    return payload.take_bytes()
+
+
+def format_bnk_property_value(
+    property_id: int,
+    value_bits: int,
+    kind: str = "object",
+    bank_version: int | None = 125,
+) -> str:
+    """Return an editable, bit-round-trippable AkPropValue string."""
+
+    property_id, value_bits = int(property_id), int(value_bits) & 0xFFFFFFFF
+    names = property_names(kind, bank_version)
+    if property_id not in names:
+        return f"0x{value_bits:08X}"
+    integer = property_id in integer_properties(kind, bank_version)
+    if integer:
+        return str(struct.unpack("<i", struct.pack("<I", value_bits))[0])
+    value = struct.unpack("<f", struct.pack("<I", value_bits))[0]
+    return repr(value) if math.isfinite(value) else f"0x{value_bits:08X}"
+
+
+def can_edit_hirc_children(obj: HircObject) -> bool:
+    """Whether chilrden can be rebuilt without an unknown companion table."""
+
+    if obj.child_list_offset is None:
+        return False
+    if obj.type_id in {0x05, 0x06, 0x07, 0x0A, 0x0C, 0x0D}:
+        return True
+    if obj.type_id != 0x09:
+        return False
+    end = obj.child_list_offset + 4 + len(obj.child_ids) * 4
+    suffix = obj.payload[end:]
+    # Layer containers append u32 layer-count plus a continuous-validation byte.
+    return len(suffix) == 5 and suffix[:4] == b"\0\0\0\0"
+
+
+def create_set_rtpc_action_payload(object_id: int, parameter_id: int, value: float,
+                                   *, game_object: bool = False) -> bytes:
+    """Create a v140 SetGameParameter Action (0x1302 global, 0x1303 object).
+
+    Independent absolute value, no randomization/fade, bypass interpolation.
+    Defaults for newly registered parameters belong in Init's STMG chunk;
+    this action initializes a parameter only when its Event executes.
+    """
+    if not math.isfinite(float(value)):
+        raise ValueError('RTPC value must be finite')
+    return struct.pack('<IHIBBBBBB3fB', _object_id(object_id),
+        0x1303 if game_object else 0x1302, _object_id(parameter_id),
+        0, 0, 0, 4, 1, 1, float(value), 0.0, 0.0, 0)
 
 
 def _pack_action_exceptions(exceptions, bank_version=None) -> bytes:
@@ -2368,105 +2481,6 @@ def set_action_specific(obj: HircObject, settings: BnkActionSettings) -> bytes:
     return bytes(out)
 
 
-def set_attenuation(obj: HircObject, settings: BnkAttenuation) -> bytes:
-    """Replace a decoded attenuation cone/curve block and preserve RTPC data."""
-
-    original = obj.attenuation
-    if original is None:
-        raise ValueError(f"Attenuation data was not decoded for object {obj.object_id}")
-    assignments, curves = tuple(settings.assignments), tuple(settings.curves)
-    targets = attenuation_targets(obj.bank_version)
-    if len(assignments) != len(targets):
-        raise ValueError(
-            f"Wwise v{obj.bank_version or 125} attenuation requires "
-            f"{len(targets)} curve assignments"
-        )
-    if len(curves) > 0xFF:
-        raise ValueError("An attenuation cannot contain more than 255 curves")
-    if any(index < -1 or index >= len(curves) for index in assignments):
-        raise ValueError("Each attenuation target must use an existing curve or None")
-
-    cone = None if settings.cone is None else tuple(map(float, settings.cone))
-    if cone is not None and (len(cone) != 5 or not all(map(math.isfinite, cone))):
-        raise ValueError("Cone settings require five finite values")
-    out = bytearray(obj.payload[: original.offset])
-    out += struct.pack("<B", (original.cone_flags & ~1) | int(cone is not None))
-    if cone is not None:
-        out += struct.pack("<5f", *cone)
-    out += struct.pack(f"<{len(assignments)}b", *assignments)
-    out += struct.pack("<B", len(curves))
-    for curve in curves:
-        points = tuple(curve.points)
-        if len(points) > 0xFFFF:
-            raise ValueError("An attenuation curve cannot contain more than 65,535 points")
-        out += struct.pack("<BH", _u8(curve.scaling, "Curve scaling"), len(points))
-        for point in points:
-            x, y = float(point.x), float(point.y)
-            if not math.isfinite(x) or not math.isfinite(y):
-                raise ValueError("Attenuation curve points must be finite")
-            out += struct.pack(
-                "<ffI", x, y, _u32(point.interpolation, "Curve interpolation")
-            )
-    out += obj.payload[original.end :]
-    return bytes(out)
-
-
-def set_silence_source(obj: HircObject, settings: BnkSilenceSource) -> bytes:
-    """Edit Audiokinetic Wwise Silence duration/randomization in place."""
-
-    original = obj.silence_source
-    if original is None:
-        raise ValueError(f"Wwise Silence data was not decoded for object {obj.object_id}")
-    values = (
-        float(settings.duration_seconds), float(settings.random_minus_seconds),
-        float(settings.random_plus_seconds),
-    )
-    if not all(map(math.isfinite, values)):
-        raise ValueError("Silence duration and randomization must be finite")
-    if values[0] < 0:
-        raise ValueError("Silence duration must be non-negative")
-    payload = bytearray(obj.payload)
-    struct.pack_into("<3f", payload, original.offset, *values)
-    return bytes(payload)
-
-
-def set_fx_parameters(obj: HircObject, parameters) -> bytes:
-    """Edit a known built-in Wwise plug-in block without touching its suffix."""
-
-    fx, parameters = obj.fx_plugin, tuple(parameters)
-    if fx is None:
-        raise ValueError(f"Built-in plug-in parameters were not decoded for object {obj.object_id}")
-    if len(parameters) != len(fx.parameters):
-        raise ValueError("Plug-in parameters cannot be added or removed")
-    values = []
-    for original, item in zip(fx.parameters, parameters):
-        if (item.name, item.storage, item.enum_name) != (
-            original.name, original.storage, original.enum_name
-        ):
-            raise ValueError("Plug-in parameter layout cannot be changed")
-        if item.storage == "f32":
-            value = float(item.value)
-            if not math.isfinite(value):
-                raise ValueError(f"{item.name} must be finite")
-        elif item.storage == "u32":
-            value = _u32(item.value, item.name)
-        elif item.storage == "i32":
-            value = _s32(item.value, item.name)
-        elif item.storage == "i16":
-            value = _s16(item.value, item.name)
-        elif item.storage == "u16":
-            value = _u16(item.value, item.name)
-        else:
-            value = _u8(item.value, item.name)
-            if item.storage == "bool" and value not in {0, 1}:
-                raise ValueError(f"{item.name} must be enabled or disabled")
-        values.append(value)
-    fmt = "<" + "".join(_FX_STORAGE_FORMAT[item.storage] for item in fx.parameters)
-    payload = bytearray(obj.payload)
-    struct.pack_into(fmt, payload, fx.offset, *values)
-    return bytes(payload)
-
-
 def set_bank_sources(obj: HircObject, sources) -> bytes:
     """Edit fixed fields of existing AkBankSourceData records in place."""
 
@@ -2491,109 +2505,6 @@ def set_bank_sources(obj: HircObject, sources) -> bytes:
             _u8(source.source_bits, "Source flags"),
         )
     return bytes(payload)
-
-
-def bnk_property_name(
-    property_id: int, kind: str = "object", bank_version: int | None = 125
-) -> str:
-    names = property_names(kind, bank_version)
-    return names.get(int(property_id), f"Unknown 0x{int(property_id):02X}")
-
-
-def format_bnk_property_value(
-    property_id: int,
-    value_bits: int,
-    kind: str = "object",
-    bank_version: int | None = 125,
-) -> str:
-    """Return an editable, bit-round-trippable AkPropValue string."""
-
-    property_id, value_bits = int(property_id), int(value_bits) & 0xFFFFFFFF
-    names = property_names(kind, bank_version)
-    if property_id not in names:
-        return f"0x{value_bits:08X}"
-    integer = property_id in integer_properties(kind, bank_version)
-    if integer:
-        return str(struct.unpack("<i", struct.pack("<I", value_bits))[0])
-    value = struct.unpack("<f", struct.pack("<I", value_bits))[0]
-    return repr(value) if math.isfinite(value) else f"0x{value_bits:08X}"
-
-
-def parse_bnk_property_value(
-    property_id: int,
-    value,
-    kind: str = "object",
-    bank_version: int | None = 125,
-) -> int:
-    """Encode an AkPropValue entered as a number or exact 0xXXXXXXXX bits."""
-
-    text = str(value).strip()
-    if text.lower().startswith("0x"):
-        return _u32(int(text, 16), "Property value")
-    integer = int(property_id) in integer_properties(kind, bank_version)
-    if integer:
-        parsed = int(text, 0)
-        if not -(1 << 31) <= parsed < (1 << 32):
-            raise ValueError("Property value is outside the 32-bit range")
-        return parsed & 0xFFFFFFFF
-    parsed = float(text)
-    if not math.isfinite(parsed):
-        raise ValueError("Property value must be finite")
-    return struct.unpack("<I", struct.pack("<f", parsed))[0]
-
-
-def set_property_bundle(obj: HircObject, values, ranges) -> bytes:
-    """Replace a decoded property bundle while preserving its suffix."""
-
-    bundle, values, ranges = obj.property_bundle, tuple(values), tuple(ranges)
-    if bundle is None:
-        raise ValueError(f"Playback properties were not decoded for object {obj.object_id}")
-    validate_id = _u16 if bundle.id_width == 2 else _u8
-    max_count = 0xFFFF if bundle.id_width == 2 else 0xFF
-    id_format = "H" if bundle.id_width == 2 else "B"
-    value_ids = tuple(validate_id(item.property_id, "Property ID") for item in values)
-    range_ids = tuple(validate_id(item.property_id, "Range property ID") for item in ranges)
-    if len(values) > max_count or len(ranges) > max_count:
-        raise ValueError(
-            f"A Wwise property bundle cannot contain more than {max_count} entries"
-        )
-    if len(set(value_ids)) != len(value_ids) or len(set(range_ids)) != len(range_ids):
-        raise ValueError("Property IDs must be unique within each table")
-    if ranges and not bundle.has_ranges:
-        raise ValueError(f"{obj.type_name} does not store random property ranges")
-    out = bytearray(obj.payload[: bundle.offset])
-    out += struct.pack(f"<{id_format}", len(values))
-    if value_ids:
-        out += struct.pack(f"<{len(value_ids)}{id_format}", *value_ids)
-    for item in values:
-        out += struct.pack("<I", _u32(item.value_bits, "Property bits"))
-    if bundle.has_ranges:
-        out += struct.pack(f"<{id_format}", len(ranges))
-        if range_ids:
-            out += struct.pack(f"<{len(range_ids)}{id_format}", *range_ids)
-        for item in ranges:
-            out += struct.pack(
-                "<II",
-                _u32(item.minimum_bits, "Range minimum bits"),
-                _u32(item.maximum_bits, "Range maximum bits"),
-            )
-    out += obj.payload[bundle.end :]
-    return bytes(out)
-
-
-def can_edit_hirc_children(obj: HircObject) -> bool:
-    """Whether chilrden can be rebuilt without an unknown companion table."""
-
-    if obj.child_list_offset is None:
-        return False
-    if obj.type_id in {0x05, 0x06, 0x07, 0x0A}:
-        return True
-    if obj.type_id != 0x09:
-        return False
-    end = obj.child_list_offset + 4 + len(obj.child_ids) * 4
-    suffix = obj.payload[end:]
-    # Layer containers append u32 layer-count plus a continuous-validation byte.
-    return len(suffix) == 5 and suffix[:4] == b"\0\0\0\0"
 
 
 def set_hirc_children(obj: HircObject, child_ids) -> bytes:
@@ -2667,7 +2578,7 @@ def set_random_sequence(
     for item in playlist:
         out += struct.pack("<Ii", _object_id(item.object_id), _s32(item.weight, "Playlist weight"))
     out += obj.payload[settings.playlist_end :]
-    return bytes(out)
+    return out.take_bytes()
 
 
 def set_switch_container(
@@ -2707,7 +2618,7 @@ def set_switch_container(
             _s32(param.fade_in_ms, "Fade-in time"),
         )
     out += obj.payload[settings.data_end :]
-    return bytes(out)
+    return out.take_bytes()
 
 
 def set_music_segment(
@@ -2737,7 +2648,7 @@ def set_music_segment(
             name += b"\0" if name else b""
             out += struct.pack("<I", len(name)) + name
     out += obj.payload[segment.markers_end :]
-    return bytes(out)
+    return out.take_bytes()
 
 
 def _read_clip_automations(
@@ -2781,7 +2692,7 @@ def _write_clip_automations(automations: tuple[BnkClipAutomation, ...]) -> bytes
         )
         for position, value, curve in item.points:
             out += struct.pack("<ffI", float(position), float(value), int(curve))
-    return bytes(out)
+    return out.take_bytes()
 
 
 def set_music_track_clips(
@@ -2834,7 +2745,7 @@ def set_music_track_clips(
         out += obj.payload[automation_end :]
     else:
         out += obj.payload[track.playlist_end :]
-    return bytes(out)
+    return out.take_bytes()
 
 
 def music_clip_source_ids(result) -> frozenset[int]:
@@ -3212,13 +3123,6 @@ def _u32(value: int, label: str) -> int:
     return value
 
 
-def _s16(value: int, label: str) -> int:
-    value = int(value)
-    if not -(1 << 15) <= value < (1 << 15):
-        raise ValueError(f"{label} is outside the s16 range")
-    return value
-
-
 def _s32(value: int, label: str) -> int:
     value = int(value)
     if not -(1 << 31) <= value < (1 << 31):
@@ -3233,13 +3137,14 @@ def _pack_hirc(objects: list[HircObject], trailing: bytes = b"") -> bytes:
         out += struct.pack("<I", len(obj.payload))
         out += obj.payload
     out += trailing
-    return bytes(out)
+    return out.take_bytes()
 
 
 def _edit_hirc_chunk(
     chunk: bytes,
     *,
     bank_version: int,
+    feedback: bool = False,
     event_actions: dict[int, list[int] | tuple[int, ...]],
     action_targets: dict[int, int],
     hirc_upserts: dict[int | tuple[int, int], tuple[int, bytes]],
@@ -3251,7 +3156,7 @@ def _edit_hirc_chunk(
     if not parsed.complete:
         raise ValueError("Refusing to edit a truncated HIRC chunk")
     objects = parsed.objects
-    _decode_hirc_objects(objects, bank_version)
+    _decode_hirc_objects(objects, bank_version, feedback)
 
     def group_by_id():
         grouped: dict[int, list[HircObject]] = {}
@@ -3294,10 +3199,11 @@ def _edit_hirc_chunk(
                     struct.pack_into("<I", payload, offset, renames[old])
             obj.payload = bytes(payload)
             obj.object_id = renames.get(obj.object_id, obj.object_id)
-        _decode_hirc_objects(objects, bank_version)
+        _decode_hirc_objects(objects, bank_version, feedback)
 
     by_id = group_by_id()
     upsert_reference_baselines = {}
+    complete_baselines = set()
 
     def reference_signature(owner: HircObject, field: HircReference):
         return (
@@ -3352,6 +3258,8 @@ def _edit_hirc_chunk(
             reference_signature(baseline, field)
             for field in (baseline.reference_fields if baseline else ())
         )
+        if baseline is not None and baseline.structure is not None and baseline.structure.complete:
+            complete_baselines.add((object_id, type_id))
         if existing is None:
             existing = HircObject(
                 len(objects) + 1,
@@ -3413,7 +3321,7 @@ def _edit_hirc_chunk(
         _pack_hirc(objects), bank_version=bank_version
     )
     objects = reparsed.objects
-    _decode_hirc_objects(objects, bank_version)
+    _decode_hirc_objects(objects, bank_version, feedback)
     by_id = group_by_id()
     remaining_objects = [
         obj for obj in objects if obj.object_id not in deleted_hirc_ids
@@ -3428,6 +3336,13 @@ def _edit_hirc_chunk(
                 f"it identifies {len(matches)} objects"
             )
         owner = matches[0]
+        if (
+            owner.structure is not None and not owner.structure.complete
+            and (object_id, type_id) in complete_baselines
+        ):
+            raise ValueError(
+                f"{owner.type_name} {object_id} does not decode completely: {owner.structure.error}"
+            )
         preserved = baseline.copy()
         for reference in owner.reference_fields:
             signature = reference_signature(owner, reference)
@@ -3488,12 +3403,12 @@ def _edit_hirc_chunk(
 
 
 def _hirc_source_map(
-    payload: bytes, bank_version: int
+    payload: bytes, bank_version: int, feedback: bool = False
 ) -> dict[tuple[int, int, int], tuple[BnkSource, ...]]:
     """Decode every HIRC object that carries bank source records."""
 
     parsed = _read_hirc_objects(payload, bank_version=bank_version)
-    _decode_hirc_objects(parsed.objects, bank_version)
+    _decode_hirc_objects(parsed.objects, bank_version, feedback)
     return _decoded_hirc_source_map(parsed.objects)
 
 
@@ -3585,8 +3500,11 @@ class BnkEditModel:
     def objects(self) -> list[HircObject]:
         return self.result.objects
 
-    def _unique(self, object_id: int, operation: str) -> HircObject | None:
-        matches = [obj for obj in self.objects if obj.object_id == object_id]
+    def _unique(self, object_id: int, operation: str, type_id: int | None = None) -> HircObject | None:
+        matches = [
+            obj for obj in self.objects
+            if obj.object_id == object_id and type_id in (None, obj.type_id)
+        ]
         if len(matches) > 1:
             raise ValueError(
                 f"Cannot {operation} ShortID {object_id}: it identifies "
@@ -3788,8 +3706,16 @@ class BnkEditModel:
             decoded.append(obj)
             baselines.append(baseline)
 
-        for obj in decoded:
+        for obj, baseline in zip(decoded, baselines):
             _decode_one_hirc_object(obj, future)
+            if (
+                obj.structure is not None and not obj.structure.complete
+                and baseline is not None and baseline.structure is not None
+                and baseline.structure.complete
+            ):
+                raise ValueError(
+                    f"{obj.type_name} {obj.object_id} does not decode completely: {obj.structure.error}"
+                )
         _resolve_fx_state_property_names(future)
         for obj, baseline in zip(decoded, baselines):
             preserved = Counter(
@@ -3812,51 +3738,62 @@ class BnkEditModel:
     def set_event_actions(self, event_id: int, action_ids) -> None:
         event_id = _object_id(event_id)
         actions = tuple(_object_id(value) for value in action_ids)
-        existing = self._unique(event_id, "edit Event")
-        if existing is not None and existing.type_id != 0x04:
-            raise ValueError(f"HIRC object {event_id} already exists and is not an Event")
+        self._unique(event_id, "edit Event", 0x04)
         invalid = [
             action_id for action_id in actions
-            if len(matches := [obj for obj in self.objects if obj.object_id == action_id]) != 1
-            or matches[0].type_id != 0x03
+            if sum(obj.object_id == action_id and obj.type_id == 0x03 for obj in self.objects) != 1
         ]
         if invalid:
             raise ValueError(
                 f"Event {event_id} references missing/non-Action objects: {invalid}"
             )
-        self.upsert_objects(((0x04, event_id, _pack_event_payload(event_id, actions)),))
+        self.upsert_objects(((0x04, event_id, _pack_event_payload(event_id, actions, self.result.bank_version)),))
 
     def delete_objects(self, object_ids) -> None:
-        object_ids = {_object_id(value) for value in object_ids}
-        if not object_ids:
-            return
-        for object_id in object_ids:
-            if self._unique(object_id, "delete") is None:
+        doomed = set()
+        for value in object_ids:
+            object_id, type_id = value if isinstance(value, tuple) else (value, None)
+            obj = self._unique(_object_id(object_id), "delete", type_id)
+            if obj is None:
                 raise ValueError(f"Cannot delete missing HIRC object {object_id}")
+            doomed.add(id(obj))
+        if not doomed:
+            return
         before_sources = _decoded_hirc_source_map(self.objects)
-        self.result.objects = [
-            obj for obj in self.objects if obj.object_id not in object_ids
-        ]
+        self.result.objects = [obj for obj in self.objects if id(obj) not in doomed]
         self._refresh_context()
         self._refresh_derived(before_sources)
         self.hirc_dirty = True
 
-    def rename_object(self, old_id: int, new_id: int) -> None:
+    def rename_object(self, old_id: int, new_id: int, type_id: int | None = None) -> None:
         old_id, new_id = _object_id(old_id), _object_id(new_id)
         if old_id == new_id:
             return
-        if self._unique(old_id, "rename") is None:
+        target = self._unique(old_id, "rename", type_id)
+        if target is None:
             raise ValueError(f"Cannot rename missing HIRC object {old_id}")
         if any(obj.object_id == new_id for obj in self.objects):
             raise ValueError(f"HIRC rename target {new_id} already exists")
+        sharers = [obj for obj in self.objects if obj.object_id == old_id]
         before_sources = _decoded_hirc_source_map(self.objects)
         future = list(self.objects)
         changed = []
         for index, original in enumerate(future):
-            offsets = {0, *(
-                field.offset for field in original.reference_fields
-                if field.target_id == old_id
-            )}
+            offsets = {0} if original is target else set()
+            for field in original.reference_fields:
+                if field.target_id != old_id:
+                    continue
+                if len(sharers) > 1:
+                    allowed = compatible_hirc_reference_types(original, field)
+                    owners = [obj for obj in sharers if obj.type_id in allowed]
+                    if len(owners) != 1:
+                        raise ValueError(
+                            f"'{field.role}' in {original.type_name} {original.object_id} could mean any "
+                            f"object with ShortID {old_id}"
+                        )
+                    if owners[0] is not target:
+                        continue
+                offsets.add(field.offset)
             payload = bytearray(original.payload)
             touched = False
             for offset in offsets:
@@ -3865,13 +3802,13 @@ class BnkEditModel:
                     touched = True
             if not touched:
                 continue
-            object_id = new_id if original.object_id == old_id else original.object_id
+            object_id = new_id if original is target else original.object_id
             obj = HircObject(
                 original.index,
                 original.type_id,
                 original.type_name,
                 object_id,
-                bytes(payload),
+                payload.take_bytes(),
                 0,
                 bank_version=self.result.bank_version,
             )
@@ -3884,9 +3821,9 @@ class BnkEditModel:
         self._refresh_derived(before_sources)
         self.hirc_dirty = True
 
-    def set_reference(self, object_id: int, offset: int, target_id: int) -> None:
+    def set_reference(self, object_id: int, offset: int, target_id: int, type_id: int | None = None) -> None:
         object_id, target_id = _object_id(object_id), _object_id(target_id)
-        obj = self._unique(object_id, "edit reference in")
+        obj = self._unique(object_id, "edit reference in", type_id)
         if obj is None:
             raise ValueError(f"Cannot edit reference in missing HIRC object {object_id}")
         fields = [field for field in obj.reference_fields if field.offset == int(offset)]
@@ -3908,8 +3845,7 @@ class BnkEditModel:
         ]
         if len(matches) != 1:
             raise ValueError(f"Expected exactly one {name} chunk; found {len(matches)}")
-        version = 132 if self.result.bank_version == 125 else self.result.bank_version
-        decoded = parse_structured_chunk(key, bytes(payload), version)
+        decoded = parse_structured_chunk(key, bytes(payload), self.result.bank_version)
         if decoded is None or not decoded.structure.complete:
             reason = decoded.structure.error if decoded else "unsupported chunk"
             raise ValueError(f"Refusing incomplete {name} settings: {reason}")
@@ -3958,7 +3894,7 @@ def _rekey_didx(chunks: list[ChunkRecord], renames: dict[int, int]) -> None:
             entry.offset,
             entry.length,
         )
-    chunks[index] = ChunkRecord(b"DIDX", bytes(payload))
+    chunks[index] = ChunkRecord(b"DIDX", payload.take_bytes())
 
 
 def _rewrite_bnk(
@@ -3976,6 +3912,7 @@ def _rewrite_bnk(
     hirc_source_renames: dict[int, int] | None,
     parsed_result: BnkParseResult | None,
     added_source_ids: set[int],
+    removed_source_ids: set[int] = frozenset(),
 ) -> bytes:
     chunks, trailing = _split_chunk_records(data, zero_copy_data=True)
     header = next((chunk.payload for chunk in chunks if chunk.chunk_id == b"BKHD"), None)
@@ -3996,7 +3933,7 @@ def _rewrite_bnk(
                 f"found {len(matches)}"
             )
         decoded = parse_structured_chunk(
-            chunk_id, bytes(payload), 132 if bank_version == 125 else bank_version
+            chunk_id, bytes(payload), bank_version
         )
         if decoded is None or not decoded.structure.complete:
             reason = decoded.structure.error if decoded else "unsupported chunk"
@@ -4014,13 +3951,15 @@ def _rewrite_bnk(
         if hirc_index is None:
             raise ValueError("BNK has no HIRC chunk")
         infer_source_renames = hirc_source_renames is None
+        feedback = _chunks_feedback(chunks, bank_version)
         sources_before = (
-            _hirc_source_map(chunks[hirc_index].payload, bank_version)
+            _hirc_source_map(chunks[hirc_index].payload, bank_version, feedback)
             if infer_source_renames else None
         )
         payload = bytes(hirc_payload) if hirc_payload is not None else _edit_hirc_chunk(
             chunks[hirc_index].payload,
             bank_version=bank_version,
+            feedback=feedback,
             event_actions=event_actions,
             action_targets=action_targets,
             hirc_upserts=hirc_upserts,
@@ -4035,15 +3974,16 @@ def _rewrite_bnk(
         renames = (
             _source_id_renames(
                 sources_before,
-                _hirc_source_map(chunks[hirc_index].payload, bank_version),
+                _hirc_source_map(chunks[hirc_index].payload, bank_version, feedback),
             )
             if infer_source_renames else hirc_source_renames
         )
         _rekey_didx(chunks, renames)
 
-    if replacements:
+    if replacements or removed_source_ids:
         _rewrite_bnk_media(
-            chunks, replacements, bank_version, parsed_result, added_source_ids
+            chunks, replacements, bank_version, parsed_result, added_source_ids,
+            removed_source_ids,
         )
     return _pack_chunk_records(chunks, trailing)
 
@@ -4054,6 +3994,7 @@ def _rewrite_bnk_media(
     bank_version: int,
     parsed_result: BnkParseResult | None = None,
     added_source_ids: set[int] | None = None,
+    removed_source_ids=frozenset(),
 ) -> None:
     added_source_ids = set(added_source_ids or ())
     hirc_index = next((i for i, chunk in enumerate(chunks) if chunk.chunk_id == b"HIRC"), None)
@@ -4072,8 +4013,8 @@ def _rewrite_bnk_media(
             _read_hirc_objects(chunks[hirc_index].payload, bank_version=bank_version)
             if hirc_index is not None else _HircReadResult([], b"", False)
         )
-        _decode_hirc_objects(hirc.objects, bank_version)
-    sources = [source for obj in hirc.objects for source in obj.sources]
+        _decode_hirc_objects(hirc.objects, bank_version, _chunks_feedback(chunks, bank_version))
+    sources = [*obj.sources for obj in hirc.objects]
     source_ids = {source.source_id for source in sources}
     embedded_ids = {source.source_id for source in sources if source.stream_type == 0}
     prefetch_ids = {source.source_id for source in sources if source.stream_type == 1}
@@ -4087,11 +4028,17 @@ def _rewrite_bnk_media(
     duplicates = added_source_ids & (existing_ids | source_ids)
     if duplicates:
         raise ValueError(f"BNK source {min(duplicates)} already exists")
+    if removed_source_ids - existing_ids:
+        raise ValueError(f"BNK has no embedded media {min(removed_source_ids - existing_ids)}")
+    if removed_source_ids & (embedded_ids | prefetch_ids):
+        raise ValueError(
+            f"Media {min(removed_source_ids & (embedded_ids | prefetch_ids))} is still used by an object in this bank"
+        )
     media_target_ids = (
         set(replacements) & (existing_ids | embedded_ids | prefetch_ids)
     ) | added_source_ids
     hirc_target_ids = set(replacements) & (embedded_ids | prefetch_ids)
-    if not media_target_ids and not hirc_target_ids:
+    if not media_target_ids and not hirc_target_ids and not removed_source_ids:
         return
     if hirc_target_ids and not hirc.complete:
         raise ValueError("Refusing to resize media referenced by a truncated HIRC chunk")
@@ -4123,24 +4070,31 @@ def _rewrite_bnk_media(
         chunks[hirc_index] = ChunkRecord(
             b"HIRC", _pack_hirc(hirc.objects, hirc.trailing)
         )
-    if not media_target_ids:
+    if not media_target_ids and not removed_source_ids:
         return
 
     if didx_index is None:
         insert_at = hirc_index if hirc_index is not None else len(chunks)
         chunks[insert_at:insert_at] = [ChunkRecord(b"DIDX", b""), ChunkRecord(b"DATA", b"")]
         didx_index, data_index = insert_at, insert_at + 1
+    entries = [entry for entry in entries if entry.source_id not in removed_source_ids]
     for source_id in sorted(media_target_ids - existing_ids):
         entries.append(BnkEmbeddedAudio(source_id, 0, 0))
+    if not entries:
+        for index in sorted((didx_index, data_index), reverse=True):
+            del chunks[index]
+        return
     media = dict(replacements)
     for source_id, size in prefetch_sizes.items():
         if source_id in media_target_ids:
             media[source_id] = bytes(media[source_id])[:size]
 
     old_data = chunks[data_index].payload
-    alignment = _infer_media_alignment(entries) if existing_ids else 16
+    bkhd_index = next(i for i, chunk in enumerate(chunks) if chunk.chunk_id == b"BKHD")
+    header = chunks[bkhd_index].payload
+    alignment = (struct.unpack_from("<H", header, 12)[0] if bank_version >= 135 else 0) or 16
     new_didx, new_data = bytearray(), bytearray()
-    for entry in entries:
+    for entry in sorted(entries, key=lambda item: item.source_id):
         while len(new_data) % alignment:
             new_data.append(0)
         payload = bytes(media[entry.source_id]) if entry.source_id in media_target_ids else _safe_slice(
@@ -4148,18 +4102,11 @@ def _rewrite_bnk_media(
         )
         new_didx += struct.pack(_DIDX_ENTRY_FMT, entry.source_id, len(new_data), len(payload))
         new_data += payload
-    chunks[didx_index] = ChunkRecord(b"DIDX", bytes(new_didx))
-    chunks[data_index] = ChunkRecord(b"DATA", bytes(new_data))
-
-
-def _infer_media_alignment(entries: list[BnkEmbeddedAudio]) -> int:
-    offsets = [entry.offset for entry in entries if entry.offset]
-    if not offsets:
-        return 1
-    common = offsets[0]
-    for offset in offsets[1:]:
-        common = math.gcd(common, offset)
-    for candidate in (16, 8, 4, 2):
-        if common % candidate == 0:
-            return candidate
-    return 1
+    chunks[didx_index] = ChunkRecord(b"DIDX", new_didx.take_bytes())
+    chunks[data_index] = ChunkRecord(b"DATA", new_data.take_bytes())
+    fixed = 40 if bank_version >= 142 else 20
+    start = 8 + fixed + sum(8 + len(chunk.payload) for chunk in chunks[bkhd_index + 1:data_index + 1]) - len(
+        chunks[data_index].payload
+    )
+    if len(header) - fixed != -start % alignment:
+        chunks[bkhd_index] = ChunkRecord(b"BKHD", header[:fixed] + bytes(-start % alignment))

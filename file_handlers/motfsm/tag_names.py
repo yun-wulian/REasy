@@ -1,7 +1,7 @@
 """Resolve native player FSM tag IDs through the document's enum catalog."""
 from functools import lru_cache
 
-from utils.enum_manager import registry_enums
+from utils.enum_manager import registry_enum_members
 
 
 PLAYER_TAG_TYPES = frozenset(
@@ -13,7 +13,7 @@ PLAYER_TAG_TYPES = frozenset(
 @lru_cache(maxsize=16)
 def tag_names(registry_path):
     result = {}
-    for type_name, members in registry_enums(registry_path).items():
+    for type_name, members in registry_enum_members(registry_path).items():
         if type_name not in PLAYER_TAG_TYPES and not (
                 type_name.startswith('snow.player.') and type_name.endswith('Tag')):
             continue

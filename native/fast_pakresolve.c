@@ -1,6 +1,16 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 #include <stdint.h>
+#include "third_party/libdeflate/lib/deflate_compress.c"
+#include "third_party/libdeflate/lib/utils.c"
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 static inline uint32_t rotl32(uint32_t x, int8_t r) {
 	return (x << r) | (x >> (32 - r));
@@ -27,111 +37,48 @@ static uint32_t murmur3_32(const uint8_t* data, Py_ssize_t len, uint32_t seed) {
 	h1 ^= (uint32_t)len; return fmix32(h1);
 }
 
-static int get_utf8_ptr(PyObject* u, const uint8_t** buf, Py_ssize_t* len) {
-	const char* s = PyUnicode_AsUTF8AndSize(u, len);
-	if (!s) return -1; *buf = (const uint8_t*)s; return 0;
-}
-
-static int get_utf16le_bytes(PyObject* u, PyObject** out_b, const uint8_t** buf, Py_ssize_t* len) {
-	PyObject* b = PyUnicode_AsEncodedString(u, "utf-16le", "strict");
-	if (!b) return -1; char* p = NULL; if (PyBytes_AsStringAndSize(b, &p, len) != 0) { Py_DECREF(b); return -1; }
-	*out_b = b; *buf = (const uint8_t*)p; return 0;
-}
-
-static PyObject* resolve_paths_common(PyObject* self, PyObject* args, int encoding_utf16) {
-	PyObject* cache; PyObject* seq;
-	if (!PyArg_ParseTuple(args, "OO", &cache, &seq)) return NULL;
+static PyObject* path_hashes(PyObject* self, PyObject* args) {
+	PyObject* seq;
+	if (!PyArg_ParseTuple(args, "O", &seq)) return NULL;
 	PyObject* list = PySequence_Fast(seq, "paths must be a sequence");
 	if (!list) return NULL;
 	Py_ssize_t n = PySequence_Fast_GET_SIZE(list);
 	PyObject** items = PySequence_Fast_ITEMS(list);
-	PyObject* remaining = PyList_New(0);
-	if (!remaining) { Py_DECREF(list); return NULL; }
-	unsigned long long updated = 0ULL;
-
-	PyObject** lowers = (PyObject**)PyMem_Calloc(n, sizeof(PyObject*));
-	PyObject** uppers = (PyObject**)PyMem_Calloc(n, sizeof(PyObject*));
-	PyObject** lbytes = (PyObject**)PyMem_Calloc(n, sizeof(PyObject*));
-	PyObject** ubytes = (PyObject**)PyMem_Calloc(n, sizeof(PyObject*));
-	const uint8_t** lbufs = (const uint8_t**)PyMem_Calloc(n, sizeof(uint8_t*));
-	const uint8_t** ubufs = (const uint8_t**)PyMem_Calloc(n, sizeof(uint8_t*));
-	Py_ssize_t* llens = (Py_ssize_t*)PyMem_Calloc(n, sizeof(Py_ssize_t));
-	Py_ssize_t* ulens = (Py_ssize_t*)PyMem_Calloc(n, sizeof(Py_ssize_t));
-	unsigned long long* hashes = (unsigned long long*)PyMem_Malloc(n * sizeof(unsigned long long));
-	if (!lowers || !uppers || !lbytes || !ubytes || !lbufs || !ubufs || !llens || !ulens || !hashes) {
-		PyMem_Free(lowers); PyMem_Free(uppers); PyMem_Free(lbytes); PyMem_Free(ubytes);
-		PyMem_Free(lbufs); PyMem_Free(ubufs); PyMem_Free(llens); PyMem_Free(ulens); PyMem_Free(hashes);
-		Py_DECREF(remaining); Py_DECREF(list); return PyErr_NoMemory();
+	PyObject* out = PyBytes_FromStringAndSize(NULL, n * (Py_ssize_t)sizeof(unsigned long long));
+	PyObject** encoded = (PyObject**)PyMem_Calloc(n ? n * 2 : 1, sizeof(PyObject*));
+	if (!out || !encoded) {
+		Py_XDECREF(out); PyMem_Free(encoded); Py_DECREF(list);
+		return PyErr_NoMemory();
 	}
-
+	unsigned long long* hashes = (unsigned long long*)PyBytes_AS_STRING(out);
 	for (Py_ssize_t i = 0; i < n; ++i) {
-		PyObject* s = items[i];
-		if (!PyUnicode_Check(s)) continue;
-		lowers[i] = PyObject_CallMethod(s, "lower", NULL);
-		uppers[i] = PyObject_CallMethod(s, "upper", NULL);
-		if (!lowers[i] || !uppers[i]) { Py_XDECREF(lowers[i]); Py_XDECREF(uppers[i]); lowers[i]=uppers[i]=NULL; continue; }
-		if (!encoding_utf16) {
-			if (get_utf8_ptr(lowers[i], &lbufs[i], &llens[i]) != 0 || get_utf8_ptr(uppers[i], &ubufs[i], &ulens[i]) != 0) {
-				lbufs[i]=ubufs[i]=NULL; llens[i]=ulens[i]=0;
-			}
-		} else {
-			if (get_utf16le_bytes(lowers[i], &lbytes[i], &lbufs[i], &llens[i]) != 0 || get_utf16le_bytes(uppers[i], &ubytes[i], &ubufs[i], &ulens[i]) != 0) {
-				lbufs[i]=ubufs[i]=NULL; llens[i]=ulens[i]=0;
-			}
+		if (!PyUnicode_Check(items[i])) continue;
+		PyObject* lower = PyObject_CallMethod(items[i], "lower", NULL);
+		PyObject* upper = lower ? PyObject_CallMethod(items[i], "upper", NULL) : NULL;
+		if (lower && upper) {
+			encoded[2 * i] = PyUnicode_AsEncodedString(lower, "utf-16le", "strict");
+			encoded[2 * i + 1] = encoded[2 * i] ? PyUnicode_AsEncodedString(upper, "utf-16le", "strict") : NULL;
+		}
+		Py_XDECREF(lower); Py_XDECREF(upper);
+		if (!encoded[2 * i] || !encoded[2 * i + 1]) {
+			for (Py_ssize_t j = 0; j <= 2 * i + 1; ++j) Py_XDECREF(encoded[j]);
+			PyMem_Free(encoded); Py_DECREF(out); Py_DECREF(list);
+			return NULL;
 		}
 	}
-
 	Py_BEGIN_ALLOW_THREADS
 	for (Py_ssize_t i = 0; i < n; ++i) {
-		if (!lbufs[i] || !ubufs[i]) { hashes[i] = 0ULL; continue; }
-		uint32_t lo = murmur3_32(lbufs[i], llens[i], 0xFFFFFFFFU);
-		uint32_t up = murmur3_32(ubufs[i], ulens[i], 0xFFFFFFFFU);
+		if (!encoded[2 * i]) { hashes[i] = 0ULL; continue; }
+		uint32_t lo = murmur3_32((const uint8_t*)PyBytes_AS_STRING(encoded[2 * i]), PyBytes_GET_SIZE(encoded[2 * i]), 0xFFFFFFFFU);
+		uint32_t up = murmur3_32((const uint8_t*)PyBytes_AS_STRING(encoded[2 * i + 1]), PyBytes_GET_SIZE(encoded[2 * i + 1]), 0xFFFFFFFFU);
 		hashes[i] = ((unsigned long long)up << 32) | (unsigned long long)lo;
 	}
 	Py_END_ALLOW_THREADS
-
-	for (Py_ssize_t i = 0; i < n; ++i) {
-		if (!hashes[i]) continue;
-		PyObject* key = PyLong_FromUnsignedLongLong(hashes[i]);
-		PyObject* val = PyDict_GetItemWithError(cache, key);
-		Py_DECREF(key);
-		if (!val) {
-			if (PyErr_Occurred()) {
-				goto cleanup;
-			}
-			if (!encoding_utf16) {
-				PyObject* s = items[i];
-				PyList_Append(remaining, s);
-			}
-			continue;
-		}
-		PyObject* entry = PyTuple_GetItem(val, 1);
-		if (entry) {
-			PyObject* cur = PyObject_GetAttrString(entry, "path");
-			if (cur == Py_None || cur == NULL) {
-				PyObject* s = items[i];
-				if (PyObject_SetAttrString(entry, "path", s) == 0) { updated++; }
-			}
-			Py_XDECREF(cur);
-		}
-	}
-
-cleanup:
-	for (Py_ssize_t i = 0; i < n; ++i) {
-		Py_XDECREF(lbytes[i]); Py_XDECREF(ubytes[i]);
-		Py_XDECREF(lowers[i]); Py_XDECREF(uppers[i]);
-	}
-	PyMem_Free(lowers); PyMem_Free(uppers); PyMem_Free(lbytes); PyMem_Free(ubytes);
-	PyMem_Free(lbufs); PyMem_Free(ubufs); PyMem_Free(llens); PyMem_Free(ulens); PyMem_Free(hashes);
-	{
-		PyObject* result = Py_BuildValue("(NK)", remaining, (unsigned long long)updated);
-		Py_DECREF(list);
-		return result;
-	}
+	for (Py_ssize_t i = 0; i < 2 * n; ++i) Py_XDECREF(encoded[i]);
+	PyMem_Free(encoded);
+	Py_DECREF(list);
+	return out;
 }
-
-static PyObject* resolve_paths_utf8(PyObject* self, PyObject* args) { return resolve_paths_common(self, args, 0); }
-static PyObject* resolve_paths_utf16le(PyObject* self, PyObject* args) { return resolve_paths_common(self, args, 1); }
 
 static PyObject* murmur3_hash(PyObject* self, PyObject* args) {
 	const char* data;
@@ -143,17 +90,137 @@ static PyObject* murmur3_hash(PyObject* self, PyObject* args) {
 	return PyLong_FromUnsignedLong(hash);
 }
 
+/* Without the GIL: Python's open, seek, read and close each wait to reacquire it, stalling reads beside busy threads.
+ * Full sharing lets the file be replaced meanwhile. */
+static PyObject* read_at(PyObject* self, PyObject* args) {
+	PyObject* path;
+	long long offset;
+	Py_ssize_t size;
+	if (!PyArg_ParseTuple(args, "ULn", &path, &offset, &size)) {
+		return NULL;
+	}
+	if (offset < 0 || size < 0) {
+		PyErr_SetString(PyExc_ValueError, "read_at takes a non-negative offset and size");
+		return NULL;
+	}
+	PyObject* out = PyBytes_FromStringAndSize(NULL, size);
+	if (!out) {
+		return NULL;
+	}
+	char* buffer = PyBytes_AS_STRING(out);
+	Py_ssize_t done = 0;
+#ifdef _WIN32
+	wchar_t* wide = PyUnicode_AsWideCharString(path, NULL);
+	if (!wide) {
+		Py_DECREF(out);
+		return NULL;
+	}
+	DWORD error = 0;
+	Py_BEGIN_ALLOW_THREADS
+	HANDLE file = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+		OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (file == INVALID_HANDLE_VALUE) {
+		error = GetLastError();
+	} else {
+		while (done < size) {
+			unsigned long long position = (unsigned long long)offset + (unsigned long long)done;
+			OVERLAPPED at = {0};
+			at.Offset = (DWORD)position;
+			at.OffsetHigh = (DWORD)(position >> 32);
+			DWORD wanted = (DWORD)(size - done < (1 << 30) ? size - done : (1 << 30)), got = 0;
+			if (!ReadFile(file, buffer + done, wanted, &got, &at)) {
+				error = GetLastError() == ERROR_HANDLE_EOF ? 0 : GetLastError();
+				break;
+			}
+			if (got == 0) {
+				break;
+			}
+			done += got;
+		}
+		CloseHandle(file);
+	}
+	Py_END_ALLOW_THREADS
+	PyMem_Free(wide);
+	if (error) {
+		Py_DECREF(out);
+		return PyErr_SetExcFromWindowsErrWithFilenameObject(PyExc_OSError, (int)error, path);
+	}
+#else
+	PyObject* encoded;
+	if (!PyUnicode_FSConverter(path, &encoded)) {
+		Py_DECREF(out);
+		return NULL;
+	}
+	const char* name = PyBytes_AS_STRING(encoded);
+	int error = 0;
+	Py_BEGIN_ALLOW_THREADS
+	int file = open(name, O_RDONLY | O_CLOEXEC);
+	if (file < 0) {
+		error = errno;
+	} else {
+		while (done < size) {
+			ssize_t got = pread(file, buffer + done, (size_t)(size - done), (off_t)(offset + done));
+			if (got < 0 && errno == EINTR) {
+				continue;
+			}
+			if (got <= 0) {
+				error = got < 0 ? errno : 0;
+				break;
+			}
+			done += got;
+		}
+		close(file);
+	}
+	Py_END_ALLOW_THREADS
+	if (error) {
+		Py_DECREF(out);
+		errno = error;
+		PyErr_SetFromErrnoWithFilenameObject(PyExc_OSError, path);
+		Py_DECREF(encoded);
+		return NULL;
+	}
+	Py_DECREF(encoded);
+#endif
+	if (done < size && _PyBytes_Resize(&out, done) < 0) {
+		return NULL;
+	}
+	return out;
+}
+
+static PyObject* deflate_raw(PyObject* self, PyObject* args) {
+	Py_buffer data;
+	int level;
+	if (!PyArg_ParseTuple(args, "y*i", &data, &level)) {
+		return NULL;
+	}
+	struct libdeflate_compressor* compressor = libdeflate_alloc_compressor(level);
+	size_t bound = libdeflate_deflate_compress_bound(compressor, (size_t)data.len), size = 0;
+	PyObject* out = compressor ? PyBytes_FromStringAndSize(NULL, (Py_ssize_t)bound) : PyErr_NoMemory();
+	if (out) {
+		Py_BEGIN_ALLOW_THREADS
+		size = libdeflate_deflate_compress(compressor, data.buf, (size_t)data.len, PyBytes_AS_STRING(out), bound);
+		Py_END_ALLOW_THREADS
+	}
+	libdeflate_free_compressor(compressor);
+	PyBuffer_Release(&data);
+	if (out && _PyBytes_Resize(&out, (Py_ssize_t)size) < 0) {
+		return NULL;
+	}
+	return out;
+}
+
 static PyMethodDef Methods[] = {
-	{"resolve_paths_utf8", (PyCFunction)resolve_paths_utf8, METH_VARARGS, "Resolve paths via UTF-8 hashing; returns (remaining_paths, updated_count)"},
-	{"resolve_paths_utf16le", (PyCFunction)resolve_paths_utf16le, METH_VARARGS, "Resolve paths via UTF-16LE hashing; returns (remaining_paths, updated_count)"},
+	{"path_hashes", (PyCFunction)path_hashes, METH_VARARGS, "path_hashes(paths): each normalized path's PAK hash, as little-endian u64 bytes (0 for a non-string)"},
 	{"murmur3_hash", (PyCFunction)murmur3_hash, METH_VARARGS, "Compute MurmurHash3 32-bit hash of bytes"},
+	{"read_at", (PyCFunction)read_at, METH_VARARGS, "read_at(path, offset, size): the bytes there, read without the GIL"},
+	{"deflate", (PyCFunction)deflate_raw, METH_VARARGS, "deflate(data, level): data as raw DEFLATE, compressed by libdeflate without the GIL"},
 	{NULL, NULL, 0, NULL}
 };
 
 static struct PyModuleDef Module = {
 	PyModuleDef_HEAD_INIT,
 	"fast_pakresolve",
-	"Fast resolve of PAK paths into cache entries.",
+	"PAK path hashes, reads and DEFLATE compression.",
 	-1,
 	Methods
 };

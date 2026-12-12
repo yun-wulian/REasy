@@ -9,6 +9,7 @@ DEFAULT_RSZ_JSONS: dict[str, str] = {
     "MHRise": "rszmhrise.json",
     "MHST3": "rszmhst3.json",
     "MHWilds": "rszmhwilds.json",
+    "MHWA": "rszmhwa.json",
     "O2": "rszo2.json",
     "OnimushaWOTS": "rszoniwots.json",
     "Pragmata": "rszpragmata.json",
@@ -24,16 +25,24 @@ DEFAULT_RSZ_JSONS: dict[str, str] = {
     "RE9": "rszre9.json",
     "REResistance": "rszreresistance.json",
     "KunitsuGami": "rszkunitsugami.json",
+    "DRDR": "rszdrdr.json",
 }
 
 
 def builtin_rsz_json_presets():
     """Explicit build choices; a beta registry does not replace retail defaults."""
-    from utils.app_paths import resource_path
+    from utils.app_paths import application_root
     entries = [(game, game, filename) for game, filename in DEFAULT_RSZ_JSONS.items()]
     entries.append(('MHWilds OBT', 'MHWilds', 'rszmhwilds_obt.json'))
-    return [(label, game, path) for label, game, filename in sorted(entries)
-            if (path := resource_path('resources/data/dumps/' + filename)).is_file()]
+    root = application_root()
+    presets = []
+    for label, game, filename in sorted(entries):
+        for folder in (root / 'resources/data/dumps', root):
+            path = folder / filename
+            if path.is_file():
+                presets.append((label, game, path))
+                break
+    return presets
 
 
 def find_default_rsz_json_path(game: str | None, base_dir: Path) -> Path | None:

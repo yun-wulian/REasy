@@ -8,7 +8,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from PySide6.QtCore import QTimer, Qt, QCoreApplication
 from PySide6.QtWidgets import QApplication, QMainWindow, QTabWidget
 
-from ui.scene.opengl_setup import configure_default_surface_format
 from ui.styles import get_color_scheme, get_main_stylesheet
 from file_handlers.motion.motlist_handler import MotListHandler
 from file_handlers.motion.preview.mhw_lmt_preview import MhwLmtPreview
@@ -77,7 +76,6 @@ def main():
     parser.add_argument('--capture-dir', type=Path)
     args = parser.parse_args()
     QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
-    configure_default_surface_format()
     app = QApplication([])
     app.setStyle('Fusion')
     window = MotionPairWindow(args.world, args.rise, args.mesh, args.motion, args.frame)

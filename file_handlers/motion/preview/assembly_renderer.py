@@ -124,6 +124,6 @@ class MotionAssemblyRenderer(MotionPreviewRenderer):
             else:
                 self.viewport.update_mesh_skinning(part.key, deformer.skin_matrices(part_snapshot))
         if transforms:
-            self.viewport.set_mesh_draw_transforms(transforms)
+            self.viewport.update_mesh_transforms(transforms, recompute_bounds=False)
         self._render_state.accept(snapshot)
         self._last_frame = snapshot.frame

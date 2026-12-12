@@ -8,6 +8,11 @@ from utils.enum_manager import registry_enums
 from utils.rsz_game import infer_registry_game
 
 
+def _members(registry, native_type):
+    entry = registry_enums(registry.json_path).get(native_type, [])
+    return entry["values"] if isinstance(entry, dict) else entry
+
+
 def scalar(field):
     if isinstance(field, (ArrayData, StructData)):
         return [scalar(item) for item in field.values]
@@ -50,7 +55,7 @@ def field_record(field, registry=None, enums=None, *, native_type=None):
     elif isinstance(field, (ArrayData, StructData)):
         result['count'] = len(field.values)
         if array and registry is not None and enums is not None and not result['reference']:
-            members = registry_enums(registry.json_path).get(native_type, [])
+            members = _members(registry, native_type)
             if members:
                 enums[native_type] = members
         result['items'] = [fields_record(item, registry, enums) if isinstance(item, dict)
@@ -58,7 +63,7 @@ def field_record(field, registry=None, enums=None, *, native_type=None):
                                              native_type=getattr(item, 'orig_type', '') or native_type)
                            for item in field.values]
     elif registry is not None and not reference and isinstance(result['value'], int) and not isinstance(result['value'], bool):
-        members = registry_enums(registry.json_path).get(native_type, [])
+        members = _members(registry, native_type)
         if members:
             if enums is not None:
                 enums[native_type] = members

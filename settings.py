@@ -12,13 +12,17 @@ LEGACY_SHORTCUT_DEFAULTS = {
 DEFAULT_SETTINGS = {
     "rcol_json_path": "", 
     "show_debug_console": False,
+    "hunter_motion_editor": True,
     "show_rsz_advanced": True,
-    "game_version": "RE4",  # Default game version
+    "game_version": "RE4",
     "backup_on_save": True,
     "ui_language": "system",
     "translation_target_language": "en",
     "tree_highlight_color": "#00aaff",
-    "vgmstream_cli_path": "",
+    "discord_presence": False,
+    "blender_path": "",
+    "projects_dir": "",
+    "project_folders": [],
     "wwise_install_paths": {},
     "keyboard_shortcuts": {
         "file_open": "Ctrl+O",
@@ -50,8 +54,10 @@ DEFAULT_SETTINGS = {
     "verify_rsz_crc_on_open": True,
     "save_workspace_on_close": True,
     "recently_closed_files": [],
+    "test_pak_folders": [],
     "enum_prompt_checked_json_path": "",
     "renderer_texture_quality": "balanced",
+    "renderer_antialiasing": True,
     "mesh_viewer_fps_limit": 60,
     "mesh_viewer_wireframe_mode": "off",
     "mesh_viewer_lighting_mode": "fixed",
@@ -59,6 +65,7 @@ DEFAULT_SETTINGS = {
     "mesh_viewer_ambient": 0.35,
     "mesh_viewer_diffuse": 0.65,
     "mesh_viewer_show_bones": False,
+    "parsed_shader_cache_mb": 2048,
 }
 
 
@@ -92,7 +99,8 @@ def normalize_settings(settings=None):
                 shortcut_scheme = 1
             legacy_scheme = shortcut_scheme < SHORTCUT_SCHEME_VERSION
             for name, shortcut in value.items():
-                if name in ("view_dark_mode", "view_ai_chat", "find_search_guid", "find_search_text", "find_search_number", "find_search_hex"):
+                if name in {"view_dark_mode", "view_ai_chat", "find_search_guid", "find_search_text",
+                            "find_search_number", "find_search_hex"}:
                     continue
                 if legacy_scheme and LEGACY_SHORTCUT_DEFAULTS.get(name) == shortcut:
                     shortcut = DEFAULT_SETTINGS["keyboard_shortcuts"].get(name, shortcut)
@@ -107,6 +115,9 @@ def normalize_settings(settings=None):
 
     normalized["shortcut_scheme_version"] = SHORTCUT_SCHEME_VERSION
 
+    budget = normalized.get("parsed_shader_cache_mb")
+    if type(budget) is not int or budget < 0:
+        normalized["parsed_shader_cache_mb"] = DEFAULT_SETTINGS["parsed_shader_cache_mb"]
     return normalized
 
 
@@ -127,4 +138,17 @@ def save_settings(settings):
             json.dump(settings, f, indent=4)
     except IOError as e:
         print("Error saving settings:", e)
+
+
+def app_settings(app):
+    settings = getattr(app, "settings", None)
+    return settings if isinstance(settings, dict) else None
+
+
+def remember_setting(app, key, value):
+    settings = app_settings(app)
+    if settings is None or settings.get(key) == value:
+        return
+    settings[key] = value
+    save_settings(settings)
 

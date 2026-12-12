@@ -21,10 +21,8 @@ def encode_tex28(mips, *, compression='bc7', srgb=True):
         if mip.shape != (h, w, 4) or mip.dtype != np.uint8:
             raise ValueError(f'Invalid RGBA8 mip dimensions or dtype at level {level}')
         if compression == 'bc7':
-            import ispc_texcomp as encoder
-            padded = np.pad(mip, ((0, (-h) % 4), (0, (-w) % 4), (0, 0)), mode='edge')
-            surface = encoder.RGBASurface(padded.tobytes(), padded.shape[1], padded.shape[0])
-            raw = encoder.compress_blocks_bc7(surface, encoder.BC7EncSettings.from_profile('alpha_basic'))
+            import fasttexenc
+            raw = fasttexenc.encode(99 if srgb else 98, np.ascontiguousarray(mip), w, h)
             pitch = ((w + 3) // 4) * 16
             expected = pitch * ((h + 3) // 4)
         else:
@@ -41,8 +39,7 @@ def encode_tex28(mips, *, compression='bc7', srgb=True):
     check = TexFile()
     if not check.read(data, file_version=28):
         raise ValueError('Encoded TEX failed to reopen')
-    for level in range(len(mips)):
-        decoded = check.get_mip_map_data(level)
-        if len(decoded.data) != check._expected_mip_layout(decoded.width, decoded.height)[0]:
-            raise ValueError('Encoded TEX has an invalid mip layout')
+    for level, payload in enumerate(payloads):
+        if check.read_mip_level(level) != payload:
+            raise ValueError(f'Encoded TEX mip {level} did not round-trip')
     return data

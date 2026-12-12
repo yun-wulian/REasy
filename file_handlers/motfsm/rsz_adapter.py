@@ -89,8 +89,8 @@ class RSZField:
         if self.is_array or self.reference or self.binding is None or self.binding.type_name not in (
                 's8', 'u8', 's16', 'u16', 's32', 'u32', 's64', 'u64'):
             return []
-        from utils.enum_manager import registry_enums
-        return registry_enums(self.block.document.type_registry.json_path).get(self.native_type, [])
+        from utils.enum_manager import registry_enum_members
+        return registry_enum_members(self.block.document.type_registry.json_path).get(self.native_type, [])
 
     def resolve(self):
         if not self.reference or self.data.value == 0:

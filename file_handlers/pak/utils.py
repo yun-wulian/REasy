@@ -2,17 +2,22 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import List
+from typing import List, NamedTuple
 import struct
-from .pakfile import _decrypt_pak_entry_data
-from utils.hash_util import murmur3_hash
+lazy import numpy as np
+lazy from .pakfile import (
+    PAK_HEADER_SIZE,
+    _decrypt_pak_entry_data,
+    read_pak_header,
+    PAK_FLAG_ENTRY_TABLE_KEY,
+    PAK_FLAG_HASH_REMAP,
+    _skip_optional_header_sections,
+)
+lazy from utils.hash_util import murmur3_hash
 
 
 def normalize_pak_path(path: str, *, lowercase: bool = False) -> str:
-    """
-    PAK indexes are case-insensitive but some callers retain the display case,
-    so lowercasing is explicit rather than an unconditional side effect.
-    """
+    """PAK indexes ignore case, but some callers keep the display case."""
     p = path.strip().replace("\\", "/")
     while "//" in p:
         p = p.replace("//", "/")
@@ -33,7 +38,10 @@ def guess_extension_from_header(header: bytes) -> str | None:
     if len(h) >= 8:
         versioned_extension = {
             b"GCFG": "gcf",
+            b"GCPR": "gcp",
             b"IFNT": "ift",
+            b"skln": "fbxskel",
+            b"maba": "maba",
         }.get(h[4:8])
         if versioned_extension:
             return versioned_extension
@@ -57,7 +65,12 @@ _MANIFEST_PATH = "__MANIFEST/MANIFEST.TXT"
 _MODINFO_PATH = "modinfo.ini"
 _MANIFEST_HASH = None
 _MODINFO_HASH = None
-_MOD_PAK_CACHE: dict[tuple[str, int, int], bool] = {}
+_PAK_MOD_FLAGS_CACHE: dict[tuple[str, int, int], tuple[bool, bool]] = {}
+
+
+class PakModFlags(NamedTuple):
+    is_payload: bool
+    has_invalidated: bool
 
 
 def _ensure_hashes_initialized() -> None:
@@ -73,76 +86,90 @@ def _mod_pak_cache_key(pak_path: str) -> tuple[str, int, int] | None:
         st = os.stat(pak_path)
     except OSError:
         return None
-    mtime_ns = getattr(st, "st_mtime_ns", int(st.st_mtime * 1_000_000_000))
-    return (os.path.abspath(pak_path), int(st.st_size), int(mtime_ns))
+    return (os.path.abspath(pak_path), st.st_size, st.st_mtime_ns)
+
+
+def pak_mod_flags(pak_path: str) -> PakModFlags:
+    """Return (is_mod_payload, has_invalidated_entries) in one table walk."""
+    _ensure_hashes_initialized()
+    cache_key = _mod_pak_cache_key(pak_path)
+    if cache_key is not None:
+        cached = _PAK_MOD_FLAGS_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+
+    hashes = read_pak_entry_hashes(pak_path)
+    flags = PakModFlags(
+        bool(np.any((hashes == _MANIFEST_HASH) | (hashes == _MODINFO_HASH))),
+        bool(np.any(hashes == 0)),
+    )
+    if cache_key is not None:
+        _PAK_MOD_FLAGS_CACHE[cache_key] = flags
+    return flags
 
 
 def is_mod_pak(pak_path: str) -> bool:
     """Return True if the PAK contains a manifest or modinfo.ini."""
-    from .pakfile import PAK_FLAG_ENTRY_TABLE_KEY, _skip_optional_header_sections
+    return pak_mod_flags(pak_path)[0]
 
-    _ensure_hashes_initialized()
-    cache_key = _mod_pak_cache_key(pak_path)
-    if cache_key is not None:
-        cached = _MOD_PAK_CACHE.get(cache_key)
-        if cached is not None:
-            return cached
-        size = cache_key[1]
-    else:
-        size = os.path.getsize(pak_path)
 
-    result = False
-    if size <= 16:
-        if cache_key is not None:
-            _MOD_PAK_CACHE[cache_key] = result
-        return result
+def pak_has_invalidated_entries(pak_path: str) -> bool:
+    """Return True if entries in the PAK had their path hash zeroed."""
+    return pak_mod_flags(pak_path)[1]
+
+
+def pak_is_modded(pak_path: str) -> bool:
+    flags = pak_mod_flags(pak_path)
+    return flags.is_payload or flags.has_invalidated
+
+
+def any_pak_modded(pak_paths) -> bool:
+    for pak in pak_paths:
+        try:
+            if pak_is_modded(pak):
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def read_pak_entry_hashes(pak_path: str, *, strict: bool = False):
+    empty = np.empty(0, dtype='<u8')
 
     try:
         with open(pak_path, "rb") as f:
-            header = f.read(16)
-            if len(header) != 16:
-                return False
-            magic, maj, minr, features, file_count, _ = struct.unpack("<IBBHII", header)
-            if magic != 0x414B504B:
-                return False
-            if (maj, minr) not in {(4, 0), (4, 1), (4, 2), (2, 0)}:
-                return False
+            header = read_pak_header(f, pak_path, supported_only=strict)
+            maj, features, file_count = header.major, header.feature_flags, header.file_count
+            if not file_count:
+                return empty
 
-            entry_size = 48 if maj == 4 else 24
+            entry_size = header.entry_size
             table_size = file_count * entry_size
-            table = bytearray(f.read(table_size))
+            table = f.read(table_size)
             if len(table) != table_size:
-                return False
+                raise OSError("Unexpected EOF reading PAK entry table")
 
             _skip_optional_header_sections(f, features)
+            if features & PAK_FLAG_HASH_REMAP:
+                remap_header = f.read(8)
+                if len(remap_header) != 8:
+                    raise OSError("Unexpected EOF reading PAK remap header")
+                f.seek(struct.unpack('<Q', remap_header)[0] * 16, os.SEEK_CUR)
 
             if (features & PAK_FLAG_ENTRY_TABLE_KEY) != 0:
-                key = bytearray(f.read(128))
+                key = f.read(128)
                 if len(key) != 128:
-                    return False
-                _decrypt_pak_entry_data(table, key)
+                    raise OSError("Unexpected EOF reading PAK key")
+                table = bytearray(table)
+                _decrypt_pak_entry_data(table, bytearray(key))
 
-            off = 0
-            if maj == 4:
-                while off < table_size:
-                    hash_lower, hash_upper = struct.unpack_from("<II", table, off)
-                    combined = ((hash_upper & 0xFFFFFFFF) << 32) | (hash_lower & 0xFFFFFFFF)
-                    if combined == _MANIFEST_HASH or combined == _MODINFO_HASH:
-                        result = True
-                        break
-                    off += 48
-            else:
-                while off < table_size:
-                    _, _, hash_upper, hash_lower = struct.unpack_from("<qqII", table, off)
-                    combined = ((hash_upper & 0xFFFFFFFF) << 32) | (hash_lower & 0xFFFFFFFF)
-                    if combined == _MANIFEST_HASH or combined == _MODINFO_HASH:
-                        result = True
-                        break
-                    off += 24
-    finally:
-        if cache_key is not None:
-            _MOD_PAK_CACHE[cache_key] = result
-    return result
+            rows = np.frombuffer(table, dtype='<u4').reshape(file_count, entry_size // 4)
+            lower, upper = (rows[:, 0], rows[:, 1]) if maj == 4 else (rows[:, 5], rows[:, 4])
+            return (upper.astype('<u8') << 32) | lower
+    except OSError:
+        if strict:
+            raise
+        return empty
 
 
 def _natural_path_key(path: Path, root: Path) -> tuple:
@@ -156,27 +183,14 @@ def _natural_path_key(path: Path, root: Path) -> tuple:
 def _has_valid_pak_header(path: Path) -> bool:
     try:
         size = path.stat().st_size
-        if size < 16:
-            return False
         with path.open("rb") as stream:
-            header = stream.read(16)
-        magic, major, minor, _features, file_count, _fingerprint = struct.unpack(
-            "<IBBHII", header
-        )
-        if magic != 0x414B504B or (major, minor) not in {
-            (4, 0),
-            (4, 1),
-            (4, 2),
-            (2, 0),
-        }:
-            return False
-        entry_size = 48 if major == 4 else 24
-        return size >= 16 + file_count * entry_size
-    except (OSError, struct.error):
+            header = read_pak_header(stream, str(path), supported_only=False)
+        return size >= PAK_HEADER_SIZE + header.file_count * header.entry_size
+    except OSError:
         return False
 
 
-def scan_pak_files(directory: str | os.PathLike, ignore_mod_paks: bool = True) -> List[str]:
+def _scan_pak_candidates(directory: str | os.PathLike) -> List[str]:
     """Discover official-layout PAKs without treating discovery order as priority."""
     root = Path(directory)
     if not root.is_dir():
@@ -196,9 +210,14 @@ def scan_pak_files(directory: str | os.PathLike, ignore_mod_paks: bool = True) -
         if path_key in seen or not _has_valid_pak_header(pak):
             continue
         seen.add(path_key)
-        normalized = str(pak).replace("\\", "/")
-        if ignore_mod_paks and is_mod_pak(normalized):
-            continue
-        results.append(normalized)
+        results.append(str(pak).replace("\\", "/"))
     return results
+
+
+def scan_pak_files(directory: str | os.PathLike) -> List[str]:
+    return [pak for pak in _scan_pak_candidates(directory) if not is_mod_pak(pak)]
+
+
+def scan_all_pak_files(directory: str | os.PathLike) -> List[str]:
+    return _scan_pak_candidates(directory)
 

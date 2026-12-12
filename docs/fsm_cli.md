@@ -2,7 +2,7 @@
 
 FSM commands are part of the shared [resource CLI](cli.md).
 
-From the repository root, use `./.venv/Scripts/python.exe -m tools fsm`.
+From the repository root, use `./.venv315/Scripts/python.exe -m tools fsm`.
 `--help` lists the commands; each command also has `--help`.
 The MHR editing operations use the existing MOTFSM model, RSZ registry, writer,
 and native reference resolver. They produce candidates; they do not deploy to a game.
@@ -10,7 +10,7 @@ and native reference resolver. They produce candidates; they do not deploy to a 
 ## Inspect, then edit
 
 ```powershell
-$py = '.\.venv\Scripts\python.exe'
+$py = '.\.venv315\Scripts\python.exe'
 $fsm = 'path\to\LongSword.motfsm2.43'
 & $py -m tools fsm query $fsm --name atk --actions --limit 10 --json
 & $py -m tools fsm dump $fsm --node 'root.atk.atk_101' --json
