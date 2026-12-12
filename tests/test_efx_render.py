@@ -56,14 +56,23 @@ class EffectRenderTests(unittest.TestCase):
         app = QApplication.instance() or QApplication([])
         root = Path(os.environ["REASY_RISE_GPU_DIR"])
         doc, resolve = open_document(root / DEFAULT_EFFECT, root)
+        original = doc.write()
         indices = next(g['indices'] for g in doc.groups if g.name == '0:Slash_L')
         textures = {}
         layers = [load_emitter(doc.entries[i], resolve, textures) for i in indices]
         self.assertEqual(len(layers), 11)
         gpu = HitRenderer()
         self.addCleanup(gpu.close)
+        all_layers = [load_emitter(entry, resolve, textures) for entry in doc.entries
+                      if any(a.name.startswith("Type") for a in entry.attributes)]
+        self.assertEqual(len(all_layers), 93)
+        for layer in all_layers:
+            self.assertTrue(list(layer.sprites(layer.delay + layer.life * .4)), layer.name)
+        self.assertEqual(doc.write(), original)
         for emitters, frame, span in [(layers, 6, 16), ([layers[indices.index(4)]], 6, 3),
-                                      ([load_emitter(doc.entries[77], resolve, textures)], 13, 3)]:
+                                      ([load_emitter(doc.entries[77], resolve, textures)], 13, 3),
+                                      ([load_emitter(doc.entries[38], resolve, textures)], 11, 3),
+                                      ([load_emitter(doc.entries[89], resolve, textures)], 3, 3)]:
             opts = dict(size=(421, 255), camera=Camera(span=span))
             cpu = render_hit(emitters, frame, **opts)
             image = gpu.render(emitters, frame, **opts).convertToFormat(QImage.Format_RGBA8888)

@@ -3,13 +3,16 @@
 from dataclasses import dataclass
 from functools import lru_cache
 import math
+import struct
 import zlib
 
 import numpy as np
 from .preview import AnimatedChannels
 
 
-SUPPORTED_TYPES = ("TypeRibbonLength", "TypeBillboard3D", "TypeNodeBillboard", "TypeRibbonFollow", "TypeMesh")
+RIBBONS = ("TypeRibbonLength", "TypeGpuRibbonLength", "TypeRibbonLightweight", "TypeRibbonFollow",
+           "TypeLightning3D")
+SUPPORTED_TYPES = (*RIBBONS, "TypeBillboard3D", "TypeNodeBillboard", "TypeMesh")
 FPS = 60
 _SAMPLES = np.linspace(0.0, 1.0, 4097, dtype=np.float32)
 _SRGB = np.rint(np.where(_SAMPLES < .0031308, _SAMPLES * 12.92,
@@ -131,7 +134,8 @@ class HitEmitter:
         self.interval = max(1.0, float(self.get("Spawn", "IntervalFrame", (1, 1))[0]))
         self.loops = max(1, int(self.get("Spawn", "LoopNum", (1, 0))[0]))
         self.maximum = max(0, int(self.get("Spawn", "MaxParticles", 1)))
-        self.blend = self.get(self.kind, "BlendFlags" if self.ribbon else "Flags", 0) & 15
+        flags = self.get(self.kind, "BlendFlags" if self.ribbon else "Flags", 0)
+        self.blend = flags & 15
         self.energy = max(0.0, self.get(self.kind, "ColorRate", 1.0))
         self.intensity = max(0.0, self.get(self.kind, "Intensity", 0.0))
         self.alpha_rate = self.get(self.kind, "AlphaRate", 1.0)
@@ -140,6 +144,8 @@ class HitEmitter:
         self.saturation = (self.get("ShaderSettings", "Saturation", 1.0)
                            if shader is not None and shader.version != 2818730 else 1.0)
         self.color = self.get(self.kind, "Color", 0xffffffff)
+        mask = {"TypeRibbonLength": 128, "TypeBillboard3D": 16}.get(self.kind, 0)
+        self.color_range = self.get(self.kind, "ColorRange", self.color) if flags & mask else self.color
         self.animation = AnimatedChannels(self.attributes)
         self.roll = self.get(self.kind, "Rotation", (0, 0))[0]
         if self.kind == "TypeNodeBillboard":
@@ -147,13 +153,52 @@ class HitEmitter:
             self.alpha_rate = self.get(self.kind, "alphaRate", 1.)
             self.roll = self.get(self.kind, "ParticleRotation", (0., 0.))[0]
             self.paths = self._paths()
-        elif self.kind == "TypeRibbonFollow":
+        elif self.kind in ("TypeRibbonFollow", "TypeRibbonLightweight"):
             count = min(self.maximum, max(0, self.get("Spawn", "SpawnNum", (1, 1))[0]))
             self.directions = _directions(self.name, min(2048, count))
+        elif self.kind == "TypeGpuRibbonLength":
+            count = self.get(self.kind, "ParticleNum", 1)
+            self.directions = _directions(self.name, min(2048, max(0, count)))
+        if self.kind in ("TypeLightning3D", "TypeRibbonLightweight"):
+            self._sunbreak_ribbon()
+
+    def _sunbreak_ribbon(self):
+        # Decode the fixed prefixes shared with the blend and shape definitions
+        # in efx/items.json. Sunbreak's extension fields follow those prefixes.
+        from .efx_file import write_record
+        body = self.attributes[self.kind]
+        if body.version != 2818730:
+            raise ValueError(f"Unsupported {self.kind} layout {body.version}")
+        raw = write_record(body)
+        flags, self.color, _, energy = struct.unpack_from("<IIIf", raw)
+        self.blend, self.energy = flags & 15, max(0., energy)
+        if self.kind == "TypeRibbonLightweight":
+            self.intensity, _, scalar, _, width, _, self.alpha_rate = struct.unpack_from("<7f", raw, 16)
+            self.strip_width = abs(scalar * width)
+            self.divisions = struct.unpack_from("<I", raw, 48)[0]
+        else:
+            self.alpha_rate = struct.unpack_from("<f", raw, 24)[0]
+            self.divisions = max(1, min(256, struct.unpack_from("<I", raw, 60)[0]))
+            self.deviation = np.array([struct.unpack_from("<f", raw, i)[0] for i in (76, 84, 92)])
+            self.widths = np.array([struct.unpack_from("<f", raw, i)[0] for i in (148, 156, 164)])
+            self.widths *= struct.unpack_from("<f", raw, 172)[0]
+            self.start = np.array(struct.unpack_from("<3f", raw, 180))
+            self.extent = np.array([struct.unpack_from("<f", raw, i)[0] for i in (248, 256, 264)])
+            self.jitter = _directions(self.name, self.divisions + 1)
 
     @property
     def ribbon(self):
-        return self.kind in ("TypeRibbonLength", "TypeRibbonFollow")
+        return self.kind in RIBBONS
+
+    def _lightning(self, center, scale, opacity, texture, tint):
+        times = np.linspace(0., 1., self.divisions + 1)
+        local = self.start + times[:, None] * self.extent
+        local[1:-1] += self.jitter[1:-1] * self.deviation
+        points = center + (local * scale) @ self.rotation.T
+        for i, (a, b) in enumerate(zip(points, points[1:])):
+            width = np.interp((times[i] + times[i+1]) * .5, (0., .5, 1.), self.widths)
+            yield Sprite((a+b)*.5, np.linalg.norm(b-a), abs(width), opacity, texture, tint,
+                         _normalized(b-a), (times[i], times[i+1]))
 
     def _paths(self):
         count = min(2048, max(0, self.get(self.kind, "MaxParticles", 1)))
@@ -187,9 +232,11 @@ class HitEmitter:
         # each seek, so the result doesn't depend on the previous playback frame.
         if age <= 0:
             return
-        width = abs(self.get(self.kind, "Width", (1., 0.))[0] or self.get(self.kind, "Width", (1., 0.))[1])
+        limits = self.get(self.kind, "Width", (1., 0.))
+        width = self.strip_width if self.kind == "TypeRibbonLightweight" else abs(limits[0] or limits[1])
         stretch = abs(self.get(self.kind, "StretchDistance", (0., 0.))[0])
-        divisions = max(1, min(64, self.get(self.kind, "ShapeDivision", 1)))
+        divisions = max(1, min(64, self.divisions if self.kind == "TypeRibbonLightweight"
+                               else self.get(self.kind, "ShapeDivision", 1)))
         speed = float(np.linalg.norm(self.velocity))
         start = max(0., age - (stretch * FPS / speed if speed and stretch else self.life))
         radius = np.array([self.get("EmitterShape3D", "Range" + k, (0., 0.))[0] for k in "XYZ"])
@@ -223,11 +270,12 @@ class HitEmitter:
 
     def size(self, field, age, axis):
         limits = self.get(self.kind, field, (0, 1))
-        base = limits[0] if self.ribbon else limits[1] if limits[1] > 0 else limits[0]
+        base = limits[0] if self.ribbon or limits[0] else limits[1]
         return self.animated_size(base, age, axis)
 
     def animated_size(self, base, age, axis):
-        coefficient = max(0.0, self.get("ScaleAnim", axis + "AddCoef", (1, 0))[0])
+        field = "SizeScalarCoef" if axis == "SizeScalar" else axis + "AddCoef"
+        coefficient = max(0.0, self.get("ScaleAnim", field, (1, 0))[0])
         addition = self.get("ScaleAnim", axis + "Add", (0, 0))[0]
         return max(0.0, base * coefficient ** age + addition * _series(coefficient, age))
 
@@ -259,7 +307,13 @@ class HitEmitter:
             delta, local = self.animation.transform("PtTransform3DClip", age, (0, 0, 0), (1, 1, 1))
             center = np.asarray(position, dtype=float) + self.rotation @ (np.asarray(delta) * scale) + self.offset
             center += self.velocity * (_series(self.decay, age) / FPS)
-            tint = np.asarray(self.animation.color(self.color, birth, age), dtype=np.float32) / 255.
+            color = self.color
+            if self.color_range != self.color:
+                t = zlib.crc32(f"{self.name}:{spawn}".encode("utf-8")) / 0xffffffff
+                channels = bytes(round(a + t*(b-a)) for a, b in zip(
+                    self.color.to_bytes(4, "little"), self.color_range.to_bytes(4, "little")))
+                color = int.from_bytes(channels, "little")
+            tint = np.asarray(self.animation.color(color, birth, age), dtype=np.float32) / 255.
             if self.frames:
                 offset = int(age * self.texture_fps / FPS)
                 texture = self.frames[(self.first_pattern + offset) % len(self.frames)]
@@ -274,8 +328,22 @@ class HitEmitter:
             if self.kind == "TypeNodeBillboard":
                 yield from self._nodes(center, scale, age, alpha, texture)
                 continue
-            if self.kind == "TypeRibbonFollow":
+            if self.kind == "TypeLightning3D":
+                yield from self._lightning(center, scale, opacity, texture, tint)
+                continue
+            if self.kind in ("TypeRibbonFollow", "TypeRibbonLightweight"):
                 yield from self._trails(np.asarray(position) + self.offset, scale, age, opacity, texture, tint)
+                continue
+            if self.kind == "TypeGpuRibbonLength":
+                radius = np.array([self.get("EmitterShape3D", "Range" + k, (0., 0.))[0] for k in "XYZ"])
+                for direction in self.directions:
+                    axis = self.rotation @ direction
+                    offset = self.rotation @ (direction * radius * scale)
+                    if self.get("Velocity3D", "VelocityType", 0) in (1, 2):
+                        offset += (axis*np.linalg.norm(self.velocity) - self.velocity) * (_series(self.decay, age)/FPS)
+                    else:
+                        axis = self.axis
+                    yield Sprite(center+offset, length*size, width*size, opacity, texture, tint, axis)
                 continue
             yield Sprite(center, length * size * abs(local[0]), width * size * abs(local[1]), opacity, texture, tint)
 
