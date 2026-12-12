@@ -39,7 +39,11 @@ The interface is available in English, Chinese, Russian and Spanish.
 | Ascendance Beta | Select MHWA for its file list, enums and RSZ registry. MHWilds OBT remains available under RSZ presets. The extended beta MESH header is read-only. |
 | World and XX | LMT preview and motion conversion. World also has MOD3 and EFX inspection. |
 
-Settings → Game → **Use dedicated Rise and Wilds MOTLIST editors** selects the game-specific workflow. Clear it and reopen a .528 or .992 file to use the general motion editor. The .1296 reader always uses the Wilds tools.
+The visual editor opens by default for MOTLIST .528 and .992 and for MOTFSM2 .43 with the Rise RSZ preset. Use the selector above the editor to switch to **Monster Hunter tools**. Switching transfers current edits and starts a new undo history. Save before switching to a read-only preview. The .1296 reader always uses the Wilds tools. Settings → Game → **Open Monster Hunter tools first for MOTLIST and Rise FSM** changes the initial choice.
+
+Rise camera intervals that match the keys follow edits in the visual timeline. Custom intervals stay independent. The EFX **Curves** dialog supports dragging keys and tangents, double-clicking to insert keys, and pressing F to fit the view.
+
+Select Blender in Settings to import or export actions. Motion-only workflows support Blender 4.5 and newer. Including meshes requires Blender 5.0 or newer for custom normals.
 
 Run `.\.venv315\Scripts\python.exe -m tools --help` for the [resource CLI](docs/cli.md), including [FSM operations](docs/fsm_cli.md) and [Rise motion builds](docs/mhr_motion_writer.md). Run `.\.venv315\Scripts\python.exe scripts/run_tests.py` for regression tests. Tests requiring unavailable game samples are skipped.
 

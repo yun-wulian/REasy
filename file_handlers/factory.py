@@ -82,6 +82,20 @@ def _handler_classes():
     yield RtexHandler
 
 
+def hunter_editor_pair(data, settings):
+    """Return the visual and game-specific editors for shared, identifiable formats."""
+    if len(data) < 8:
+        return None
+    version = int.from_bytes(data[:4], "little")
+    if data[4:8] == b"mlst" and version in (528, 992):
+        return MotionHandler, MotListHandler
+    if version == 43 and data[4:8] == b"mfs2" and settings and settings.get("rcol_json_path"):
+        from utils.rsz_game import infer_registry_game
+        if (infer_registry_game(settings["rcol_json_path"]) or settings.get("game_version")) == "MHRise":
+            return BhvtHandler, MotfsmHandler
+    return None
+
+
 def get_handler_for_data(data: bytes, filename: str = "", *, settings=None):
     fn = filename.lower()
     settings = settings or {}
@@ -91,11 +105,13 @@ def get_handler_for_data(data: bytes, filename: str = "", *, settings=None):
         return EfxHandler()
     if data[:4] == b"LMT\0":
         return MotListHandler()
+    pair = hunter_editor_pair(data, settings)
+    if pair:
+        visual, dedicated = pair
+        return dedicated() if settings.get("hunter_motion_editor", True) else visual()
     if data[4:8] == b"mlst":
         version = int.from_bytes(data[:4], "little")
-        if version not in list_versions() or (
-            version in (528, 992) and settings.get("hunter_motion_editor", True)
-        ):
+        if version not in list_versions():
             return MotListHandler()
     if data[4:8] == b"mfs2" and MotfsmHandler.can_handle(data):
         from utils.rsz_game import infer_registry_game

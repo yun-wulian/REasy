@@ -199,7 +199,15 @@ def node_fields(tree_version: int, attribute: int) -> frozenset[str]:
 
 @functools.cache
 def _per_game(name: str) -> dict:
-    return {game_key(game): entry for game, entry in _load(name)["games"].items()}
+    entries = {game_key(game): entry for game, entry in _load(name)["games"].items()}
+    # Rise has usage statistics from shipped player trees, but no constructor dump.
+    if name == "authoring":
+        entries["MHRISE"] = _load("mhrise")["authoring"]
+    elif name == "constructors":
+        entries["MHRISE"] = {}
+    elif name == "activator_refused":
+        entries["MHRISE"] = ()
+    return entries
 
 
 @functools.cache

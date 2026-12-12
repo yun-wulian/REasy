@@ -272,10 +272,13 @@ class MotionEditor(QWidget):
         blender, target, start = None, (), stem + ".blend"
         if mode == "onto":
             read = open_blend(self, self.handler.app, self.tr("Export onto an armature in a .blend"),
-                              self.tr("Reading the armatures…"), read_armatures)
+                              self.tr("Reading the armatures…"), read_armatures, motion_only=True)
             if read is None:
                 return
             blender, scene, armatures = read
+            if not armatures:
+                QMessageBox.information(self, title, self.tr("The .blend has no armature."))
+                return
             names = [armature["name"] for armature in armatures]
             likely = max(range(len(names)), key=lambda at: len(set(armatures[at]["names"]) & set(rig.names)))
             picked, accepted = (QInputDialog.getItem(self, title, self.tr("Armature"), names, likely, False)
@@ -292,7 +295,7 @@ class MotionEditor(QWidget):
             target = scene, armature, pairs, retarget
             start = str(Path(scene).with_name(f"{Path(scene).stem}_{stem}.blend"))
         path, _filter = QFileDialog.getSaveFileName(self, caption, start, "Blender (*.blend)")
-        blender = (blender or require_blender(self, self.handler.app)) if path else None
+        blender = (blender or require_blender(self, self.handler.app, motion_only=not meshes)) if path else None
         add = played and self.preview.adds()
         if blender is not None:
             _done, error = run_busy(self, self.tr("Writing the .blend…"),
@@ -311,7 +314,7 @@ class MotionEditor(QWidget):
                                                          "the file's skeleton or the previewed prefab."))
             return
         if (read := open_blend(self, self.handler.app, title, self.tr("Reading the actions…"),
-                               read_actions)) is None:
+                               read_actions, motion_only=True)) is None:
             return
         manifest, arrays = read[2]
         names = [action["name"] for action in manifest["actions"]]

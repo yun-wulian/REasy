@@ -545,6 +545,7 @@ def export_motions(package, output, blend=""):
     animation = armature.animation_data_create()
     if animation.action is not None:
         animation.action.use_fake_user = True
+    grouped_curves = "group_name" in bpy.types.ActionChannelbagFCurves.bl_rna.functions["new"].parameters
     for number, spec in enumerate(manifest["actions"]):
         action = bpy.data.actions.new(spec["name"])
         action.use_fake_user = True
@@ -557,9 +558,16 @@ def export_motions(package, output, blend=""):
             if vectors is not None:
                 values[..., vectors] = np.einsum("fjk,jkl->fjl", values[..., vectors], turns[spec[transform]])
             for column, joint in enumerate(spec[transform]):
+                name = names[joint]
+                path = f'pose.bones["{bpy.utils.escape_identifier(name)}"].{prop}'
+                if not grouped_curves:
+                    group = bag.groups.get(name) or bag.groups.new(name)
                 for index in range(values.shape[2]):
-                    curve = bag.fcurves.new(f'pose.bones["{bpy.utils.escape_identifier(names[joint])}"].{prop}',
-                                            index=index, group_name=names[joint])
+                    if grouped_curves:
+                        curve = bag.fcurves.new(path, index=index, group_name=name)
+                    else:
+                        curve = bag.fcurves.new(path, index=index)
+                        curve.group = group
                     curve.keyframe_points.add(len(frames))
                     curve.keyframe_points.foreach_set("co", np.column_stack((frames, values[:, column, index])).ravel())
                     curve.keyframe_points.foreach_set("interpolation", np.ones(len(frames), np.int32))

@@ -1,6 +1,19 @@
 {
  "format": 1,
  "games": {
+  "MHRise": {
+   "classes": {
+    "snow.camera.PlayerMotionCameraTrack_CameraOffset_Trigger": {"track": ""},
+    "snow.camera.PlayerMotionCameraTrack_CameraOffset_Trigger_B": {"track": ""},
+    "snow.camera.PlayerMotionCameraTrack_CameraVibration": {"track": ""},
+    "snow.camera.PlayerMotionCameraTrack_CameraVibration_A": {"track": ""},
+    "snow.camera.PlayerMotionCameraTrack_CameraVibration_B": {"track": ""},
+    "snow.camera.PlayerMotionCameraTrack_FOV_Trigger": {"track": ""},
+    "snow.camera.PlayerMotionCameraTrack_SpringConstantAxis": {"track": ""},
+    "snow.camera.PlayerMotionCameraTrack_TargetOffset_Trigger": {"track": ""},
+    "snow.camera.PlayerMotionCameraTrack_TargetOffset_Trigger_B": {"track": ""}
+   }
+  },
   "DD2": {
    "classes": {
     "app.Ch227Track": {

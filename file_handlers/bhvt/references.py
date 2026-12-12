@@ -209,6 +209,9 @@ def _slot_types(registry, game: str, base: str) -> list[str]:
 
 @functools.cache
 def tag_names(game: str) -> dict[int, str]:
+    if game == "MHRise":
+        from file_handlers.motfsm.tag_names import tag_names as player_tags
+        return {value: names[0] for value, names in player_tags("rszmhrise.json").items()}
     names = [f"{enum}.{member['name']}" for enum, members in game_enum_definitions(game).items() for member in members]
     return dict(zip(murmur3_hashes(name.encode("utf-16le") for name in names), names))
 

@@ -35,12 +35,12 @@ REMEMBERED_MAPPINGS = 20
 translate = QCoreApplication.translate
 
 
-def _offer_blender(parent):
+def _offer_blender(parent, minimum):
     box = QMessageBox(QMessageBox.Icon.Information, translate("BlenderRoundTrip", "Locate Blender"), translate(
         "BlenderRoundTrip",
         "Blender {version} or newer is needed for .blend export and import. REasy can download Blender {download} "
         "(about 400 MB) into its downloads folder, or you can choose an installed blender.exe; you can change it "
-        "later in Settings.").format(version=".".join(map(str, MINIMUM_VERSION)), download=DOWNLOAD_VERSION), parent=parent)
+        "later in Settings.").format(version=".".join(map(str, minimum)), download=DOWNLOAD_VERSION), parent=parent)
     download = box.addButton(translate("BlenderRoundTrip", "Download"), QMessageBox.ButtonRole.AcceptRole)
     choose = box.addButton(translate("BlenderRoundTrip", "Choose blender.exe…"), QMessageBox.ButtonRole.ActionRole)
     box.addButton(QMessageBox.StandardButton.Cancel)
@@ -60,10 +60,11 @@ def _offer_blender(parent):
     return None
 
 
-def require_blender(parent, app):
+def require_blender(parent, app, *, motion_only=False):
+    minimum = (4, 5) if motion_only else MINIMUM_VERSION
     path = find_blender(str((app_settings(app) or {}).get(SETTINGS_KEY, "")).strip())
     if path is None:
-        path = _offer_blender(parent)
+        path = _offer_blender(parent, minimum)
         if path is None:
             return None
     try:
@@ -71,10 +72,12 @@ def require_blender(parent, app):
     except (BlenderError, OSError) as exc:
         QMessageBox.warning(parent, translate("BlenderRoundTrip", "Blender unavailable"), str(exc))
         return None
-    if version < MINIMUM_VERSION:
-        QMessageBox.warning(parent, translate("BlenderRoundTrip", "Blender too old"), translate("BlenderRoundTrip",
-            "Blender {found} cannot store exact custom normals. Install Blender {needed} or newer.").format(
-                found=".".join(map(str, version)), needed=".".join(map(str, MINIMUM_VERSION))))
+    if version < minimum:
+        message = (translate("BlenderRoundTrip", "Motion editing requires Blender {needed} or newer.") if motion_only
+                   else translate("BlenderRoundTrip",
+                                  "Blender {found} cannot store exact custom normals. Install Blender {needed} or newer."))
+        QMessageBox.warning(parent, translate("BlenderRoundTrip", "Blender too old"), message.format(
+            found=".".join(map(str, version)), needed=".".join(map(str, minimum))))
         return None
     remember_setting(app, SETTINGS_KEY, str(path))
     return path
@@ -96,10 +99,10 @@ def _read_busy(parent, title, status, work):
     return found
 
 
-def open_blend(parent, app, title, status, read, start=""):
+def open_blend(parent, app, title, status, read, start="", *, motion_only=False):
     path, _filter = QFileDialog.getOpenFileName(parent, title, start,
                                                 translate("BlenderRoundTrip", "Blender scenes (*.blend)"))
-    blender = require_blender(parent, app) if path else None
+    blender = require_blender(parent, app, motion_only=motion_only) if path else None
     found = None if blender is None else _read_busy(parent, title, status, lambda: read(blender, path))
     return None if found is None else (blender, path, found)
 

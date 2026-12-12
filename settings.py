@@ -12,7 +12,7 @@ LEGACY_SHORTCUT_DEFAULTS = {
 DEFAULT_SETTINGS = {
     "rcol_json_path": "", 
     "show_debug_console": False,
-    "hunter_motion_editor": True,
+    "hunter_motion_editor": False,
     "show_rsz_advanced": True,
     "game_version": "RE4",
     "backup_on_save": True,

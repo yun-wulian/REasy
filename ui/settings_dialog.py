@@ -123,8 +123,8 @@ class SettingsDialog(QDialog):
         row = self._path_row(self.json_entry, self.json_browse_button)
         row.insertWidget(1, self.json_preset_button)
         add_row(game_form, self.tr("RSZ JSON Path:"), row)
-        self.hunter_editor = QCheckBox(self.tr("Use dedicated Rise and Wilds MOTLIST editors"))
-        self.hunter_editor.setChecked(self.settings.get("hunter_motion_editor", True))
+        self.hunter_editor = QCheckBox(self.tr("Open Monster Hunter tools first for MOTLIST and Rise FSM"))
+        self.hunter_editor.setChecked(self.settings.get("hunter_motion_editor", False))
         game_form.addRow(self.hunter_editor)
 
         self.wwise_label = QLabel()

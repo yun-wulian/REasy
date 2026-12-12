@@ -18,7 +18,10 @@ class MotionHandler(DocumentHandler):
         return data[4:8] in MAGICS
 
     def read(self, data: bytes) -> None:
-        self.document = MotionDocument.read(data, self, self.app.settings["game_version"])
+        game = self.app.settings["game_version"]
+        if data[4:8] == b"mlst" and int.from_bytes(data[:4], "little") == 528:
+            game = "MHRise"
+        self.document = MotionDocument.read(data, self, game)
         self.document.modified_changed.connect(self._set_modified)
         self.modified = False
 

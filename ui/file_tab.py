@@ -24,6 +24,8 @@ lazy from services.backup_store import create_backup, find_backups
 lazy from services.file_io import write_files_atomically
 lazy from tools.shader_tools import ShaderToolDownloadCancelled
 lazy from ui.better_find_dialog import BetterFindDialog
+lazy from file_handlers.factory import hunter_editor_pair
+lazy from ui.hunter_editors import editor_bar, snapshot
 lazy from utils.resource_file_utils import (
     resolve_handler_resource_data,
     resource_context_for_app,
@@ -63,6 +65,7 @@ class FileTab:
         self.notebook_widget = QWidget()
         self.loading = False
         self._closed = False
+        self._transferred_edits = False
         self._external_data = None
         self._external_prompt_open = False
         self._local_source_path = os.path.abspath(filename) if filename and os.path.isfile(filename) else ''
@@ -218,8 +221,24 @@ class FileTab:
         except Exception as e:
             raise ValueError(f"Handler setup failed: {e}")
 
-    def load_file(self, filename, data, *, replace_scene_document=False, handler=None, _motion_document=None):
-        if _motion_document is None and bytes(data[4:8]) == b'mlst':
+    def switch_editor(self, handler_type):
+        if self.loading or self._closed or isinstance(self.handler, handler_type):
+            return False
+        if any(preview.loader.user_documents for preview in self._scene_previews):
+            QMessageBox.warning(self.notebook_widget, self.tr("Switch editor"),
+                                self.tr("Save the related files before switching editors."))
+            return False
+        try:
+            data = snapshot(self.handler)
+        except Exception as error:
+            QMessageBox.warning(self.notebook_widget, self.tr("Switch editor"), str(error))
+            return False
+        target = handler_type()
+        target.resource_context = self.handler.resource_context
+        return self.load_file(self.filename, data, handler=target, _switch=True)
+
+    def load_file(self, filename, data, *, replace_scene_document=False, handler=None, _motion_document=None, _switch=False):
+        if not _switch and _motion_document is None and bytes(data[4:8]) == b'mlst':
             handler = handler or get_handler_for_data(data, filename or '', settings=getattr(self.app, "settings", None))
             if is_handler_type(handler, 'MotListHandler'):
                 return self._queue_motion_load(filename, data, handler, replace_scene_document)
@@ -229,6 +248,9 @@ class FileTab:
             self.notebook_widget.setEnabled(True)
         layout = self.notebook_widget.layout()
         suppress_error_dialog = False
+        pair = hunter_editor_pair(data, getattr(self.app, "settings", None))
+        dirty = _switch and (self.modified or self.handler.modified)
+        warning = ""
 
         try:
             old_handler = self.handler
@@ -250,13 +272,24 @@ class FileTab:
                     self.handler.adopt_document(_motion_document, data)
                 else:
                     self.handler.read(data)
+                if pair and isinstance(self.handler, pair):
+                    if dirty and not self.handler.supports_editing():
+                        raise ValueError(self.tr("Save changes before switching to the read-only preview."))
+                    if (_switch or isinstance(self.handler, pair[0])) and snapshot(self.handler) != data:
+                        raise ValueError(self.tr("The selected editor cannot preserve this file byte for byte."))
             except ShaderToolDownloadCancelled:
                 raise
             except Exception as e:
-                suppress_error_dialog = getattr(
-                    self.handler, "suppress_load_error_dialog", False
-                )
-                raise ValueError(f"Failed to read file data: {e}")
+                if not _switch and pair and isinstance(self.handler, pair[0]) and isinstance(e, ValueError):
+                    warning = str(e)
+                    alternate = pair[1]()
+                    alternate.resource_context = self.handler.resource_context
+                    self._dispose_handler(self.handler)
+                    self.handler = self._prepare_handler(data, alternate)
+                    self.handler.read(data)
+                else:
+                    suppress_error_dialog = getattr(self.handler, "suppress_load_error_dialog", False)
+                    raise ValueError(f"Failed to read file data: {e}") from e
 
             new_viewer = None
             try:
@@ -264,8 +297,11 @@ class FileTab:
             except ShaderToolDownloadCancelled:
                 raise
             except Exception as e:
+                if pair:
+                    raise
                 print(f"Viewer creation failed: {e}")
 
+            strip = editor_bar(self, pair, warning) if new_viewer and pair and isinstance(self.handler, pair) else None
             if old_viewer:
                 self._cleanup_viewer(old_viewer, old_handler)
             self._cleanup_layout(layout)
@@ -273,9 +309,12 @@ class FileTab:
                 self._dispose_handler(old_handler)
 
             self.viewer = new_viewer
+            self._transferred_edits = bool(dirty)
             if self.viewer:
                 # The fallback tree stays parented to the page and would show behind the viewer.
                 self.tree.hide()
+                if strip:
+                    layout.addWidget(strip)
                 layout.addWidget(self.viewer)
                 self.viewer.modified_changed.connect(self._on_viewer_modified)
                 self._scene_previews = self.viewer.findChildren(ScnScenePreviewWidget)
@@ -293,11 +332,17 @@ class FileTab:
                 )
 
             self.initial_load_complete = True
-            self._accept_disk_version(data)
+            if _switch:
+                self.modified = self._transferred_edits
+                self.update_tab_title()
+                if self.app and getattr(self.app, 'get_active_tab', lambda: None)() is self:
+                    self.app._on_active_page_changed(self.notebook_widget)
+            else:
+                self._accept_disk_version(data)
             return True
 
         except Exception as e:
-            self.initial_load_complete = False
+            self.initial_load_complete = old_handler is not None
             failed_handler = self.handler
             self.handler = old_handler
             self.viewer = old_viewer
@@ -360,6 +405,7 @@ class FileTab:
                              self.tr('Failed to load file: {error}').format(error=message))
 
     def _accept_disk_version(self, data):
+        self._transferred_edits = False
         self._external_data = None
         if self.filename and (os.path.isfile(self.filename) or os.path.abspath(self.filename) == self._local_source_path):
             self._local_source_path = os.path.abspath(self.filename)
@@ -424,7 +470,7 @@ class FileTab:
             self.tree.setUpdatesEnabled(True)
 
     def _on_viewer_modified(self, modified):
-        self.modified = modified
+        self.modified = modified or self._transferred_edits
         self.update_tab_title()
 
     def _populate_tree_from_handler(self):
@@ -533,10 +579,17 @@ class FileTab:
         return dialog.exec() == save
 
     def _reload_from_data(self, data: bytes, filename: str | None = None) -> bool:
-        if self.loading or is_handler_type(self.handler, 'MotListHandler'):
-            return self._queue_motion_load(filename or self.filename, data, clear_source=filename is not None)
+        pair = hunter_editor_pair(data, getattr(self.app, "settings", None))
+        handler = None
+        if pair and isinstance(self.handler, pair):
+            handler = type(self.handler)()
+            handler.resource_context = self.handler.resource_context
+        if data[4:8] == b'mlst' and (self.loading or is_handler_type(self.handler, 'MotListHandler')):
+            if handler is None and pair:
+                handler = pair[1]()
+            return self._queue_motion_load(filename or self.filename, data, handler, clear_source=filename is not None)
         if not self.load_file(
-            filename or self.filename, data, replace_scene_document=True
+            filename or self.filename, data, replace_scene_document=True, handler=handler
         ):
             return False
         if filename is not None:
@@ -645,6 +698,7 @@ class FileTab:
             return False
 
     def discard_changes(self):
+        self._transferred_edits = False
         if self.app and hasattr(self.app, "scenes") and self.handler:
             self.app.scenes.document_store.discard_handler(self.handler)
         discard_related = getattr(self.handler, "discard_related_outputs", None)

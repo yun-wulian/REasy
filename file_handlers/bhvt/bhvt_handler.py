@@ -25,10 +25,15 @@ class BhvtHandler(DocumentHandler):
         return any(data[at:at + 4] == magic for at, magic in MAGICS)
 
     def read(self, data: bytes) -> None:
+        from utils.rsz_game import infer_registry_game
         settings = self.app.settings
         registry = RegistryManager.instance().get_registry(settings.get("rcol_json_path"))
-        blocks = RszBlocks(registry, settings.get("game_version", "RE4"), self.filepath)
+        game = settings.get("game_version", "RE4")
+        if infer_registry_game(settings.get("rcol_json_path") or "") == "MHRise":
+            game = "MHRise"
+        blocks = RszBlocks(registry, game, self.filepath)
         self.document = BhvtDocument.read(data, self.filepath, blocks, self)
+        self._saved_source = bytes(data)
         self.modified = False
 
     def create_viewer(self):
