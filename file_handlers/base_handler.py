@@ -12,9 +12,14 @@ class BaseFileHandler(QObject):
         self.filepath = ""
         self.refresh_tree_callback = None
         self.type_registry = None
+        self.rsz_settings = None
         self.show_advanced = False
         self._modified = False
         
+    @property
+    def registry_settings(self):
+        return self.rsz_settings or self.app.settings
+
     @property
     def modified(self):
         return self._modified
@@ -27,7 +32,7 @@ class BaseFileHandler(QObject):
 
     def init_type_registry(self, json_path=""):
         if not json_path and self.app and hasattr(self.app, 'settings'):
-            json_path = self.app.settings.get('rcol_json_path', '')
+            json_path = self.registry_settings.get('rcol_json_path', '')
         self.type_registry = TypeRegistry(json_path)
 
     def supports_editing(self) -> bool:

@@ -126,7 +126,6 @@ class ProjectWorkspaceController:
         dock.current_game = session.game
         if session.game:
             self.host.settings["last_game"] = session.game
-            self.host.settings["game_version"] = session.game
         dock.sync_project_rsz_json(path, session.game, prompt_to_change_current=False)
         self.host.update_from_app_settings()
         self.host.save_settings()

@@ -183,9 +183,6 @@ class REasyEditorApp(QMainWindow):
         self.status_bar.showMessage(self.tr("Ready"))
         self.game_status_label = QLabel(self.status_bar)
         self.game_status_label.setContentsMargins(0, 0, 8, 0)
-        self.game_status_label.setToolTip(
-            self.tr("Game used to read RSZ files. Change it in File > Settings.")
-        )
         self.status_bar.addPermanentWidget(self.game_status_label)
         self._refresh_status_info()
 
@@ -233,6 +230,8 @@ class REasyEditorApp(QMainWindow):
         self.scenes.refresh_buttons()
         self._refresh_homepage()
         tab = self.tabs.get(page) if page is not None else self.get_active_tab()
+        if hasattr(self, "game_status_label"):
+            self._refresh_status_info(tab)
         self.breadcrumbs.bind_tab(tab)
         self._on_tab_changed_for_find()
 
@@ -646,7 +645,7 @@ class REasyEditorApp(QMainWindow):
         new_height_texture(self)
 
     def open_rsz_csv_extractor(self):
-        dialog = RszCsvExtractorDialog(self, self.settings)
+        dialog = RszCsvExtractorDialog(self, self._active_registry_settings())
         dialog.exec()
 
     def _build_theme_colors(self) -> dict:
@@ -698,10 +697,14 @@ class REasyEditorApp(QMainWindow):
             """
         )
 
-    def _refresh_status_info(self):
-        self.game_status_label.setText(
-            self.tr("Game: {game}").format(game=self.settings.get("game_version", "RE4"))
-        )
+    def _refresh_status_info(self, tab=None):
+        from utils.enum_manager import EnumManager
+        handler = getattr(tab, 'handler', None)
+        settings = getattr(handler, 'rsz_settings', None) or self.settings
+        game = settings.get("game_version", "RE4")
+        EnumManager.instance().game_version = game
+        self.game_status_label.setText(self.tr("Game: {game}").format(game=game))
+        self.game_status_label.setToolTip(settings.get('rcol_json_path', ''))
 
     def toggle_debug_console(self, show: bool):
         self.output_dock.setVisible(show)
@@ -944,9 +947,15 @@ class REasyEditorApp(QMainWindow):
             finish()
 
     def set_rsz_json_path(self, json_path: str, *, save: bool = True) -> None:
-        if json_path != self.settings.get("rcol_json_path", ""):
-            self.settings["enum_prompt_checked_json_path"] = ""
-        self.settings["rcol_json_path"] = json_path
+        from utils.rsz_selection import preferences, select_registry
+        game = self.settings["game_version"]
+        choices = preferences(self.settings)
+        if json_path:
+            choices[game] = str(json_path)
+        else:
+            choices.pop(game, None)
+        self.settings['rsz_json_overrides'] = choices
+        select_registry(self.settings, game, self.settings.get('_project_registry', ''))
         if save:
             self.save_settings()
 
@@ -983,14 +992,14 @@ class REasyEditorApp(QMainWindow):
 
     def update_from_app_settings(self):
         set_budget(self.settings["parsed_shader_cache_mb"])
-        self._refresh_status_info()
         active_tabs = set(self.project_workspace.sessions.active_tabs())
         for tab in self.tabs.values():
             if hasattr(tab, 'handler') and is_handler_type(tab.handler, "RszHandler"):
                 tab.handler.set_advanced_mode(self.settings.get("show_rsz_advanced", True))
                 tab.handler.set_confirmation_prompts(self.settings.get("confirmation_prompt", True))
-                if tab in active_tabs:
+                if tab in active_tabs and tab.handler.rsz_settings is None:
                     tab.handler.set_game_version(self.settings.get("game_version", "RE4"))
+        self._refresh_status_info(self.get_active_tab())
 
     def open_settings_dialog(self):
         SettingsDialog(self).exec()
@@ -1031,15 +1040,20 @@ class REasyEditorApp(QMainWindow):
     def open_hash_calculator(self):
         self._show_singleton_dialog("hash_calculator", HashCalculator)
 
+    def _active_registry_settings(self):
+        handler = getattr(self.get_active_tab(), 'handler', None)
+        return getattr(handler, 'rsz_settings', None) or self.settings
+
     def open_outdated_files_detector(self):
-        registry_path = self.settings.get("rcol_json_path", None)
+        registry_path = self._active_registry_settings().get("rcol_json_path")
         self._show_singleton_dialog(
             "_outdated_files_dialog", lambda: OutdatedFilesDialog(self, registry_path)
         )
 
     def open_rsz_differ(self):
-        game_version = self.game_dropdown.currentText() if hasattr(self, 'game_dropdown') else "RE4"
-        json_path = self.settings.get("rcol_json_path", None)
+        settings = self._active_registry_settings()
+        game_version = settings.get("game_version", "RE4")
+        json_path = settings.get("rcol_json_path")
         self._show_singleton_dialog(
             "_rsz_differ_dialog", lambda: RszDifferDialog(self, game_version, json_path)
         )
@@ -1047,7 +1061,7 @@ class REasyEditorApp(QMainWindow):
     def open_rsz_field_value_finder(self):
         self._show_singleton_dialog(
             "_rsz_field_value_finder_dialog",
-            lambda: RszFieldValueFinderDialog(self, self.settings),
+            lambda: RszFieldValueFinderDialog(self, self._active_registry_settings()),
         )
 
     def open_rsz_instance(self, filepath, instance_id, type_registry):
@@ -1144,13 +1158,19 @@ class REasyEditorApp(QMainWindow):
 
         tab = None
         try:
-            handler = get_handler_for_data(data, filename, settings=self.settings)
+            from ui.file_tab import registry_settings_for_app
+            settings = registry_settings_for_app(self, data)
+            if settings is None:
+                return None
+            handler = get_handler_for_data(data, filename, settings=settings)
+            if settings is not self.settings:
+                handler.rsz_settings = settings
             if handler.open_externally(filename, data, pak_source_path):
                 return None
             if resource_context is not None:
                 handler.resource_context = resource_context
             if hasattr(handler, 'needs_json_path') and handler.needs_json_path():
-                if not self.settings.get("rcol_json_path") and not getattr(self, "_rsz_type_registry_override", None):
+                if not settings.get("rcol_json_path") and not getattr(self, "_rsz_type_registry_override", None):
                     msg = QMessageBox(QMessageBox.Warning,
                         self.tr("JSON Path Not Set"),
                         self.tr("RSZ type registry JSON path is not set.\nWould you like to set it now?"),

@@ -32,6 +32,20 @@ lazy from utils.resource_file_utils import (
 )
 
 
+def registry_settings_for_app(app, data):
+    settings = getattr(app, "settings", None)
+    if not settings or not settings.get("rsz_json_auto") or getattr(app, "_rsz_type_registry_override", None):
+        return settings
+    from file_handlers.rsz.registry_selection import settings_for_data
+
+    def choose(labels):
+        label, ok = QInputDialog.getItem(app, app.tr("RSZ JSON"), app.tr("Matching registries:"),
+                                         labels, 0, False)
+        return label if ok else None
+
+    return settings_for_data(data, settings, choose)
+
+
 NO_FILE_LOADED_STR = QT_TRANSLATE_NOOP("FileTab", "No file loaded")
 UNSAVED_CHANGES_STR = QT_TRANSLATE_NOOP("FileTab", "Unsaved changes")
 _DEFAULT_LAYOUT_PRESERVE = sentinel("_DEFAULT_LAYOUT_PRESERVE")
@@ -193,12 +207,14 @@ class FileTab:
 
         return preserved_widget
 
-    def _prepare_handler(self, data, handler=None):
+    def _prepare_handler(self, data, handler=None, settings=None):
         try:
-            handler = handler or get_handler_for_data(data, self.filename or "", settings=getattr(self.app, "settings", None))
+            handler = handler or get_handler_for_data(data, self.filename or "", settings=settings)
+            if settings is not getattr(self.app, "settings", None):
+                handler.rsz_settings = settings
 
             if is_handler_type(handler, "RszHandler"):
-                handler.set_game_version(self.app.settings.get("game_version", "RE4"))
+                handler.set_game_version(settings.get("game_version", "RE4"))
                 handler.show_advanced = self.app.settings.get("show_rsz_advanced", True)
                 handler.confirmation_prompt = self.app.settings.get("confirmation_prompt", True)
 
@@ -235,6 +251,7 @@ class FileTab:
             return False
         target = handler_type()
         target.resource_context = self.handler.resource_context
+        target.rsz_settings = self.handler.rsz_settings
         return self.load_file(self.filename, data, handler=target, _switch=True)
 
     def load_file(self, filename, data, *, replace_scene_document=False, handler=None, _motion_document=None, _switch=False):
@@ -248,7 +265,10 @@ class FileTab:
             self.notebook_widget.setEnabled(True)
         layout = self.notebook_widget.layout()
         suppress_error_dialog = False
-        pair = hunter_editor_pair(data, getattr(self.app, "settings", None))
+        settings = getattr(handler, "rsz_settings", None) or registry_settings_for_app(self.app, data)
+        if settings is None and getattr(self.app, "settings", None) is not None:
+            return False
+        pair = hunter_editor_pair(data, settings)
         dirty = _switch and (self.modified or self.handler.modified)
         warning = ""
 
@@ -261,7 +281,7 @@ class FileTab:
             self.handler = None
             self.viewer = None
 
-            self.handler = self._prepare_handler(data, handler)
+            self.handler = self._prepare_handler(data, handler, settings)
 
             try:
                 if is_handler_type(self.handler, "RszHandler"):
@@ -285,7 +305,7 @@ class FileTab:
                     alternate = pair[1]()
                     alternate.resource_context = self.handler.resource_context
                     self._dispose_handler(self.handler)
-                    self.handler = self._prepare_handler(data, alternate)
+                    self.handler = self._prepare_handler(data, alternate, settings)
                     self.handler.read(data)
                 else:
                     suppress_error_dialog = getattr(self.handler, "suppress_load_error_dialog", False)
@@ -579,7 +599,8 @@ class FileTab:
         return dialog.exec() == save
 
     def _reload_from_data(self, data: bytes, filename: str | None = None) -> bool:
-        pair = hunter_editor_pair(data, getattr(self.app, "settings", None))
+        settings = getattr(self.handler, 'rsz_settings', None) or getattr(self.app, "settings", None)
+        pair = hunter_editor_pair(data, settings)
         handler = None
         if pair and isinstance(self.handler, pair):
             handler = type(self.handler)()

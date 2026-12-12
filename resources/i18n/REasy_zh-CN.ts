@@ -19844,6 +19844,14 @@ This will permanently remove:
 <context>
     <name>REasyEditorApp</name>
     <message>
+        <source>RSZ JSON</source>
+        <translation>RSZ JSON</translation>
+    </message>
+    <message>
+        <source>Matching registries:</source>
+        <translation>匹配的类型表：</translation>
+    </message>
+    <message>
         <location filename="../../ui/main_window.py" line="455"/>
         <source>Save All Modified Files</source>
         <translation>保存所有已修改文件</translation>
@@ -26368,6 +26376,14 @@ Primitive: {topology}.</source>
 </context>
 <context>
     <name>SettingsDialog</name>
+    <message>
+        <source>Automatic RSZ JSON</source>
+        <translation>自动关联 RSZ JSON</translation>
+    </message>
+    <message>
+        <source>Presets</source>
+        <translation>内置预设</translation>
+    </message>
     <message>
         <location filename="../../ui/settings_dialog.py" line="44"/>
         <source>English</source>

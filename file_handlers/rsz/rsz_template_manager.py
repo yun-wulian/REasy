@@ -78,7 +78,7 @@ class RszTemplateManager:
             
         registry_name = "default"
         if hasattr(viewer, "handler") and hasattr(viewer.handler, "app"):
-            registry_name = os.path.basename(viewer.handler.app.settings.get("rcol_json_path", "default"))
+            registry_name = os.path.basename(viewer.handler.registry_settings.get("rcol_json_path", "default"))
         
         template_dir = RszTemplateManager.get_template_directory(registry_name)
         os.makedirs(template_dir, exist_ok=True)
@@ -148,7 +148,7 @@ class RszTemplateManager:
             template_registry = template_info.get("registry", "default")
             current_registry = "default"
             if hasattr(viewer, "handler") and hasattr(viewer.handler, "app"):
-                current_registry = os.path.basename(viewer.handler.app.settings.get("rcol_json_path", "default"))
+                current_registry = os.path.basename(viewer.handler.registry_settings.get("rcol_json_path", "default"))
             
             if template_registry != current_registry:
                 return {"success": False, "message": f"Cannot import template from different registry ('{template_registry}'). Current registry: '{current_registry}'"}

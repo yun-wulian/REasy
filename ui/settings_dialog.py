@@ -109,20 +109,28 @@ class SettingsDialog(QDialog):
         self.game_version_combo.setCurrentText(self.settings.get("game_version", "RE4"))
         add_row(game_form, self.tr("Game Version (Reload Required):"), self._fixed_field(self.game_version_combo))
 
-        self.json_entry = QLineEdit(self.settings.get("rcol_json_path", ""))
+        from ui.project_manager.rsz_jsons import registry_choices
+        from utils.rsz_selection import preferences
+        self._registry_overrides = preferences(self.settings)
+        self.json_auto = QCheckBox(self.tr("Automatic RSZ JSON"))
+        game_form.addRow(self.json_auto)
+        self.json_entry = QLineEdit()
         self.json_browse_button = self._browse_button()
-        from ui.project_manager.rsz_jsons import builtin_rsz_json_presets
         self.json_preset_button = QToolButton(self)
         self.json_preset_button.setText(self.tr("Presets"))
         self.json_preset_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         presets = QMenu(self.json_preset_button)
-        for label, game, path in builtin_rsz_json_presets():
+        for label, game, path in registry_choices():
             presets.addAction(label).triggered.connect(
                 lambda _checked=False, p=path, g=game: self._use_registry_preset(p, g))
         self.json_preset_button.setMenu(presets)
         row = self._path_row(self.json_entry, self.json_browse_button)
         row.insertWidget(1, self.json_preset_button)
         add_row(game_form, self.tr("RSZ JSON Path:"), row)
+        self.game_version_combo.currentTextChanged.connect(self._show_registry)
+        self.json_auto.clicked.connect(self._toggle_registry)
+        self.json_entry.textEdited.connect(self._edit_registry)
+        self._show_registry(self.game_version_combo.currentText())
         self.hunter_editor = QCheckBox(self.tr("Open Monster Hunter tools first for MOTLIST and Rise FSM"))
         self.hunter_editor.setChecked(self.settings.get("hunter_motion_editor", False))
         game_form.addRow(self.hunter_editor)
@@ -347,9 +355,41 @@ class SettingsDialog(QDialog):
             self.selected_theme_color = color.name()
             self._update_theme_color_button()
 
+    def _project_choice(self, game):
+        if game == getattr(self.app_window, 'current_game', None):
+            return self.settings.get('_project_registry', '')
+        return ''
+
+    def _show_registry(self, game):
+        from ui.project_manager.rsz_jsons import DEFAULT_RSZ_JSONS
+        from utils.rsz_selection import PRESET
+        choice = self._registry_overrides.get(game, '')
+        self.json_auto.setChecked(not choice)
+        self.json_entry.setText(choice.removeprefix(PRESET))
+        default = self._project_choice(game) or DEFAULT_RSZ_JSONS.get(game, '')
+        self.json_entry.setPlaceholderText(default.removeprefix(PRESET))
+
+    def _toggle_registry(self, automatic):
+        if automatic:
+            game = self.game_version_combo.currentText()
+            self._registry_overrides.pop(game, None)
+            self._show_registry(game)
+        else:
+            self.json_entry.setFocus()
+
+    def _edit_registry(self, path):
+        game = self.game_version_combo.currentText()
+        if path.strip():
+            self._registry_overrides[game] = path.strip()
+        else:
+            self._registry_overrides.pop(game, None)
+        self.json_auto.setChecked(not path.strip())
+
     def _use_registry_preset(self, path, game):
-        self.json_entry.setText(str(path))
+        from utils.rsz_selection import PRESET
+        self._registry_overrides[game] = PRESET + path
         self.game_version_combo.setCurrentText(game)
+        self._show_registry(game)
 
     def _browse_json(self):
         file_path, _ = QFileDialog.getOpenFileName(
@@ -360,6 +400,7 @@ class SettingsDialog(QDialog):
         )
         if file_path:
             self.json_entry.setText(file_path)
+            self._edit_registry(file_path)
 
     def _browse_blender(self):
         file_path, _ = QFileDialog.getOpenFileName(
@@ -471,39 +512,26 @@ class SettingsDialog(QDialog):
         self.wwise_entry.setText(str(installation.root))
 
     def _apply_and_accept(self):
-        new_json_path = self.json_entry.text().strip()
-        if new_json_path and os.path.exists(new_json_path):
+        from utils.rsz_selection import PRESET, preferences, select_registry
+        previous = preferences(self.settings)
+        for game, path in self._registry_overrides.items():
+            if path.startswith(PRESET) or previous.get(game) == path:
+                continue
             try:
-                with open(new_json_path, "r") as registry_file:
+                with open(path, "r", encoding="utf-8-sig") as registry_file:
                     data = json.load(registry_file)
-                if (
-                    not isinstance(data, dict)
-                    or not data
-                    or "fields" not in next(iter(data.values()))
-                ):
-                    QMessageBox.critical(
-                        self,
-                        self.tr("Error"),
-                        self.tr("Invalid RSZ type registry JSON file."),
-                    )
-                    return
-            except Exception:
-                QMessageBox.critical(
-                    self, self.tr("Error"), self.tr("Invalid JSON file.")
-                )
+                if not isinstance(data, dict) or not any(
+                        isinstance(v, dict) and "fields" in v for v in data.values()):
+                    raise ValueError(self.tr("Invalid RSZ type registry JSON file."))
+                del data
+            except (OSError, ValueError) as exc:
+                self.game_version_combo.setCurrentText(game)
+                QMessageBox.critical(self, self.tr("Error"), str(exc))
                 return
-        elif new_json_path:
-            QMessageBox.critical(
-                self,
-                self.tr("Error"),
-                self.tr("The specified JSON file does not exist."),
-            )
-            return
 
         if not self._apply_projects_folder():
             return
         app = self.app_window
-        app.set_rsz_json_path(new_json_path, save=False)
         self.settings["blender_path"] = self.blender_entry.text().strip()
         self._remember_wwise_path()
         for game, path in tuple(self._wwise_paths.items()):
@@ -533,7 +561,9 @@ class SettingsDialog(QDialog):
         self.settings["parsed_shader_cache_mb"] = self.shader_cache_spin.value()
         self.settings["keyboard_shortcuts"] = self.shortcuts
         self.settings["tree_highlight_color"] = self.selected_theme_color
-        self.settings["game_version"] = self.game_version_combo.currentText()
+        game = self.game_version_combo.currentText()
+        self.settings["rsz_json_overrides"] = dict(self._registry_overrides)
+        select_registry(self.settings, game, self._project_choice(game))
         self.settings["hunter_motion_editor"] = self.hunter_editor.isChecked()
 
         translation_index = self.translation_combo.currentIndex()

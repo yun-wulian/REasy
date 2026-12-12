@@ -1194,7 +1194,7 @@ class RszGameObjectClipboard(RszClipboardBase):
             
             registry_name = "default"
             if hasattr(viewer, 'handler') and hasattr(viewer.handler, 'app') and hasattr(viewer.handler.app, 'settings'):
-                settings_path = viewer.handler.app.settings.get("rcol_json_path", "default")
+                settings_path = viewer.handler.registry_settings.get("rcol_json_path", "default")
                 if settings_path and settings_path != "default":
                     registry_name = os.path.basename(settings_path)
             
@@ -1311,7 +1311,7 @@ class RszGameObjectClipboard(RszClipboardBase):
                 
             current_reg = "default"
             if hasattr(viewer, 'handler') and hasattr(viewer.handler, 'app') and hasattr(viewer.handler.app, 'settings'):
-                settings_path = viewer.handler.app.settings.get("rcol_json_path", "default")
+                settings_path = viewer.handler.registry_settings.get("rcol_json_path", "default")
                 if settings_path and settings_path != "default":
                     current_reg = os.path.basename(settings_path)
                     

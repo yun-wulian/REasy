@@ -26,9 +26,11 @@ class RcolHandler(BaseFileHandler):
 
     def init_type_registry(self, json_path=""):
         if not json_path and hasattr(self, "app") and self.app:
-            json_path = self.app.settings.get("rcol_json_path")
+            json_path = self.registry_settings.get("rcol_json_path")
         if json_path:
             self.type_registry = RegistryManager.instance().get_registry(json_path)
+            if self.type_registry is None:
+                raise ValueError(f"Cannot load RSZ registry: {json_path}")
 
     def _infer_file_version(self) -> int:
         version = resource_version_from_path(self.filepath, "rcol")

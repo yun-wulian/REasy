@@ -73,7 +73,7 @@ def normalize_settings(settings=None):
     """Return an independent settings dictionary with all defaults applied."""
     normalized = deepcopy(DEFAULT_SETTINGS)
     if not isinstance(settings, dict):
-        return normalized
+        settings = {}
 
     if "renderer_texture_quality" not in settings and settings.get("mesh_viewer_prefer_streaming_tex"):
         normalized["renderer_texture_quality"] = "high"
@@ -114,6 +114,15 @@ def normalize_settings(settings=None):
             normalized[key] = value
 
     normalized["shortcut_scheme_version"] = SHORTCUT_SCHEME_VERSION
+    from utils.rsz_selection import select_registry
+    if "rsz_json_overrides" in normalized:
+        choices = normalized["rsz_json_overrides"]
+        if isinstance(choices, dict):
+            normalized["rsz_json_overrides"] = {k: v.strip() for k, v in choices.items()
+                                                 if isinstance(v, str) and v.strip()}
+        else:
+            normalized.pop("rsz_json_overrides")
+    select_registry(normalized, normalized["game_version"])
 
     budget = normalized.get("parsed_shader_cache_mb")
     if type(budget) is not int or budget < 0:
@@ -133,9 +142,10 @@ def load_settings():
 
 
 def save_settings(settings):
+    from utils.rsz_selection import persistent_settings
     try:
         with open(SETTINGS_FILE, "w") as f:
-            json.dump(settings, f, indent=4)
+            json.dump(persistent_settings(settings), f, indent=4)
     except IOError as e:
         print("Error saving settings:", e)
 

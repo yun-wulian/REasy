@@ -99,7 +99,9 @@ On Linux, if REasy stops with "Aborted" on launch, install `libxcb-cursor0`.
 - [Adding new flags to RE4R](https://www.nexusmods.com/residentevil42023/articles/346). Around 20k extra flags is safe; at 50k the game crashes on save.
 - [Modding weapons and items in RE8](https://www.nexusmods.com/residentevilvillage/articles/45) by [matalayudasleazy](https://next.nexusmods.com/profile/matalayudasleazy?gameId=3669)
 
-Up-to-date RSZ dumps for every game are in [resources/data/dumps](resources/data/dumps). RSZ files from most games are tested on every build.
+**Settings → Game → Automatic RSZ JSON** uses the project's registry or the selected game's built-in registry. For individual files, REasy checks RSZ type IDs and CRCs. If several libraries match and the current game cannot resolve the choice, select one for that tab.
+
+Use **Presets** or **Browse** to pin a registry for the selected game. This takes priority over project settings. Check **Automatic RSZ JSON** again to clear that game's override. Release builds extract registries on demand. Source builds read [resources/data/dumps](resources/data/dumps).
 
 ## Contributing
 

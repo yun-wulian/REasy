@@ -26,8 +26,10 @@ class BhvtHandler(DocumentHandler):
 
     def read(self, data: bytes) -> None:
         from utils.rsz_game import infer_registry_game
-        settings = self.app.settings
+        settings = self.registry_settings
         registry = RegistryManager.instance().get_registry(settings.get("rcol_json_path"))
+        if registry is None and settings.get("rcol_json_path"):
+            raise ValueError(f"Cannot load RSZ registry: {settings['rcol_json_path']}")
         game = settings.get("game_version", "RE4")
         if infer_registry_game(settings.get("rcol_json_path") or "") == "MHRise":
             game = "MHRise"

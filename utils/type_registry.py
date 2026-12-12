@@ -11,7 +11,7 @@ class TypeRegistry:
         if cached_registry is not None:
             self.registry = cached_registry
         else:
-            with open(json_path, "r") as f:
+            with open(json_path, "r", encoding="utf-8-sig") as f:
                 raw_registry = json.load(f)
 
             self.registry = patcher.patch_registry(raw_registry)

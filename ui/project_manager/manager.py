@@ -66,7 +66,7 @@ lazy from .project_config import (
     update_project_config,
 )
 lazy from .project_settings_dialog import ProjectSettingsDialog
-lazy from .rsz_jsons import resolve_rsz_json_path
+lazy from utils.rsz_selection import project_registry, preferences, resolve_choice, select_registry
 lazy from .trees import PakPathModel
 lazy from .view_rail import ViewRail
 
@@ -683,34 +683,18 @@ class ProjectManager(QDockWidget):
     ) -> None:
         game = game or self.infer_project_game(project_dir)
         config = load_project_config(project_dir)
-        resolved_path = resolve_rsz_json_path(
-            project_dir,
-            game,
-            application_root(),
-            config.get("rsz_json_path"),
-        )
-        if not resolved_path:
-            return
-        json_path = str(resolved_path)
-
-        config_changed = self._path_key(config.get("rsz_json_path")) != self._path_key(json_path)
-        if config_changed:
-            config["rsz_json_path"] = json_path
+        settings = self.app_win.settings
         if game and config.get("game") != game:
             config["game"] = game
-            config_changed = True
-        if config_changed:
             try:
                 save_project_config(project_dir, config)
-            except Exception:
-                pass
-
-        settings = getattr(self.app_win, "settings", None)
-        current_json_path = settings.get("rcol_json_path", "") if settings else ""
-        if self._path_key(current_json_path) == self._path_key(json_path):
-            return
-
-        if prompt_to_change_current:
+            except OSError as exc:
+                self.app_win.statusBar().showMessage(str(exc), 5000)
+        game = game or settings["game_version"]
+        project_choice = project_registry(project_dir, game, config.get("rsz_json_path"))
+        json_path = resolve_choice(game, preferences(settings).get(game) or project_choice)
+        current_json_path = settings.get("rcol_json_path", "")
+        if prompt_to_change_current and self._path_key(current_json_path) != self._path_key(json_path):
             current_label = current_json_path or self.tr("<not set>")
             answer = QMessageBox.question(
                 self.app_win or self,
@@ -727,7 +711,7 @@ class ProjectManager(QDockWidget):
             if answer != QMessageBox.Yes:
                 return
 
-        self.app_win.set_rsz_json_path(json_path)
+        select_registry(settings, game, project_choice)
 
     def _update_path_label(self):
         if self._active_tab == "pak":
@@ -979,6 +963,8 @@ class ProjectManager(QDockWidget):
                 obj.deleteLater()
 
     def set_project(self, proj_dir, on_loaded=None):
+        if not proj_dir and self.app_win.settings.get('_project_registry'):
+            select_registry(self.app_win.settings, self.app_win.settings["game_version"])
         if self.project_dir:
             self._save_project_state()
             self._project_views[self._path_key(self.project_dir)] = self.capture_view_state()

@@ -109,10 +109,12 @@ class RszHandler(BaseFileHandler):
     def init_type_registry(self):
         """Kept when already set: a file read on another file's behalf has that file's registry."""
         if hasattr(self, 'app') and self.app:
-            json_path = self.app.settings.get("rcol_json_path")
+            json_path = self.registry_settings.get("rcol_json_path")
             if self.type_registry is None and (
                     (registry := getattr(self.app, "_rsz_type_registry_override", None)) or json_path):
                 self.type_registry = registry or RegistryManager.instance().get_registry(json_path)
+                if self.type_registry is None:
+                    raise ValueError(f"Cannot load RSZ registry: {json_path}")
             metadata = self.type_registry.registry.get("metadata", {}) if self.type_registry else {}
             if metadata.get("complete", False) or metadata.get("resources_identified", False):
                 self.auto_resource_management = True

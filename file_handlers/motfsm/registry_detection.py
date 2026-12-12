@@ -64,7 +64,9 @@ def _layout_signature(registry, required):
     )
 
 
-def detect_registry(source, blocks, hint=''):
+def detect_registry(source, blocks, hint='', *, fixed=False):
+    if fixed:
+        return _registry(*_snapshot(hint))
     required = set()
     for block in set(blocks.blocks.values()):
         header = RszRSZHeader()
@@ -86,10 +88,16 @@ def detect_registry(source, blocks, hint=''):
         if _matches(registry, required):
             return registry
         ranked.append((_score(registry, required), registry))
-    root = Path(resource_path('resources/data/dumps', required=True))
-    snapshots = tuple(_snapshot(path) for path in sorted(root.glob('rsz*.json')))
+    from utils import rsz_bundle
+    archive = rsz_bundle.archive_path()
     probes = tuple(type_id for type_id, crc in required[:8])
-    for snapshot in _candidates(probes, snapshots):
+    if archive and archive.is_file():
+        candidates = map(_snapshot, rsz_bundle.indexed_candidates(probes))
+    else:
+        root = Path(resource_path('resources/data/dumps', required=True))
+        snapshots = tuple(_snapshot(path) for path in sorted(root.glob('rsz*.json')))
+        candidates = _candidates(probes, snapshots)
+    for snapshot in candidates:
         registry = _registry(*snapshot)
         ranked.append((_score(registry, required), registry))
     if not ranked:

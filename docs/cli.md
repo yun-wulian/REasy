@@ -81,7 +81,8 @@ They use the existing format handlers and reject registry mismatches.
 
 Wilds OBT resources use `resources/data/dumps/rszmhwilds_obt.json`; the retail
 `rszmhwilds.json` remains separate. In Settings, **RSZ JSON Path → Presets → MHWilds OBT**
-selects the bundled beta registry. EPV providers and ShellEffectParam USER files have an
+pins the bundled beta registry for MHWilds. Check **Automatic RSZ JSON** to restore
+automatic selection. EPV providers and ShellEffectParam USER files have an
 **Effects (read only)** tab with filtering, joint controls, resource paths, and raw fields.
 Right-click an element to copy paths or open a referenced resource through the current
 project's resource context.
