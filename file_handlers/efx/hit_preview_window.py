@@ -67,6 +67,10 @@ def render_image(emitters, frame, *, renderer=None, **options):
 
 def load_emitter(entry, resolve, textures):
     uv = next((a.body for a in entry.attributes if a.name == "UVSequence"), None)
+    if uv is None:
+        unit = next((a.body for a in entry.attributes if a.name == "TextureUnit"), None)
+        if unit is not None and unit["uvs0Path"]:
+            uv = dict(UVSPath=unit["uvs0Path"], SequenceNo=(0,), PlaySpeed=(1.,))
     frames, rate = load_uv_frames(uv, resolve, textures=textures)
     if not frames:
         raise ValueError("无 UVS 纹理，程序化图形暂未预览")

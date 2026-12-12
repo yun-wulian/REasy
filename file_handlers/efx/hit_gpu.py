@@ -25,9 +25,11 @@ uniform sampler2D source;
 uniform vec4 tint;
 uniform float saturation;
 uniform int swapAxes, multiply;
+uniform vec2 uvSpan;
 void main() {
     vec2 size = vec2(textureSize(source, 0));
-    vec2 at = swapAxes == 1 ? uv.yx : uv;
+    vec2 at = vec2(mix(uvSpan.x, uvSpan.y, uv.x), uv.y);
+    if (swapAxes == 1) at = at.yx;
     vec4 texel = texture(source, (0.5 + at * (size - 1.0)) / size);
     float luma = dot(texel.rgb, vec3(0.2126, 0.7152, 0.0722));
     color = vec4(max(vec3(0), mix(vec3(luma), texel.rgb, saturation)) * tint.rgb,
@@ -197,6 +199,7 @@ class HitRenderer:
                 self.layer.setUniformValue(self.layer.uniformLocation("tint"), *map(float, rgb), float(sprite.opacity))
                 gl.glUniform1f(self.layer.uniformLocation("saturation"), float(emitter.saturation))
                 self.layer.setUniformValue(self.layer.uniformLocation("swapAxes"), int(emitter.ribbon and ribbon_uv == "v"))
+                gl.glUniform2f(self.layer.uniformLocation("uvSpan"), *sprite.uv_span)
                 self.layer.setUniformValue(self.layer.uniformLocation("multiply"), int(emitter.blend == 4))
                 gl.glDrawArrays(5, 0, 4)
             gl.glDisable(0x0BE2)

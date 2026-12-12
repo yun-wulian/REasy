@@ -27,6 +27,34 @@ def effect(kind, flags):
 
 
 class EffectRenderTests(unittest.TestCase):
+    def test_node_billboard_area_curve_and_repeated_seek(self):
+        entry = effect("TypeNodeBillboard", 0)
+        node = entry.attributes[0].body
+        node.update(MaxParticles=4, Stretch=1, StretchSize=(.1, 0.), ParticleSize=(.2, 0.))
+        for i in range(4):
+            node[f"Area{i}Position"] = (i, 0., 0.)
+            node[f"Area{i}Size"] = (0., 0., 0.)
+            node[f"Area{i}Color"] = 0xffffffff
+        emitter = HitEmitter(entry)
+        sprites = list(emitter.sprites(15))
+        self.assertEqual(len(sprites), 4)
+        np.testing.assert_allclose(sprites[0].center, (1.5, 0., 0.))
+        np.testing.assert_allclose(sprites[0].direction, (1., 0., 0.))
+        self.assertEqual(list(emitter.sprites(30)), [])
+        np.testing.assert_equal(next(emitter.sprites(15)).center, sprites[0].center)
+
+    def test_follow_segments_share_endpoints_and_texture_span(self):
+        entry = effect("TypeRibbonFollow", 0)
+        entry.attributes[0].body.update(ShapeDivision=3, StretchDistance=(1., 0.), Width=(.2, 0.))
+        emitter = HitEmitter(entry)
+        emitter.velocity = np.array([0., 6., 0.])
+        sections = list(emitter.sprites(12))
+        self.assertEqual(len(sections), 3)
+        self.assertAlmostEqual(sum(s.length for s in sections), 1.)
+        for a, b in zip(sections, sections[1:]):
+            np.testing.assert_allclose(a.center + a.direction*a.length*.5, b.center - b.direction*b.length*.5)
+            self.assertEqual(a.uv_span[1], b.uv_span[0])
+
     def test_color_operators_use_separate_alpha(self):
         entry = effect("TypeBillboard3D", 1)
         p = ParticlePreview(entry).sample(1)[0]

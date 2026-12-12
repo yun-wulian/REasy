@@ -3,12 +3,13 @@
 from dataclasses import dataclass
 from functools import lru_cache
 import math
+import zlib
 
 import numpy as np
 from .preview import AnimatedChannels
 
 
-SUPPORTED_TYPES = ("TypeRibbonLength", "TypeBillboard3D")
+SUPPORTED_TYPES = ("TypeRibbonLength", "TypeBillboard3D", "TypeNodeBillboard", "TypeRibbonFollow")
 FPS = 60
 _SAMPLES = np.linspace(0.0, 1.0, 4097, dtype=np.float32)
 _SRGB = np.rint(np.where(_SAMPLES < .0031308, _SAMPLES * 12.92,
@@ -76,6 +77,26 @@ class Sprite:
     opacity: float
     texture: np.ndarray
     tint: np.ndarray
+    direction: np.ndarray | None = None
+    uv_span: tuple[float, float] = (0., 1.)
+
+
+def _curve(points, t, spline):
+    """Four area controls, evaluated as a cubic Bezier or an interpolating spline."""
+    if not spline:
+        s = 1. - t
+        return np.array((s**3, 3*s*s*t, 3*s*t*t, t**3)) @ points
+    i = min(int(t * 3), 2)
+    f = t * 3 - i
+    a, b, c, d = points[[max(0, i-1), i, i+1, min(3, i+2)]]
+    return b + .5*f*((c-a) + f*((2*a-5*b+4*c-d) + f*(3*(b-c)+d-a)))
+
+
+def _directions(name, count):
+    # Fixed per-emitter directions keep scrubbing and offline renders consistent.
+    rng = np.random.default_rng(zlib.crc32(name.encode("utf-8")))
+    vectors = rng.normal(size=(count, 3))
+    return vectors / np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-9)
 
 
 class HitEmitter:
@@ -117,10 +138,72 @@ class HitEmitter:
         self.color = self.get(self.kind, "Color", 0xffffffff)
         self.animation = AnimatedChannels(self.attributes)
         self.roll = self.get(self.kind, "Rotation", (0, 0))[0]
+        if self.kind == "TypeNodeBillboard":
+            self.blend = self.get(self.kind, "BlendType", 0)
+            self.alpha_rate = self.get(self.kind, "alphaRate", 1.)
+            self.roll = self.get(self.kind, "ParticleRotation", (0., 0.))[0]
+            self.paths = self._paths()
+        elif self.kind == "TypeRibbonFollow":
+            count = min(self.maximum, max(0, self.get("Spawn", "SpawnNum", (1, 1))[0]))
+            self.directions = _directions(self.name, min(2048, count))
 
     @property
     def ribbon(self):
-        return self.kind == "TypeRibbonLength"
+        return self.kind in ("TypeRibbonLength", "TypeRibbonFollow")
+
+    def _paths(self):
+        count = min(2048, max(0, self.get(self.kind, "MaxParticles", 1)))
+        centers, sizes, colors = [], [], []
+        for i in range(4):
+            centers.append(self.get(self.kind, f"Area{i}Position", (0, 0, 0)))
+            sizes.append(self.get(self.kind, f"Area{i}Size", (0, 0, 0)))
+            word = self.get(self.kind, f"Area{i}Color", 0xffffffff)
+            colors.append(list(int(word).to_bytes(4, "little")))
+        self.area_colors = np.asarray(colors, np.float32) / 255.
+        return np.asarray(centers) + _directions(self.name, count)[:, None, :] * np.asarray(sizes)
+
+    def _nodes(self, center, scale, age, alpha, texture):
+        t = min(1., age / self.life)
+        spline = self.get(self.kind, "Type", 0) == 1
+        tint = np.clip(_curve(self.area_colors, t, spline), 0., 1.)
+        size = abs(self.get(self.kind, "ParticleSize", (1., 0.))[0])
+        stretch = self.get(self.kind, "StretchSize", (0., 0.))[0] if self.get(self.kind, "Stretch", 0) else 0.
+        opacity = alpha * tint[3] * (self.alpha_rate if self.alpha_rate > 0 else 1.)
+        for path in self.paths:
+            pos = _curve(path, t, spline)
+            tangent = _curve(path, min(1., t + .001), spline) - _curve(path, max(0., t - .001), spline)
+            axis = _normalized(self.rotation @ (tangent * scale)) if stretch else None
+            if axis is not None and not np.any(axis):
+                axis = None
+            yield Sprite(center + self.rotation @ (pos * scale), (size + abs(stretch)) * scale[0],
+                         size * scale[1], opacity, texture, tint, axis)
+
+    def _trails(self, origin, scale, age, opacity, texture, tint):
+        # A follow strip traces the emitter's recent path. Sample the same path at
+        # each seek, so the result doesn't depend on the previous playback frame.
+        if age <= 0:
+            return
+        width = abs(self.get(self.kind, "Width", (1., 0.))[0] or self.get(self.kind, "Width", (1., 0.))[1])
+        stretch = abs(self.get(self.kind, "StretchDistance", (0., 0.))[0])
+        divisions = max(1, min(64, self.get(self.kind, "ShapeDivision", 1)))
+        speed = float(np.linalg.norm(self.velocity))
+        start = max(0., age - (stretch * FPS / speed if speed and stretch else self.life))
+        radius = np.array([self.get("EmitterShape3D", "Range" + k, (0., 0.))[0] for k in "XYZ"])
+        for direction in self.directions:
+            velocity = self.velocity
+            if self.get("Velocity3D", "VelocityType", 0) == 2:
+                velocity = self.rotation @ direction * speed
+            def at(time):
+                delta, _ = self.animation.transform("PtTransform3DClip", time, (0., 0., 0.), (1., 1., 1.))
+                return (origin + self.rotation @ ((direction * radius + delta) * scale)
+                        + velocity * (_series(self.decay, time) / FPS))
+            previous = at(start)
+            for i in range(divisions):
+                current = at(start + (age-start) * (i+1) / divisions)
+                segment = current - previous
+                yield Sprite((current+previous)*.5, np.linalg.norm(segment), width*scale[0],
+                             opacity, texture, tint, _normalized(segment), (i/divisions, (i+1)/divisions))
+                previous = current
 
     @property
     def last_frame(self):
@@ -170,7 +253,7 @@ class HitEmitter:
                 if not width:
                     width = length
             delta, local = self.animation.transform("PtTransform3DClip", age, (0, 0, 0), (1, 1, 1))
-            center = np.asarray(position) + self.rotation @ (np.asarray(delta) * scale) + self.offset
+            center = np.asarray(position, dtype=float) + self.rotation @ (np.asarray(delta) * scale) + self.offset
             center += self.velocity * (_series(self.decay, age) / FPS)
             tint = np.asarray(self.animation.color(self.color, birth, age), dtype=np.float32) / 255.
             if self.frames:
@@ -179,6 +262,12 @@ class HitEmitter:
             else:
                 texture = _WHITE
             opacity = alpha * tint[3] * (self.alpha_rate if self.alpha_rate > 0 else 1.0)
+            if self.kind == "TypeNodeBillboard":
+                yield from self._nodes(center, scale, age, alpha, texture)
+                continue
+            if self.kind == "TypeRibbonFollow":
+                yield from self._trails(np.asarray(position) + self.offset, scale, age, opacity, texture, tint)
+                continue
             yield Sprite(center, length * size * abs(local[0]), width * size * abs(local[1]), opacity, texture, tint)
 
 
@@ -213,9 +302,10 @@ def _quad(size, emitter, sprite, project, eye, ribbon_width):
     if sprite.opacity <= 0 or sprite.length <= 0 or sprite.width <= 0:
         return
     center = project(sprite.center)
-    if emitter.ribbon:
-        length = project(emitter.axis) * sprite.length
-        width = project(_normalized(np.cross(emitter.axis, eye))) * sprite.width * ribbon_width
+    if emitter.ribbon or sprite.direction is not None:
+        axis = emitter.axis if sprite.direction is None else sprite.direction
+        length = project(axis) * sprite.length
+        width = project(_normalized(np.cross(axis, eye))) * sprite.width * (ribbon_width if emitter.ribbon else 1.)
         anchor = emitter.get(emitter.kind, "BasingPoint", (0.5, 0.5))[0]
     else:
         c, s = math.cos(emitter.roll), math.sin(emitter.roll)
@@ -253,6 +343,7 @@ def _draw(canvas, emitter, sprite, origin, matrix, ribbon_uv):
     uv = xy @ np.linalg.inv(matrix).T
     valid = ((uv >= 0) & (uv <= 1)).all(axis=-1)
     u, v = np.clip(uv, 0, 1).transpose(2, 0, 1)
+    u = sprite.uv_span[0] + u * (sprite.uv_span[1] - sprite.uv_span[0])
     if emitter.ribbon and ribbon_uv == "v":
         u, v = v, u
     color = _texture_at(sprite.texture, u, v)
