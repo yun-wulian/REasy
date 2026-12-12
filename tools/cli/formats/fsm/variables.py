@@ -7,6 +7,8 @@ from tools.cli.runtime import EditResult, MHR_REGISTRY, mutation_parser, read_pa
 def configure(commands):
     for command, title in (('variables', 'Inspect Rise variables, expression links and callback targets'),
                            ('callback-add', 'Add a condition callback to a Rise Boolean variable'),
+                           ('callback-remove', 'Remove a condition and collapse its binary operator'),
+                           ('logic-not', 'Wrap a Boolean expression in NOT or remove a selected NOT'),
                            ('logic-set', 'Set the AND/OR operator of a Rise expression node')):
         writing = command != 'variables'
         parser = (mutation_parser if writing else read_parser)(commands, command, title)
@@ -20,7 +22,8 @@ def configure(commands):
         if command == 'logic-set':
             parser.add_argument('--operator', choices=('and', 'or'), required=True)
         if writing:
-            parser.add_argument('--node', type=int, help='expression node index, defaults to the root')
+            parser.add_argument('--node', type=int, required=command == 'callback-remove',
+                                help='expression node index, defaults to the root except for removal')
             parser.set_defaults(run=edit, extra_inputs=lambda args: (args.registry,))
         else:
             parser.set_defaults(inspect=query)
@@ -76,7 +79,7 @@ def query(args):
 
 
 def edit(args):
-    from file_handlers.bhvt.graph_edits import add_condition, set_logic
+    from file_handlers.bhvt.graph_edits import add_condition, negate_branch, remove_condition, set_logic
     from file_handlers.bhvt.references import slot_base, slot_types
     original = args.source.read_bytes()
     document = _document(args, original)
@@ -93,6 +96,10 @@ def edit(args):
             raise ValueError(f'Unknown callback condition type {args.condition!r}')
         at = len(variable.expression.nodes) if variable.expression else 0
         add_condition(document, tree, variable, args.condition, branch=args.node, join=args.join.title())
+    elif args.command == 'callback-remove':
+        remove_condition(document, tree, variable, args.node)
+    elif args.command == 'logic-not':
+        negate_branch(document, variable, args.node)
     else:
         set_logic(document, variable, int(args.operator == 'or'), args.node)
     expected = _describe(tree, matches)[0]

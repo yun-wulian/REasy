@@ -156,23 +156,31 @@ def logic_operator(variable, index=None):
     if not 0 <= index < len(expression.nodes):
         return None
     node = expression.nodes[index]
-    if node.name != "LogicNode":
+    if node.name not in ("LogicNode", "MultiLogicNode"):
         return None
     return next((param for param in node.parameters if expression_parameter_names().get(param.name_hash)
                  == "Operation" and param.value in (0, 1)), None)
 
 
 def boolean_branches(variable):
-    """Visit only outputs consumed as booleans by AND/OR nodes."""
+    """Visit only outputs consumed as booleans by logical operators."""
     expr = variable.expression
-    if not expr or not expr.nodes:
+    if not expr or not 0 <= expr.root < len(expr.nodes):
         return []
     branches, seen = [expr.root], {expr.root}
     for index in branches:
-        if logic_operator(variable, index) is None:
+        node = expr.nodes[index]
+        if node.name == "NotNode":
+            inputs = 1
+        elif logic_operator(variable, index) is not None:
+            inputs = 2
+            if node.name == "MultiLogicNode":
+                inputs = next((p.value for p in node.parameters
+                               if expression_parameter_names().get(p.name_hash) == "Count"), 0)
+        else:
             continue
         for link in expr.relations:
-            if (link.input_node == index and link.input_pin in (0, 1) and link.output_pin == 0
+            if (link.input_node == index and 0 <= link.input_pin < inputs and link.output_pin == 0
                     and 0 <= link.output_node < len(expr.nodes) and link.output_node not in seen):
                 branches.append(link.output_node)
                 seen.add(link.output_node)
@@ -184,6 +192,87 @@ def set_logic(document, variable, operation: int, index=None):
     if param is None or operation not in (0, 1):
         raise BhvtFormatError("Select an AND or OR expression node")
     set_fields(document, param, translate("BhvtDocument", "Set expression operator"), value=operation)
+
+
+def _branch(variable, index):
+    expr = variable.expression
+    if index is None and expr is not None:
+        index = expr.root
+    if index not in boolean_branches(variable):
+        raise BhvtFormatError("Select a connected Boolean branch")
+    return expr, index
+
+
+def _collapse(expr, removed, survivor):
+    """Drop the chosen operators, renumber edges and reconnect their consumers."""
+    remap = {old: new for new, old in enumerate(i for i in range(len(expr.nodes)) if i not in removed)}
+    if survivor not in remap:
+        raise BhvtFormatError("Expression has no surviving branch")
+    nodes = []
+    for i, number in remap.items():
+        node = expr.nodes[i]
+        if node.node_id != number:
+            node = copy.copy(node)
+            node.node_id = number
+        nodes.append(node)
+    links = []
+    for link in expr.relations:
+        if link.input_node in removed:
+            continue
+        output = survivor if link.output_node in removed else link.output_node
+        if link.input_node not in remap or output not in remap or link.input_node == output:
+            raise BhvtFormatError("Invalid expression connection")
+        links.append(replace(link, input_node=remap[link.input_node], output_node=remap[output]))
+    root = remap[survivor if expr.root in removed else expr.root]
+    return dict(root=root, nodes=nodes, relations=links)
+
+
+def negate_branch(document, variable, index=None):
+    expr, index = _branch(variable, index)
+    if expr.nodes[index].name == "NotNode":
+        inputs = [link for link in expr.relations if link.input_node == index]
+        if len(inputs) != 1 or inputs[0].input_pin or inputs[0].output_pin:
+            raise BhvtFormatError("NOT must have a single Boolean input")
+        values = _collapse(expr, {index}, inputs[0].output_node)
+    else:
+        at = len(expr.nodes)
+        links = [replace(link, output_node=at) if link.output_node == index and link.output_pin == 0 else link
+                 for link in expr.relations]
+        links.append(NodeConnection(at, 0, index, 0))
+        values = dict(nodes=[*expr.nodes, expression_node("NotNode", at)], relations=links,
+                      root=at if index == expr.root else expr.root)
+    document.push(SetFields(document, [(expr, values)], translate("BhvtDocument", "Toggle NOT")))
+
+
+def remove_condition(document, tree, variable, index):
+    from .references import callbacks
+    expr, index = _branch(variable, index)
+    node = expr.nodes[index]
+    calls = callbacks(tree)
+    refs = next((refs for called, refs in calls if called is node), None)
+    if refs is None or len(refs) > 1:
+        raise BhvtFormatError("Select a single callback condition")
+    if any(link.input_node == index for link in expr.relations):
+        raise BhvtFormatError("Cannot remove a callback with inputs")
+    text = translate("BhvtDocument", "Remove condition")
+    if len(expr.nodes) == 1:
+        change = (variable, {"expression": None})
+    else:
+        uses = [link for link in expr.relations if link.output_node == index]
+        if len(uses) != 1:
+            raise BhvtFormatError("Select a callback used by one AND or OR operator")
+        parent = uses[0].input_node
+        siblings = [link for link in expr.relations if link.input_node == parent and link.output_node != index]
+        if (not 0 <= parent < len(expr.nodes) or expr.nodes[parent].name != "LogicNode"
+                or logic_operator(variable, parent) is None or len(siblings) != 1
+                or siblings[0].output_pin or {siblings[0].input_pin, uses[0].input_pin} != {0, 1}):
+            raise BhvtFormatError("Remove the surrounding NOT or select a binary AND/OR input")
+        change = (expr, _collapse(expr, {index, parent}, siblings[0].output_node))
+    unused = set(refs) - {ref for other, held in calls if other is not node for ref in held}
+    commands = [SetFields(document, [change], text)]
+    if unused:
+        commands += _removal(document, tree, unused, tree.nodes, {}, text)
+    _push(document, commands, text)
 
 
 def add_condition(document: BhvtDocument, tree: Tree, variable, type_name: str, created=None, *,

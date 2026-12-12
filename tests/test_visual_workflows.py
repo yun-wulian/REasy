@@ -95,6 +95,43 @@ class VisualWorkflows(unittest.TestCase):
             self.assertEqual(final['nodes'][4]['operator'], 'and')
             self.assertEqual(final['operator'], expr['operator'])
             self.assertEqual(final['links'], expr['links'])
+            restored = Path(folder, 'restored.motfsm2.43')
+            self.command('fsm', 'callback-remove', changed, *args, '--node', 3, '-o', restored)
+            self.assertEqual(restored.read_bytes(), source.read_bytes())
+
+    @unittest.skipUnless(os.getenv('REASY_MHR_FSM_TEST_FILE'), 'Requires the GunLance Rise FSM')
+    def test_nested_negation_and_removal_preserve_graph(self):
+        from file_handlers.bhvt.graph_edits import negate_branch, remove_condition
+        from file_handlers.bhvt.references import callbacks
+        from tools.cli.formats.fsm.variables import _document
+        from tools.cli.runtime import MHR_REGISTRY
+        from types import SimpleNamespace
+        source = Path(os.environ['REASY_MHR_FSM_TEST_FILE'])
+        data = source.read_bytes()
+        args = SimpleNamespace(source=source, registry=MHR_REGISTRY)
+        doc = _document(args, data)
+        tree = doc.resource.model.tree
+        variable = tree.variable.variables[0]
+        count = len(callbacks(tree))
+        negate_branch(doc, variable, 1)
+        self.assertEqual(variable.expression.nodes[3].name, 'NotNode')
+        self.assertEqual(variable.expression.relations[0].output_node, 3)
+        self.assertEqual(variable.expression.relations[1].output_node, 2)
+        with self.assertRaises(ValueError):
+            remove_condition(doc, tree, variable, 1)
+        self.assertEqual(_document(args, doc.write()).write(), doc.write())
+        negate_branch(doc, variable, 3)
+        self.assertEqual(doc.write(), data)
+        remove_condition(doc, tree, variable, 1)
+        self.assertEqual(len(callbacks(tree)), count-1)
+        self.assertEqual(variable.expression.root, 0)
+        self.assertEqual(variable.expression.nodes[0].node_id, 0)
+        remove_condition(doc, tree, variable, 0)
+        self.assertIsNone(variable.expression)
+        self.assertEqual(len(callbacks(_document(args, doc.write()).resource.model.tree)), count-2)
+        doc.undo_stack.undo()
+        doc.undo_stack.undo()
+        self.assertEqual(doc.write(), data)
 
     @unittest.skipUnless(os.getenv('REASY_MHR_PLAYER_MOT'), 'Requires a Rise player list')
     def test_local_bake_preserves_other_entries_and_undo(self):
