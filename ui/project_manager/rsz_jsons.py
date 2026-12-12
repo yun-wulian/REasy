@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+from utils.app_paths import application_root
+from utils import rsz_bundle
 
 
 DEFAULT_RSZ_JSONS: dict[str, str] = {
@@ -29,32 +31,24 @@ DEFAULT_RSZ_JSONS: dict[str, str] = {
 }
 
 
-def builtin_rsz_json_presets():
+def registry_choices():
     """Explicit build choices; a beta registry does not replace retail defaults."""
-    from utils.app_paths import application_root
     entries = [(game, game, filename) for game, filename in DEFAULT_RSZ_JSONS.items()]
     entries.append(('MHWilds OBT', 'MHWilds', 'rszmhwilds_obt.json'))
     root = application_root()
-    presets = []
-    for label, game, filename in sorted(entries):
-        for folder in (root / 'resources/data/dumps', root):
-            path = folder / filename
-            if path.is_file():
-                presets.append((label, game, path))
-                break
-    return presets
+    return [(label, game, filename) for label, game, filename in sorted(entries)
+            if rsz_bundle.available(root, filename)]
+
+
+def builtin_rsz_json_presets():
+    return [(label, game, rsz_bundle.registry_path(application_root(), name))
+            for label, game, name in registry_choices()]
 
 
 def find_default_rsz_json_path(game: str | None, base_dir: Path) -> Path | None:
-    json_name = DEFAULT_RSZ_JSONS.get(game or "")
-    if not json_name:
-        return None
-
-    candidates = (
-        base_dir / "resources" / "data" / "dumps" / json_name,
-        base_dir / json_name,
-    )
-    return next((candidate for candidate in candidates if candidate.is_file()), None)
+    key = (game or '').strip().casefold()
+    name = next((file for title, file in DEFAULT_RSZ_JSONS.items() if title.casefold() == key), None)
+    return rsz_bundle.registry_path(Path(base_dir), name) if name else None
 
 
 def resolve_rsz_json_path(

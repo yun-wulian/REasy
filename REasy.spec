@@ -2,6 +2,7 @@
 import os
 import re
 import types
+import runpy
 
 import pefile
 from PyInstaller.utils.hooks import collect_all, collect_submodules
@@ -9,6 +10,8 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 pefile.gc = types.SimpleNamespace(collect=lambda: None)
 
 datas = [('file_handlers/mesh/blender/reasy_blender.py', 'file_handlers/mesh/blender')]
+pack_registries = runpy.run_path(os.path.join(SPECPATH, 'scripts', 'data', 'pack_registries.py'))['pack_registries']
+datas.append((pack_registries(SPECPATH, os.path.join(SPECPATH, 'build', 'rsz.zip')), 'resources/data'))
 binaries = [('.cache/gdeflate/libGDeflate.dll', 'tools/runtimes/win-x64/native'), ('.cache/msvc/msvcp140.dll', '.'),
             ('.cache/dxc/dxcompiler.dll', '.')]
 hiddenimports = ['fast_pakresolve', 'fast_path_search', 'fast_string_scan', 'fastmesh', 'fastsdftex',

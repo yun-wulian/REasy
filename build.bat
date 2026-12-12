@@ -31,7 +31,6 @@ set "PATH=%SystemRoot%\System32;%SystemRoot%"
 xcopy /E /I /Y resources dist\resources || exit /b 1
 if exist dist\resources\data\dumps rmdir /S /Q dist\resources\data\dumps
 if not exist dist\resources\scripts mkdir dist\resources\scripts
-copy "resources\data\dumps\*.json" dist\ || exit /b 1
 copy LICENSE.txt dist\ || exit /b 1
 copy TRADEMARKS.md dist\ || exit /b 1
 "%PY%" scripts\collect_licenses.py dist\REasy.exe dist\resources\licenses || exit /b 1
