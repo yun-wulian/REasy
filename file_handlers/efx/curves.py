@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import bisect
 import math
+from dataclasses import dataclass
 
 from PySide6.QtCore import QCoreApplication
 
@@ -26,16 +27,34 @@ _HANDLES = ("startX", "startY", "endX", "endY")
 translate = QCoreApplication.translate
 
 
+@dataclass(frozen=True)
+class ChannelRules:
+    """Scalar clip channels in the Rise and Ascendance attribute schemas."""
+    version: int
+
+
+def _player(rules):
+    if isinstance(rules, ChannelRules):
+        from file_handlers.clip.rules import profile
+        # Approximate the Ascendance preview with the available Wilds player.
+        return profile(85 if rules.version == 6227468 else 43).player
+    return timeline_rules(rules.version)
+
+
 def key_types(rules) -> dict[str, int]:
     kinds = {member["name"]: member["value"] for member in rules.enums["via.effect.detail.ClipKeyType"]}
     return {name: kinds[kind] for kind, names in editor_table()["clipKeyTypes"].items() for name in names}
 
 
 def interpolations(rules) -> dict[str, int]:
+    if isinstance(rules, ChannelRules):
+        return {"Discrete": 1, "Linear": 2, "Hermite": 5}
     return {member["name"]: member["value"] for member in rules.enums["via.InterpolationType"]}
 
 
 def is_integer(rules, prop: dict) -> bool:
+    if isinstance(rules, ChannelRules):
+        return prop["type"] == 3
     return isinstance(rules.clip_values[prop["type"]].blank()["value"], int)
 
 
@@ -50,7 +69,7 @@ def sample(rules, prop: dict, frame: float) -> float:
         ratio = (frame - left["frame"]) / span if span else 0.0
         value = (1.0 - ratio) * left["value"] + right["value"] * ratio
     elif left["interpolatorType"] == modes["Hermite"]:
-        player = timeline_rules(rules.version)
+        player = _player(rules)
         ratio = hermite_parameter(left["frame"], right["frame"], frame, left["startX"], left["endX"],
                                   player["hermite"])
         value = hermite_value(PropertyType.F32, left["value"], right["value"], ratio, left["startY"], left["endY"],
@@ -69,7 +88,7 @@ def with_mode(rules, key: dict, mode: int, span: float = 1.0, rise: float = 0.0)
 
 def _split(rules, left: dict, right: dict, frame: float) -> tuple[dict, dict]:
     at = hermite_parameter(left["frame"], right["frame"], frame, left["startX"], left["endX"],
-                           timeline_rules(rules.version)["hermite"])
+                           _player(rules)["hermite"])
 
     def slope(start: float, end: float, out: float, into: float) -> float:
         cubic, square = 2 * start - 2 * end + out - into, 3 * end - 3 * start - 2 * out + into

@@ -68,10 +68,10 @@ class ColorStrip(QWidget):
 
 
 class CurvePanel(QWidget):
-    def __init__(self, state, parent: QWidget | None = None):
+    def __init__(self, state, parent: QWidget | None = None, *, source: ClipCurves | None = None):
         super().__init__(parent)
         self.state = state
-        self.source = ClipCurves(state, self)
+        self.source = source if source is not None else ClipCurves(state, self)
         self.view = CurveView(self.source, self)
         self.colors = ColorStrip(self.view, self)
         strip, row = editor_strip()

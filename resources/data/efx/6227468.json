@@ -3849,6 +3849,10 @@
           "FieldType": "U32"
         },
         {
+          "Name": "unkn64",
+          "FieldType": "U32"
+        },
+        {
           "Name": "material",
           "FieldType": "Object",
           "Classname": "ReeLib.Efx.Structs.Common.EfxMaterialStructBase",
@@ -7379,49 +7383,22 @@
           "Classname": "ReeLib.Efx.Structs.Basic.TextureUnitData"
         },
         {
-          "Name": "uvs0PathCharCount",
-          "FieldType": "S32",
-          "Flag": "StringLength",
-          "FlagTarget": "uvs0Path"
-        },
-        {
-          "Name": "uvs1PathCharCount",
-          "FieldType": "S32",
-          "Flag": "StringLength",
-          "FlagTarget": "uvs1Path"
-        },
-        {
-          "Name": "uvs2PathCharCount",
-          "FieldType": "S32",
-          "Flag": "StringLength",
-          "FlagTarget": "uvs2Path"
-        },
-        {
           "Name": "uvs0Path",
           "FieldType": "String",
           "StringEncoding": "utf-16le",
-          "StringLength": [
-            "uvs0PathCharCount"
-          ],
-          "StringLengthIsBytes": false
+          "StringLengthIsBytes": true
         },
         {
           "Name": "uvs1Path",
           "FieldType": "String",
           "StringEncoding": "utf-16le",
-          "StringLength": [
-            "uvs1PathCharCount"
-          ],
-          "StringLengthIsBytes": false
+          "StringLengthIsBytes": true
         },
         {
           "Name": "uvs2Path",
           "FieldType": "String",
           "StringEncoding": "utf-16le",
-          "StringLength": [
-            "uvs2PathCharCount"
-          ],
-          "StringLengthIsBytes": false
+          "StringLengthIsBytes": true
         }
       ],
       "BoneRelation": false
@@ -15442,28 +15419,28 @@
           "FieldType": "String",
           "StringEncoding": "utf-16le",
           "StringLength": [],
-          "StringLengthIsBytes": false
+          "StringLengthIsBytes": true
         },
         {
           "Name": "efcsvRotationListPath",
           "FieldType": "String",
           "StringEncoding": "utf-16le",
           "StringLength": [],
-          "StringLengthIsBytes": false
+          "StringLengthIsBytes": true
         },
         {
           "Name": "efcsvVelocityListPath",
           "FieldType": "String",
           "StringEncoding": "utf-16le",
           "StringLength": [],
-          "StringLengthIsBytes": false
+          "StringLengthIsBytes": true
         },
         {
           "Name": "efcsvColorListPath",
           "FieldType": "String",
           "StringEncoding": "utf-16le",
           "StringLength": [],
-          "StringLengthIsBytes": false
+          "StringLengthIsBytes": true
         }
       ],
       "BoneRelation": false
@@ -15507,28 +15484,28 @@
           "FieldType": "String",
           "StringEncoding": "utf-16le",
           "StringLength": [],
-          "StringLengthIsBytes": false
+          "StringLengthIsBytes": true
         },
         {
           "Name": "unknPath2",
           "FieldType": "String",
           "StringEncoding": "utf-16le",
           "StringLength": [],
-          "StringLengthIsBytes": false
+          "StringLengthIsBytes": true
         },
         {
           "Name": "unknPath3",
           "FieldType": "String",
           "StringEncoding": "utf-16le",
           "StringLength": [],
-          "StringLengthIsBytes": false
+          "StringLengthIsBytes": true
         },
         {
           "Name": "unknPath4",
           "FieldType": "String",
           "StringEncoding": "utf-16le",
           "StringLength": [],
-          "StringLengthIsBytes": false
+          "StringLengthIsBytes": true
         }
       ],
       "BoneRelation": false

@@ -2,11 +2,14 @@
 import copy
 import json
 
-from PySide6.QtCore import Qt, QPointF
-from PySide6.QtGui import QPainter, QColor, QPen
+from PySide6.QtCore import QSignalBlocker, Signal
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QSpinBox, QComboBox,
                               QTableWidget, QTableWidgetItem, QPushButton, QDialogButtonBox,
-                              QMessageBox, QPlainTextEdit, QLineEdit, QCheckBox, QWidget, QLabel)
+                              QMessageBox, QPlainTextEdit, QLineEdit, QCheckBox)
+
+from .curves import ChannelRules
+from .editor.clip_curves import ClipCurves, Track
+from .editor.workbench import CurvePanel
 
 from .channels import body_of, curve_snapshot, active_channels
 from .editing import EfxEditor, locate
@@ -14,28 +17,67 @@ from .expressions import expression_text
 from .graph import expression_owner
 
 
-class CurvePlot(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent); self.points = []; self.setMinimumHeight(160)
+_TANGENTS = (("startX", "out_x"), ("startY", "out_y"), ("endX", "in_x"), ("endY", "in_y"))
 
-    def paintEvent(self, event):
-        painter = QPainter(self); painter.fillRect(self.rect(), QColor('#20252b'))
-        if not self.points:
+
+class ChannelCurves(ClipCurves):
+    """Keep the native key table as the draft while using the visual editor's tools."""
+    def __init__(self, dialog):
+        super().__init__(dialog, dialog)
+
+    def refresh(self, keys, *, fit=False):
+        rows = []
+        for key in keys:
+            row = {"frame": key["time"], "value": key["value"], "interpolatorType": key["interpolation"]}
+            if "tangents" in key:
+                row.update({dst: key["tangents"][src] for dst, src in _TANGENTS})
+            rows.append(row)
+        prop = {"type": self.state.value_type.currentData(), "keys": rows}
+        self.tracks = [Track(self.state.rules, prop, 0, self.tr("Value"))] if rows else []
+        self.reload(fit)
+
+    def extent(self):
+        end = max(self.tracks[0].frames, default=0.0) if self.tracks else 0.0
+        return 0.0, float(end) or 60.0
+
+    def value(self, track, value):
+        if self.state.value_type.currentData() == 3:
+            return min(max(round(value), -0x80000000), 0x7fffffff)
+        return super().value(track, value)
+
+    def _set(self, track, keys, text, merge=None):
+        dialog = self.state
+        with QSignalBlocker(dialog.table):
+            dialog.table.setRowCount(0)
+            for row in keys:
+                key = {"time": row["frame"], "value": row["value"], "interpolation": row["interpolatorType"]}
+                if row["interpolatorType"] == 5:
+                    key["tangents"] = {src: row[dst] for dst, src in _TANGENTS}
+                dialog.add_key(key)
+        dialog._dirty()
+        dialog._plot()
+
+    def delete_keys(self, picked):
+        if picked:
+            kept = [row for i, row in enumerate(self.tracks[0].prop["keys"]) if i not in picked[0]]
+            if kept:
+                self._set(0, kept, self.tr("Delete keys"))
+
+    def set_picked(self, changed, text):
+        if not self.tracks:
             return
-        xs, ys = zip(*self.points)
-        xmin, xmax, ymin, ymax = min(xs), max(xs), min(ys), max(ys)
-        dx, dy = max(xmax - xmin, 1.), max(ymax - ymin, 1.)
-        transform = lambda p: QPointF(28 + (p[0]-xmin) / dx * (self.width()-56), self.height()-24 - (p[1]-ymin) / dy * (self.height()-48))
-        painter.setPen(QPen(QColor('#63808c'), 1, Qt.PenStyle.DashLine))
-        for a, b in zip(self.points, self.points[1:]):
-            painter.drawLine(transform(a), transform(b))
-        painter.setPen(QColor('#8dd6cb')); painter.setBrush(QColor('#8dd6cb'))
-        for point in self.points:
-            painter.drawEllipse(transform(point), 3, 3)
-        painter.drawText(5, 14, f'{ymax:g}'); painter.drawText(5, self.height()-5, f'{ymin:g}')
+        keys = list(self.tracks[0].prop["keys"])
+        for track, index, key in self.picked_keys():
+            keys[index] = changed(track, index, key)
+        if any(a["frame"] > b["frame"] for a, b in zip(keys, keys[1:])):
+            self.state.refused.emit()
+            return
+        self._set(0, keys, text)
 
 
 class ChannelDialog(QDialog):
+    refused = Signal()
+
     def __init__(self, editor, path, mode, parent=None):
         super().__init__(parent)
         self.editor = EfxEditor(copy.deepcopy(editor.document)); self.path = path; self.mode = mode
@@ -55,8 +97,16 @@ class ChannelDialog(QDialog):
             keys = QHBoxLayout()
             for label, callback in [('Add key', self.add_key), ('Delete key', self.delete_key), ('Sort time', self.sort_keys)]:
                 button = QPushButton(label); button.clicked.connect(callback); keys.addWidget(button)
-            layout.addLayout(keys); self.plot = CurvePlot(); layout.addWidget(self.plot)
+            layout.addLayout(keys)
+            self.rules = ChannelRules(self._body().version)
+            self.curves = ChannelCurves(self)
+            self.plot = CurvePanel(self, self, source=self.curves)
+            self.plot.colors.hide()
+            self.plot.names.hide()
+            self.plot.view.setToolTip(self.tr("Drag keys or handles · Double-click to insert · Delete to remove · F to fit"))
+            layout.addWidget(self.plot, 1)
             self.table.itemChanged.connect(self._plot)
+            self.value_type.currentIndexChanged.connect(self._plot)
             self.table.itemChanged.connect(self._dirty)
             self.value_type.currentIndexChanged.connect(self._dirty)
         else:
@@ -108,7 +158,7 @@ class ChannelDialog(QDialog):
             self.table.blockSignals(True); self.table.setRowCount(0)
             for key in row['keys']:
                 self.add_key(key)
-            self.table.blockSignals(False); self._plot()
+            self.table.blockSignals(False); self._plot(fit=True)
             if material:
                 self.indices.setText(json.dumps(body['clipData']['indices']))
                 self.properties.setText(json.dumps(row.get('material', {'mdfPropertyHash': 0, 'unkn1': 0, 'unkn2': 0, 'unkn3': 5})))
@@ -155,12 +205,17 @@ class ChannelDialog(QDialog):
             keys.append(key)
         return keys
 
-    def _plot(self):
+    def _plot(self, *_, fit=False):
+        import math
         try:
-            self.plot.points = [(key['time'], key['value']) for key in self._keys()]
-        except ValueError:
-            self.plot.points = []
-        self.plot.update()
+            keys = self._keys()
+            if any(not math.isfinite(v) for k in keys for v in
+                   (k["time"], k["value"], *k.get("tangents", {}).values())) or any(
+                    a["time"] > b["time"] for a, b in zip(keys, keys[1:])):
+                keys = []
+        except (ValueError, OverflowError):
+            keys = []
+        self.curves.refresh(keys, fit=fit)
 
     def sort_keys(self):
         try:
