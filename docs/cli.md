@@ -26,7 +26,7 @@ Run from the repository root with its Python environment:
 
 ## Visual editing from the CLI
 
-Use the Rise registry for these FSM commands. Bank 0 contains local variables. Banks 1 and above refer to base variables. `callback-add` joins the current expression to a new Boolean condition. `logic-set` changes only an existing AND or OR root.
+Use the Rise registry for these FSM commands. Bank 0 contains local variables. Banks 1 and above refer to base variables. `callback-add` joins a new condition to the expression. `logic-set` changes an existing AND or OR operator. Both default to the root. Pass `--node INDEX` to edit a nested node. Choose a `branch: true` node from `variables` for callback insertion. All uses of that Boolean output are routed through the new operator.
 
 ```powershell
 python -m tools fsm variables input.motfsm2.43 --bank 0 --json

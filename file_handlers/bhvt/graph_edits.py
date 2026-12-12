@@ -5,6 +5,7 @@ from __future__ import annotations
 import bisect
 import copy
 import uuid
+from dataclasses import replace
 
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QUndoCommand
@@ -147,26 +148,51 @@ def add_callback_object(document: BhvtDocument, tree: Tree, node) -> tuple[str, 
     return _add_called(document, tree, graph, info["name"], params[graph["guid_parameter"]].bytes)
 
 
-def root_logic(variable):
+def logic_operator(variable, index=None):
     expression = variable.expression
-    if expression is None or not 0 <= expression.root < len(expression.nodes):
+    if expression is None:
         return None
-    node = expression.nodes[expression.root]
+    index = expression.root if index is None else index
+    if not 0 <= index < len(expression.nodes):
+        return None
+    node = expression.nodes[index]
     if node.name != "LogicNode":
         return None
     return next((param for param in node.parameters if expression_parameter_names().get(param.name_hash)
                  == "Operation" and param.value in (0, 1)), None)
 
 
-def set_root_logic(document, variable, operation: int):
-    param = root_logic(variable)
+def boolean_branches(variable):
+    """Visit only outputs consumed as booleans by AND/OR nodes."""
+    expr = variable.expression
+    if not expr or not expr.nodes:
+        return []
+    branches, seen = [expr.root], {expr.root}
+    for index in branches:
+        if logic_operator(variable, index) is None:
+            continue
+        for link in expr.relations:
+            if (link.input_node == index and link.input_pin in (0, 1) and link.output_pin == 0
+                    and 0 <= link.output_node < len(expr.nodes) and link.output_node not in seen):
+                branches.append(link.output_node)
+                seen.add(link.output_node)
+    return branches
+
+
+def set_logic(document, variable, operation: int, index=None):
+    param = logic_operator(variable, index)
     if param is None or operation not in (0, 1):
-        raise BhvtFormatError("Select a variable whose expression starts with AND or OR")
+        raise BhvtFormatError("Select an AND or OR expression node")
     set_fields(document, param, translate("BhvtDocument", "Set expression operator"), value=operation)
 
 
-def add_condition(document: BhvtDocument, tree: Tree, variable, type_name: str, created=None) -> None:
+def add_condition(document: BhvtDocument, tree: Tree, variable, type_name: str, created=None, *,
+                  branch=None, join=None) -> None:
     graph, guid, text = Structure(tree).graph["callback"], uuid.uuid4(), translate("BhvtDocument", "Add condition")
+    if branch is not None and branch not in boolean_branches(variable):
+        raise BhvtFormatError("Select a connected Boolean branch")
+    if join is not None and join not in ("And", "Or"):
+        raise BhvtFormatError("Expected And or Or")
     type_id = tree.blocks[graph["blocks"][0]].type_registry.find_type_by_name(type_name)[1]
     with document.macro(text):
         _add_called(document, tree, graph, type_name, guid.bytes, created)
@@ -177,11 +203,22 @@ def add_condition(document: BhvtDocument, tree: Tree, variable, type_name: str, 
             graph["type_parameter"]: signed(type_id), graph["function_parameter"]: graph["function"],
             graph["guid_parameter"]: guid})]
         links = [*expression.relations]
+        root = at
         if at:
-            nodes.append(expression_node(graph["join"][0], at + 1, **graph["join"][1]))
-            links += [NodeConnection(at + 1, 0, expression.root, 0), NodeConnection(at + 1, 1, at, 0)]
+            target = expression.root if branch is None else branch
+            params = dict(graph["join"][1])
+            if join is not None:
+                params["Operation"] = join
+            nodes.append(expression_node(graph["join"][0], at + 1, **params))
+            if target == expression.root:
+                root = at + 1
+            else:
+                root = expression.root
+                links = [replace(link, output_node=at + 1) if link.output_node == target and link.output_pin == 0
+                         else link for link in links]
+            links += [NodeConnection(at + 1, 0, target, 0), NodeConnection(at + 1, 1, at, 0)]
         document.push(SetFields(document, [(expression, {"nodes": nodes, "relations": links,
-                                                         "root": len(nodes) - 1})], text))
+                                                         "root": root})], text))
 
 
 def set_target(document: BhvtDocument, model: Tree | Hfsm, transition: Transition, target) -> None:

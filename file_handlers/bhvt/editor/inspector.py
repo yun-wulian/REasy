@@ -451,10 +451,18 @@ class Inspector(QScrollArea):
                   Field(self.tr("Value"), "readonly", partial(getattr, variable, "value"))]
         own = id(source) in summaries.own
         if own:
-            if (logic := graph_edits.root_logic(variable)) is not None:
-                fields.append(Field(self.tr("Root operator"), "enum", partial(getattr, logic, "value"),
-                                    partial(graph_edits.set_root_logic, self.state.document, variable),
-                                    {0: self.tr("AND"), 1: self.tr("OR")}))
+            if variable.type is TypeKind.Boolean and not self.state.structure.hfsm:
+                branches = graph_edits.boolean_branches(variable)
+                for i in branches:
+                    logic = graph_edits.logic_operator(variable, i)
+                    if logic is not None:
+                        label = self.tr("Root operator") if i == variable.expression.root else self.tr("Operator")
+                        fields.append(Field(f"{label} #{i}", "enum", partial(getattr, logic, "value"),
+                                            partial(graph_edits.set_logic, self.state.document, variable, index=i),
+                                            {0: self.tr("AND"), 1: self.tr("OR")}))
+                if len(branches) > 1:
+                    fields.append(Field("", "button", partial(str, self.tr("Add condition to branch…")),
+                                        partial(self._branch_condition, variable, branches)))
             fields.append(Field("", "button", partial(str, self.tr("Open in the variable editor")),
                                 partial(self._edit_variables, source)))
         parts, hfsm = [("fields", fields)], self.state.structure.hfsm
@@ -471,6 +479,24 @@ class Inspector(QScrollArea):
             "add": partial(graph_edits.add_callback_object, self.state.document, model, node)})
             for node, found in calls if not found]
         return self.tr("Variable"), parts
+
+    def _branch_condition(self, variable, branches, _value):
+        expr = variable.expression
+        names = {id(node): short_name(self.state.summaries.type_name(*refs[0]))
+                 for node, refs in callbacks(self.state.model) if refs}
+        options = []
+        for index in branches:
+            node = expr.nodes[index]
+            description = names.get(id(node), node.name)
+            for join in ("And", "Or"):
+                options.append((f"#{index}  {description}", join.upper(), (index, join)))
+
+        def choose(item):
+            receiver = partial(graph_edits.add_condition, self.state.document, self.state.model, variable,
+                               branch=item[0], join=item[1])
+            self._pick_class("expression_tree_conditions", receiver, ())
+
+        self.popup.pick(options, QCursor.pos(), self.tr("Choose branch and operator"), choose)
 
     def _edit_variables(self, source, _value) -> None:
         self.raw_requested.emit("uvar", source)

@@ -7,7 +7,7 @@ from tools.cli.runtime import EditResult, MHR_REGISTRY, mutation_parser, read_pa
 def configure(commands):
     for command, title in (('variables', 'Inspect Rise variables, expression links and callback targets'),
                            ('callback-add', 'Add a condition callback to a Rise Boolean variable'),
-                           ('logic-set', 'Set the AND/OR root operator of a Rise expression')):
+                           ('logic-set', 'Set the AND/OR operator of a Rise expression node')):
         writing = command != 'variables'
         parser = (mutation_parser if writing else read_parser)(commands, command, title)
         parser.add_argument('--registry', type=Path, default=MHR_REGISTRY)
@@ -20,6 +20,7 @@ def configure(commands):
         if command == 'logic-set':
             parser.add_argument('--operator', choices=('and', 'or'), required=True)
         if writing:
+            parser.add_argument('--node', type=int, help='expression node index, defaults to the root')
             parser.set_defaults(run=edit, extra_inputs=lambda args: (args.registry,))
         else:
             parser.set_defaults(inspect=query)
@@ -48,7 +49,7 @@ def _matches(args, tree):
 
 
 def _describe(tree, variables):
-    from file_handlers.bhvt.graph_edits import root_logic
+    from file_handlers.bhvt.graph_edits import boolean_branches, logic_operator
     from file_handlers.bhvt.references import callbacks
     from file_handlers.bhvt.summaries import type_name
     calls = {id(node): [{'block': block, 'index': i, 'class': type_name(tree, block, i)}
@@ -57,9 +58,11 @@ def _describe(tree, variables):
     for bank, v in variables:
         row = dict(bank=bank, name=v.name, type=v.type.name, guid=str(v.guid))
         if (expr := v.expression) is not None:
-            logic = root_logic(v)
+            logic = logic_operator(v)
+            branches = boolean_branches(v) if v.type.name == 'Boolean' else []
             row.update(root=expr.root, operator=('and', 'or')[logic.value] if logic is not None else None,
-                       nodes=[dict(index=i, name=n.name, callbacks=calls.get(id(n), []))
+                       nodes=[dict(index=i, name=n.name, callbacks=calls.get(id(n), []), branch=i in branches,
+                                   operator=('and', 'or')[op.value] if (op := logic_operator(v, i)) else None)
                               for i, n in enumerate(expr.nodes)],
                        links=[dict(input=[link.input_node, link.input_pin], output=[link.output_node, link.output_pin])
                               for link in expr.relations])
@@ -73,7 +76,7 @@ def query(args):
 
 
 def edit(args):
-    from file_handlers.bhvt.graph_edits import add_condition, set_root_logic
+    from file_handlers.bhvt.graph_edits import add_condition, set_logic
     from file_handlers.bhvt.references import slot_base, slot_types
     original = args.source.read_bytes()
     document = _document(args, original)
@@ -89,11 +92,9 @@ def edit(args):
         if args.condition not in slot_types(tree.blocks[block], slot_base(tree, block)):
             raise ValueError(f'Unknown callback condition type {args.condition!r}')
         at = len(variable.expression.nodes) if variable.expression else 0
-        add_condition(document, tree, variable, args.condition)
-        if at and args.join == 'or':
-            set_root_logic(document, variable, 1)
+        add_condition(document, tree, variable, args.condition, branch=args.node, join=args.join.title())
     else:
-        set_root_logic(document, variable, int(args.operator == 'or'))
+        set_logic(document, variable, int(args.operator == 'or'), args.node)
     expected = _describe(tree, matches)[0]
     data = document.write()
     reopened = _document(args, data)

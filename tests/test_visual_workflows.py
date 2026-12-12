@@ -77,6 +77,25 @@ class VisualWorkflows(unittest.TestCase):
             self.assertEqual(after['nodes'][-2]['callbacks'][0]['class'], name)
             self.assertEqual(len(after['links']), len(before['links']) + 2)
 
+    @unittest.skipUnless(os.getenv('REASY_MHR_FSM_TEST_FILE'), 'Requires the GunLance Rise FSM')
+    def test_nested_callback_keeps_root_and_sibling(self):
+        source = Path(os.environ['REASY_MHR_FSM_TEST_FILE'])
+        with tempfile.TemporaryDirectory() as folder:
+            added, changed = Path(folder, 'added.motfsm2.43'), Path(folder, 'changed.motfsm2.43')
+            args = ['--bank', '0', '--variable', 'Tree_A3AC5DB6_71966264']
+            expr = self.command('fsm', 'callback-add', source, *args, '--condition',
+                                'snow.player.fsm.PlayerFsm2ConditionStick', '--join', 'or',
+                                '--node', 1, '-o', added)['details']
+            self.assertEqual(expr['root'], 0)
+            self.assertEqual(expr['nodes'][4]['operator'], 'or')
+            self.assertEqual([(r['input'], r['output']) for r in expr['links']],
+                             [([0, 0], [4, 0]), ([0, 1], [2, 0]), ([4, 0], [1, 0]), ([4, 1], [3, 0])])
+            final = self.command('fsm', 'logic-set', added, *args, '--node', 4,
+                                 '--operator', 'and', '-o', changed)['details']
+            self.assertEqual(final['nodes'][4]['operator'], 'and')
+            self.assertEqual(final['operator'], expr['operator'])
+            self.assertEqual(final['links'], expr['links'])
+
     @unittest.skipUnless(os.getenv('REASY_MHR_PLAYER_MOT'), 'Requires a Rise player list')
     def test_local_bake_preserves_other_entries_and_undo(self):
         from file_handlers.motion.editor.rise_tools import prepare_slot, commit_slot
