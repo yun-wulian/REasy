@@ -183,7 +183,7 @@ def depth_values(source):
 
 class Converter:
     def __init__(self, native_documents, *, allow_approximations=False, mesh_port=None,
-                 experimental_vfx=False):
+                 experimental_vfx=False, behavior_registry=None):
         if experimental_vfx and not allow_approximations:
             raise ConversionError('Experimental VFX requires --allow-approximations')
         self.experimental_vfx = experimental_vfx
@@ -192,6 +192,10 @@ class Converter:
         self.issues = []
         self.records = {}
         self.attributes = {}
+        self.behavior_registry = behavior_registry
+        self.behaviors = {}
+        self.behavior_properties = {}
+        self.behavior_layouts = {}
         self.shaders = NativeShaders()
         self.mesh_port = mesh_port
         self.mesh_templates = []
@@ -211,6 +215,14 @@ class Converter:
                 for entry in (*doc.entries, *doc.actions):
                     self.shaders.add(entry)
                     for attribute in entry.attributes:
+                        if attribute.name == 'PtBehavior':
+                            body = attribute.body
+                            script = body['behaviorString']
+                            self.behaviors.setdefault((script, body['unkn1']), body)
+                            for prop in body['properties']:
+                                layout = self._behavior_layout(prop)
+                                self.behavior_properties.setdefault((script, prop['behaviorProperty'], layout), prop)
+                                self.behavior_layouts.setdefault(layout, prop)
                         if attribute.name == 'TypeMesh':
                             self.mesh_templates.append(attribute.body)
                         elif attribute.name == 'TypeGpuMesh':
@@ -307,6 +319,58 @@ class Converter:
         result.original_name = source.original_name
         return result
 
+    @staticmethod
+    def _behavior_layout(prop):
+        var = prop['variable']
+        return prop['dataType'], var.classname, var['unkn'], var['size']
+
+    def _behavior(self, attr, path):
+        """Use native class and value layouts. Never copy source VM identifiers or field indices."""
+        src = attr.body
+        script = src['behaviorString']
+        template = self.behaviors.get((script, src['unkn1']))
+        if template is None:
+            self.issue(path, 'PtBehavior', 'Omitted: no matching native behavior template',
+                       script=script, source_fields=record_data(src))
+            return None
+        declared = {}
+        if self.behavior_registry is not None:
+            info, _ = self.behavior_registry.find_type_by_name(script)
+            if info:
+                declared = {f['name']: f['type'] for f in info['fields'] if not f.get('array')}
+        scalar_types = {3: 'S32', 4: 'U32', 9: 'F32', 14: 'Bool'}
+        result = deepcopy(template)
+        properties = []
+        for prop in src['properties']:
+            name = prop['behaviorProperty']
+            layout = self._behavior_layout(prop)
+            native = self.behavior_properties.get((script, name, layout))
+            if native is None and layout[0] in scalar_types and declared.get(name) == scalar_types[layout[0]]:
+                native = self.behavior_layouts.get(layout)
+            var = prop['variable']
+            if native is None or var['re4_unkn0'] != -1 or layout[0] not in (3, 4, 9, 14, 18, 19):
+                self.issue(path, 'PtBehavior', 'Omitted unsupported behavior parameter', script=script,
+                           parameter=name, source_fields=record_data(prop))
+                continue
+            converted = deepcopy(native)
+            converted['behaviorProperty'] = name
+            dst = converted['variable']
+            if var.fields.keys() - {'re4_unkn0', 're4_unkn1'} != dst.fields.keys():
+                raise ConversionError(f'{path}: incompatible behavior layout for {script}.{name}')
+            for key, field in dst.fields.items():
+                if field.kind != var.fields[key].kind:
+                    raise ConversionError(f'{path}: incompatible behavior value for {script}.{name}')
+                dst[key] = deepcopy(var[key])
+                field.elements = None
+            properties.append(converted)
+        if src['properties'] and not properties:
+            self.issue(path, 'PtBehavior', 'Omitted behavior without compatible parameters', script=script)
+            return None
+        result['properties'] = properties
+        result.fields['properties'].elements = None
+        result['varCount'] = len(properties)
+        return EfxAttribute(self.schema['AttributeTypes']['PtBehavior']['TypeID'], attr.name, attr.unique_id, result)
+
     def attribute(self, attr, entry, path, bones=None):
         name, source = attr.name, attr.body
         if name not in self.schema['AttributeTypes']:
@@ -314,8 +378,7 @@ class Converter:
                        source_fields=record_data(source))
             return None
         if name == 'PtBehavior':
-            self.issue(path, name, 'Omitted: Wilds behavior prefabs/variables cannot execute in Rise')
-            return None
+            return self._behavior(attr, path)
         if name in ('TypeMesh', 'TypeGpuMesh', 'TypeBillboard3DMaterial', 'TypeBillboard3DMaterialExpression', 'TypeMeshExpression'):
             self.issue(path, name, 'Emitter excluded: native MESH/MDF conversion and material validation required')
             return None

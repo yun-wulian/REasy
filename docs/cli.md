@@ -632,6 +632,13 @@ Remove `--dry-run` to write the candidate. The optional `--rotate-y-180` applies
 the hit direction correction to Transform3D and EmitterShape3D. External assets,
 material authoring and gameplay bindings require separate work.
 
+For `PtBehavior`, supply a native effect containing the same script. The
+converter matches property names and value layouts. Pass
+`--behavior-registry resources/data/dumps/rszmhrise.json` to allow additional
+scalar fields declared by the target class when a compatible native layout
+exists. Missing scripts, unsupported fields and bound variables require
+`--allow-approximations` and appear in `details.issues`.
+
 The converter reads the beta division count, texture repeat, length or stretch
 range and direction from ribbon records. RGB channel timings retain separate
 appear, keep and vanish ranges. A native GPU follow template can keep the GPU

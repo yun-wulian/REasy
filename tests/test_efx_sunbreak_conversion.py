@@ -39,7 +39,35 @@ def ribbon(capacity, interval):
     return effect((3, struct.pack('<II', capacity, interval) + bytes(52)), (29, bytes(132)))
 
 
+def behavior(script, params, *, beta=False, binding=-1):
+    name = script.encode() + b'\0'
+    body = struct.pack('<Ii', 2, len(name))
+    count = struct.pack('<i', len(params))
+    body += name + count if beta else count + name
+    for index, (key, value) in enumerate(params):
+        variable = struct.pack('<iii', 9, 1, 4)
+        if beta:
+            variable += struct.pack('<hhfI', binding, index, value, 0x12345678)
+        else:
+            variable += struct.pack('<f', value)
+        variable += key.encode() + b'\0'
+        body += struct.pack('<i', len(variable)) + variable
+    return effect((137 if beta else 121, body), beta=beta)
+
+
 class SunbreakWireTests(unittest.TestCase):
+    def test_behavior_requires_native_script_and_compatible_unbound_variable(self):
+        native = EfxFile.from_bytes(behavior('fx.A', [('Scale', 1)]), version=2818730)
+        exact = Converter([native])
+        original = behavior('fx.A', [('Scale', 4.25)], beta=True)
+        src = EfxFile.from_bytes(original, version=6227468)
+        self.assertEqual(exact.document(src).build_validated(), behavior('fx.A', [('Scale', 4.25)]))
+        self.assertEqual(src.build_validated(), original)
+        for script, key, binding in [('fx.B', 'Scale', -1), ('fx.A', 'Scale', 0), ('fx.A', 'New', -1)]:
+            raw = behavior(script, [(key, 3.5)], beta=True, binding=binding)
+            with self.subTest(script=script, key=key, binding=binding), self.assertRaisesRegex(ValueError, 'PtBehavior'):
+                exact.document(EfxFile.from_bytes(raw, version=6227468))
+
     def test_gpu_mesh_controls_and_properties_have_separate_roles(self):
         from file_handlers.efx.ascendance_materials import gpu_controls, gpu_properties
         prop = struct.pack('<IiHhI4f', 1234, 2, 1, 2, 0, 0., 0., .25, .75)
@@ -310,6 +338,24 @@ class ConversionCliTests(unittest.TestCase):
         with redirect_stdout(stream):
             status = main(['efx', *map(str, args), '--json'])
         return status, json.loads(stream.getvalue())
+
+    def test_behavior_registry_only_enables_declared_scalars_with_native_layout(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            src, dst = root/'input.efx.6227468', root/'output.efx.2818730'
+            native = root/'native.efx.2818730'
+            native.write_bytes(behavior('fx.A', [('Scale', 1)]))
+            src.write_bytes(behavior('fx.A', [('Scale', .5), ('WidthFactor', 3), ('Count', 2)], beta=True))
+            registry = root/'target.json'
+            fields = [{'name': 'WidthFactor', 'type': 'F32'}, {'name': 'Count', 'type': 'S32'}]
+            registry.write_text(json.dumps({'00000001': {'name': 'fx.A', 'crc': '1', 'fields': fields}}))
+            cmd = ['convert-sunbreak', src, '--template', native, '--behavior-registry', registry, '-o', dst]
+            self.assertEqual(self.run_cli(*cmd)[0], 2)
+            self.assertFalse(dst.exists())
+            status, report = self.run_cli(*cmd, '--allow-approximations')
+            self.assertEqual(status, 0, report)
+            self.assertEqual([x['parameter'] for x in report['details']['issues']], ['Count'])
+            self.assertEqual(dst.read_bytes(), behavior('fx.A', [('Scale', .5), ('WidthFactor', 3)]))
 
     def test_strict_conversion_dry_run_and_verified_publication(self):
         with tempfile.TemporaryDirectory() as directory:

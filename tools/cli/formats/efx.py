@@ -59,12 +59,14 @@ def register_edits(commands):
                         help='apply hit direction correction to Transform3D and EmitterShape3D')
     parser.add_argument('--vfx-root', help='remap Art/VFX links in EFX and UVS to this relative Rise directory')
     parser.add_argument('--bone-map', type=json.loads, help='JSON joint map, use null to detach a binding')
+    parser.add_argument('--behavior-registry', type=Path, help='target RSZ registry for additional native scalar behavior fields')
     parser.add_argument('--mesh-stream', type=Path, help='streaming companion for a standalone static MESH')
     parser.add_argument('--lod-index', type=int, help='extract one MESH LOD, default 0 (highest detail)')
     parser.add_argument('--mesh-plan', type=Path, help='material bindings and resource roots, produces a ZIP')
     parser.add_argument('--experimental-vfx', action='store_true', help=EXPERIMENTAL_WARNING)
     parser.set_defaults(run=convert_sunbreak,
-                        extra_inputs=lambda args: [p for p in (*args.template, args.mesh_stream, args.mesh_plan) if p])
+                        extra_inputs=lambda args: [p for p in (*args.template, args.mesh_stream, args.mesh_plan,
+                                                              args.behavior_registry) if p])
     channel_commands = ('curve-set', 'curve-delete', 'expression-set', 'expression-delete')
     for command in ('set', 'insert', 'copy', 'delete', 'move', 'replace', 'parameter-value', 'material-value', 'import', 'preset-export', 'preset-import', 'apply', 'new', *channel_commands):
         parser = mutation_parser(commands, command, f'{command.title()} EFX data with verified structural editing')
@@ -283,6 +285,8 @@ def convert_sunbreak(args):
         raise ValueError('Unsupported Ascendance effect asset or source version')
     if args.mesh_plan and suffix != '.efx.2818730':
         raise ValueError('--mesh-plan requires an Ascendance EFX input')
+    if args.behavior_registry and suffix != '.efx.2818730':
+        raise ValueError('--behavior-registry requires an Ascendance EFX input')
     if args.experimental_vfx and (suffix != '.efx.2818730' or not args.allow_approximations):
         raise ValueError('--experimental-vfx requires EFX and --allow-approximations')
     if (args.mesh_stream or args.lod_index is not None) and suffix != '.mesh.2109148288':
@@ -299,7 +303,9 @@ def convert_sunbreak(args):
         if source.build_validated() != raw:
             raise ValueError('Ascendance EFX changed on round trip')
         port, effect_path = _mesh_port(args) if args.mesh_plan else (None, None)
+        from utils.type_registry import TypeRegistry
         converter = Converter([load_editable(p) for p in args.template],
+                              behavior_registry=TypeRegistry(str(args.behavior_registry)) if args.behavior_registry else None,
                               allow_approximations=args.allow_approximations, mesh_port=port,
                               experimental_vfx=args.experimental_vfx)
         document = converter.document(source, direction=args.rotate_y_180, bone_map=args.bone_map)
