@@ -9,7 +9,7 @@ import numpy as np
 from .preview import AnimatedChannels
 
 
-SUPPORTED_TYPES = ("TypeRibbonLength", "TypeBillboard3D", "TypeNodeBillboard", "TypeRibbonFollow")
+SUPPORTED_TYPES = ("TypeRibbonLength", "TypeBillboard3D", "TypeNodeBillboard", "TypeRibbonFollow", "TypeMesh")
 FPS = 60
 _SAMPLES = np.linspace(0.0, 1.0, 4097, dtype=np.float32)
 _SRGB = np.rint(np.where(_SAMPLES < .0031308, _SAMPLES * 12.92,
@@ -79,6 +79,9 @@ class Sprite:
     tint: np.ndarray
     direction: np.ndarray | None = None
     uv_span: tuple[float, float] = (0., 1.)
+    part: object | None = None
+    age: float = 0.
+    mesh_scale: tuple = (1., 1., 1.)
 
 
 def _curve(points, t, spline):
@@ -100,8 +103,9 @@ def _directions(name, count):
 
 
 class HitEmitter:
-    def __init__(self, entry, frames=(), texture_fps=0.0):
+    def __init__(self, entry, frames=(), texture_fps=0.0, *, parts=()):
         self.name = entry.name
+        self.parts = parts
         self.kind = emitter_type(entry)
         if self.kind not in SUPPORTED_TYPES:
             raise ValueError(f"Unsupported hit preview emitter: {self.kind or entry.name}")
@@ -262,6 +266,11 @@ class HitEmitter:
             else:
                 texture = _WHITE
             opacity = alpha * tint[3] * (self.alpha_rate if self.alpha_rate > 0 else 1.0)
+            if self.kind == "TypeMesh":
+                for part in self.parts:
+                    yield Sprite(center, 1., 1., opacity * part.color[3], part.texture,
+                                 tint * part.color, part=part, age=age, mesh_scale=tuple(scale * local))
+                continue
             if self.kind == "TypeNodeBillboard":
                 yield from self._nodes(center, scale, age, alpha, texture)
                 continue
@@ -326,12 +335,26 @@ def quads(emitters, frame, size, camera, ribbon_width):
     sprites = [(float(sprite.center @ eye), emitter, sprite)
                for emitter in emitters for sprite in emitter.sprites(frame)]
     for _, emitter, sprite in sorted(sprites, key=lambda item: item[0]):
+        if sprite.part is not None:
+            from .hit_mesh import triangles
+            if sprite.opacity > 0:
+                yield emitter, sprite, None, triangles(sprite.part, emitter, sprite, project, eye, size)
+            continue
         quad = _quad(size, emitter, sprite, project, eye, ribbon_width)
         if quad is not None:
             yield emitter, sprite, *quad
 
 
 def _draw(canvas, emitter, sprite, origin, matrix, ribbon_uv):
+    if sprite.part is not None:
+        from .hit_mesh import rasterize
+        result = rasterize(matrix, (canvas.shape[1], canvas.shape[0]))
+        if result is not None:
+            region, block = result
+            color = _texture_at(sprite.texture, block[..., 1] % 1., block[..., 2] % 1.)
+            color[..., :3] *= block[..., 3:]
+            _composite(canvas[region], emitter, sprite, color, np.isfinite(block[..., 0]))
+        return
     length, width = matrix.T
     corners = np.array((origin, origin + length, origin + width, origin + length + width))
     lo = np.maximum(np.floor(corners.min(axis=0)), 0).astype(int)
@@ -347,13 +370,16 @@ def _draw(canvas, emitter, sprite, origin, matrix, ribbon_uv):
     if emitter.ribbon and ribbon_uv == "v":
         u, v = v, u
     color = _texture_at(sprite.texture, u, v)
+    _composite(canvas[lo[1]:hi[1], lo[0]:hi[0]], emitter, sprite, color, valid)
+
+
+def _composite(dest, emitter, sprite, color, valid):
     alpha = (valid * np.clip(color[..., 3] * sprite.opacity, 0.0, 1.0))[..., None]
     source = color[:, :, :3]
     if emitter.saturation != 1.0:
         luma = (source @ np.array((.2126, .7152, .0722), dtype=np.float32))[..., None]
         source = np.maximum(0.0, luma + emitter.saturation * (source - luma))
     source = source * _srgb_to_linear(sprite.tint[:3]) * min(64.0, emitter.energy)
-    dest = canvas[lo[1]:hi[1], lo[0]:hi[0]]
     if emitter.blend in (2, 3):
         dest += alpha * source * (1.0 + min(8.0, emitter.intensity))
     elif emitter.blend == 4:

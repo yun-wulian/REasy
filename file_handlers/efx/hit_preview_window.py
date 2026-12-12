@@ -47,12 +47,13 @@ class RisePreviewFiles:
                 return loose
         if self.reader is None:
             return None
-        kind = next((k for k in ("uvs", "tex", "efx") if f".{k}" in normalized.rsplit("/", 1)[-1]), None)
+        versions = {"uvs": 7, "tex": 28, "mesh": 2109148288, "mdf2": 23}
+        kind = next((k for k in (*versions, "efx") if f".{k}" in normalized.rsplit("/", 1)[-1]), None)
         if kind is None:
             return None
         virtual = normalized if normalized.startswith("natives/stm/") else "natives/stm/" + normalized
         if kind != "efx":
-            virtual = resource_path_with_version(virtual, kind, 7 if kind == "uvs" else 28)
+            virtual = resource_path_with_version(virtual, kind, versions[kind])
         self.reader.prepare([virtual])
         stream = self.reader.get_file(virtual)
         return (virtual, stream.read()) if stream is not None else None
@@ -66,6 +67,10 @@ def render_image(emitters, frame, *, renderer=None, **options):
 
 
 def load_emitter(entry, resolve, textures):
+    if emitter_type(entry) == "TypeMesh":
+        from .hit_mesh import load_parts
+        mesh = next(a.body for a in entry.attributes if a.name == "TypeMesh")
+        return HitEmitter(entry, parts=load_parts(mesh, resolve, textures))
     uv = next((a.body for a in entry.attributes if a.name == "UVSequence"), None)
     if uv is None:
         unit = next((a.body for a in entry.attributes if a.name == "TextureUnit"), None)

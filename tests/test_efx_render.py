@@ -27,6 +27,50 @@ def effect(kind, flags):
 
 
 class EffectRenderTests(unittest.TestCase):
+    def test_mesh_depth_winding_and_animation(self):
+        from file_handlers.efx.hit_mesh import Part, _faces, rasterize
+        points = np.array([[0., 0., 0.], [4., 0., 0.], [0., 4., 0.]])
+        faces = _faces(points, np.array([[0, 1, 2], [2, 1, 0]]), ())
+        np.testing.assert_equal(faces, [[0, 1, 2]])
+        far = np.column_stack((points, np.ones_like(points)))
+        near = far.copy()
+        near[:, 2] = -.5
+        near[:, 3] = .25
+        for tris in ([far, near], [near, far]):
+            _, values = rasterize(np.asarray(tris), (8, 8))
+            self.assertEqual(values[0, 0, 1], .25)
+            self.assertTrue(np.isinf(values[-1, -1, 0]))
+        atlas = np.zeros((2, 3, 4), np.uint8)
+        atlas[1] = 255
+        part = Part(points, points, points[:, :2], faces, None, None,
+                    (atlas, None, np.arange(3), np.zeros(3, int), 1), .5, None, (0, 0, 1, 1))
+        for frame, value in [(0, -1.), (1, 0.), (2, 1.), (5, 1.)]:
+            np.testing.assert_allclose(part.sample(frame)[0], value)
+
+    @unittest.skipUnless(os.getenv("REASY_RISE_GPU_DIR"), "Requires Rise archives and desktop OpenGL")
+    def test_native_hit_group_and_mesh_render(self):
+        from pathlib import Path
+        from file_handlers.efx.hit_gpu import HitRenderer
+        from file_handlers.efx.hit_preview import Camera
+        from file_handlers.efx.hit_preview_window import DEFAULT_EFFECT, load_emitter, open_document
+        app = QApplication.instance() or QApplication([])
+        root = Path(os.environ["REASY_RISE_GPU_DIR"])
+        doc, resolve = open_document(root / DEFAULT_EFFECT, root)
+        indices = next(g['indices'] for g in doc.groups if g.name == '0:Slash_L')
+        textures = {}
+        layers = [load_emitter(doc.entries[i], resolve, textures) for i in indices]
+        self.assertEqual(len(layers), 11)
+        gpu = HitRenderer()
+        self.addCleanup(gpu.close)
+        for emitters, frame, span in [(layers, 6, 16), ([layers[indices.index(4)]], 6, 3),
+                                      ([load_emitter(doc.entries[77], resolve, textures)], 13, 3)]:
+            opts = dict(size=(421, 255), camera=Camera(span=span))
+            cpu = render_hit(emitters, frame, **opts)
+            image = gpu.render(emitters, frame, **opts).convertToFormat(QImage.Format_RGBA8888)
+            rgb = np.frombuffer(image.bits(), np.uint8).reshape((*cpu.shape[:2], 4))[:, :, :3]
+            self.assertLess(np.abs(rgb.astype(float) - cpu).mean(), .1)
+            self.assertGreater(np.count_nonzero(cpu != render_hit([], frame, **opts)), 500)
+
     def test_node_billboard_area_curve_and_repeated_seek(self):
         entry = effect("TypeNodeBillboard", 0)
         node = entry.attributes[0].body

@@ -3,7 +3,7 @@ from contextlib import contextmanager
 
 from PySide6.QtGui import QGuiApplication, QOffscreenSurface, QOpenGLContext, QSurfaceFormat
 from PySide6.QtOpenGL import (
-    QOpenGLFramebufferObject, QOpenGLFramebufferObjectFormat, QOpenGLShader,
+    QOpenGLBuffer, QOpenGLFramebufferObject, QOpenGLFramebufferObjectFormat, QOpenGLShader,
     QOpenGLShaderProgram, QOpenGLTexture, QOpenGLVertexArrayObject,
 )
 
@@ -11,8 +11,19 @@ from .hit_preview import Camera, _srgb_to_linear, quads
 
 _VERTEX = """#version 330 core
 uniform vec2 viewport, origin, axisX, axisY;
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 texShade;
+uniform int meshMode;
 out vec2 uv;
+out float shade;
 void main() {
+    if (meshMode == 1) {
+        gl_Position = vec4(position.xy * 2.0 / viewport - 1.0, position.z, 1.0);
+        uv = texShade.xy;
+        shade = texShade.z;
+        return;
+    }
+    shade = 1.0;
     uv = vec2(gl_VertexID & 1, gl_VertexID >> 1);
     vec2 pixel = origin + axisX * uv.x + axisY * uv.y;
     gl_Position = vec4(pixel * 2.0 / viewport - 1.0, 0.0, 1.0);
@@ -20,6 +31,8 @@ void main() {
 """
 _LAYER = """#version 330 core
 in vec2 uv;
+in float shade;
+uniform int meshMode;
 out vec4 color;
 uniform sampler2D source;
 uniform vec4 tint;
@@ -30,7 +43,9 @@ void main() {
     vec2 size = vec2(textureSize(source, 0));
     vec2 at = vec2(mix(uvSpan.x, uvSpan.y, uv.x), uv.y);
     if (swapAxes == 1) at = at.yx;
+    if (meshMode == 1) at = fract(uv);
     vec4 texel = texture(source, (0.5 + at * (size - 1.0)) / size);
+    texel.rgb *= shade;
     float luma = dot(texel.rgb, vec3(0.2126, 0.7152, 0.0722));
     color = vec4(max(vec3(0), mix(vec3(luma), texel.rgb, saturation)) * tint.rgb,
                  clamp(texel.a * tint.a, 0.0, 1.0));
@@ -85,9 +100,11 @@ def _program(fragment):
     return program
 
 
-def _buffer(size, internal_format):
+def _buffer(size, internal_format, depth=False):
     fmt = QOpenGLFramebufferObjectFormat()
     fmt.setInternalTextureFormat(internal_format)
+    if depth:
+        fmt.setAttachment(QOpenGLFramebufferObject.Depth)
     obj = QOpenGLFramebufferObject(*size, fmt)
     if not obj.isValid():
         raise RuntimeError("Cannot allocate the OpenGL effect framebuffer")
@@ -117,6 +134,9 @@ class HitRenderer:
             if not self.vao.create():
                 raise RuntimeError("Cannot create the OpenGL effect vertex array")
             self.background, self.layer, self.finish = map(_program, (_BACKGROUND, _LAYER, _FINISH))
+            self.vertices = QOpenGLBuffer()
+            if not self.vertices.create():
+                raise RuntimeError("Cannot allocate the effect vertex buffer")
 
     @contextmanager
     def current(self):
@@ -137,6 +157,7 @@ class HitRenderer:
                 self.textures.clear()
                 self.linear = self.output = None
                 self.background = self.layer = self.finish = None
+                self.vertices.destroy()
                 self.vao.destroy()
             self.surface.destroy()
 
@@ -163,12 +184,33 @@ class HitRenderer:
         program.setUniformValue(program.uniformLocation("axisX"), w, 0.)
         program.setUniformValue(program.uniformLocation("axisY"), 0., h)
 
+    def _mesh(self, triangles):
+        gl = self.gl
+        self.vertices.bind()
+        self.vertices.allocate(triangles.tobytes(), triangles.nbytes)
+        for location in (0, 1):
+            self.layer.enableAttributeArray(location)
+            self.layer.setAttributeBuffer(location, 0x1406, location * 12, 3, 24)
+        gl.glEnable(0x0B71)  # GL_DEPTH_TEST
+        gl.glClear(0x0100)
+        # Resolve front surfaces before alpha blending this mesh with the other layers.
+        gl.glDepthFunc(0x0201)
+        gl.glColorMask(False, False, False, False)
+        gl.glDrawArrays(4, 0, len(triangles) * 3)
+        gl.glDepthFunc(0x0202)
+        gl.glColorMask(True, True, True, True)
+        gl.glDrawArrays(4, 0, len(triangles) * 3)
+        gl.glDisable(0x0B71)
+        for location in (0, 1):
+            self.layer.disableAttributeArray(location)
+        self.vertices.release()
+
     def render(self, emitters, frame, *, size=(900, 500), camera=Camera(), exposure=0., bright=False,
                bloom=True, ribbon_uv="v", ribbon_width=1.):
         with self.current():
             gl = self.gl
             if self.size != size:
-                self.linear = _buffer(size, 0x8814)  # RGBA32F, retain HDR until exposure.
+                self.linear = _buffer(size, 0x8814, depth=True)  # RGBA32F, retain HDR until exposure.
                 self.output = _buffer(size, 0x8058)  # RGBA8
                 self.size = size
             gl.glViewport(0, 0, *size)
@@ -192,16 +234,20 @@ class HitRenderer:
                     gl.glBlendFunc(0x0306, 0x0303)
                 else:
                     gl.glBlendFunc(0x0302, 0x0303)
-                self.layer.setUniformValue(self.layer.uniformLocation("origin"), *map(float, origin))
-                self.layer.setUniformValue(self.layer.uniformLocation("axisX"), *map(float, axes[:, 0]))
-                self.layer.setUniformValue(self.layer.uniformLocation("axisY"), *map(float, axes[:, 1]))
                 rgb = _srgb_to_linear(sprite.tint[:3]) * energy
                 self.layer.setUniformValue(self.layer.uniformLocation("tint"), *map(float, rgb), float(sprite.opacity))
                 gl.glUniform1f(self.layer.uniformLocation("saturation"), float(emitter.saturation))
                 self.layer.setUniformValue(self.layer.uniformLocation("swapAxes"), int(emitter.ribbon and ribbon_uv == "v"))
                 gl.glUniform2f(self.layer.uniformLocation("uvSpan"), *sprite.uv_span)
                 self.layer.setUniformValue(self.layer.uniformLocation("multiply"), int(emitter.blend == 4))
-                gl.glDrawArrays(5, 0, 4)
+                gl.glUniform1i(self.layer.uniformLocation("meshMode"), int(sprite.part is not None))
+                if sprite.part is not None:
+                    self._mesh(axes)
+                else:
+                    self.layer.setUniformValue(self.layer.uniformLocation("origin"), *map(float, origin))
+                    self.layer.setUniformValue(self.layer.uniformLocation("axisX"), *map(float, axes[:, 0]))
+                    self.layer.setUniformValue(self.layer.uniformLocation("axisY"), *map(float, axes[:, 1]))
+                    gl.glDrawArrays(5, 0, 4)
             gl.glDisable(0x0BE2)
             for key in self.textures.keys() - used:
                 self.textures.pop(key)[1].destroy()
