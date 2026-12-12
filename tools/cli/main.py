@@ -48,10 +48,15 @@ def build_parser():
     sub = mutation_parser(commands, 'retime', 'Bake a new animation duration and scale matching CLIP/FSM/RCOL timing')
     sub.add_argument('--frames', type=integer, required=True, help='new animation end frame (positive integer)')
     sub.set_defaults(kind='bundle', run=move.retime)
-    for domain in ('fsm', 'motion', 'clip', 'pfb', 'rcol', 'rsz', 'efx', 'msg'):
+    for domain in ('fsm', 'motion', 'clip', 'pfb', 'rcol', 'rsz', 'efx', 'msg', 'mdf'):
         group = domains.add_parser(domain, help=f'{domain.upper()} inspection and editing')
         group.add_argument('--json', action='store_true', default=argparse.SUPPRESS)
         commands = group.add_subparsers(dest='command', required=True)
+        if domain in ('mdf', 'rsz'):
+            from .formats import transfer
+            transfer.configure(commands, domain)
+            if domain == 'mdf':
+                continue
         if domain == 'fsm':
             from .formats.fsm.commands import register_commands
             register_commands(commands, prefix=('fsm',))

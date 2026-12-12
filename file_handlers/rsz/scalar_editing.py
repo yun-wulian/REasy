@@ -38,6 +38,10 @@ def set_scalar_fields(rsz: RszFile, instance: int, assignments) -> bytes:
             item.value = text
         else:
             raise ValueError(f'Unsupported scalar type for {name}')
+    return _verified_bytes(rsz)
+
+
+def _verified_bytes(rsz):
     expected = {index: fields_record(values) for index, values in rsz.parsed_elements.items()}
     output = rsz.build_validated()
     reopened = RszFile()
@@ -48,3 +52,39 @@ def set_scalar_fields(rsz: RszFile, instance: int, assignments) -> bytes:
     if actual != expected or reopened.object_table != rsz.object_table:
         raise ValueError('Reopened RSZ graph differs from the authored fields')
     return output
+
+
+def plan_transfer(target, donor, fields, *, base=None):
+    """Pair instances by explicit indices and fields by native class and field names."""
+    from file_handlers.rsz.inspection import type_name
+    from services.field_transfer import TransferPlan
+    sources = [target, donor] + ([base] if base is not None else [])
+    for doc, index in sources:
+        if index <= 0 or index not in doc.parsed_elements:
+            raise ValueError(f'Unknown instance: {index}')
+    types = [type_name(doc, index) for doc, index in sources]
+    if len(set(types)) != 1:
+        raise ValueError(f'Incompatible RSZ classes: {types}')
+    plan = TransferPlan()
+    for name in dict.fromkeys(fields):
+        items = [doc.parsed_elements[index].get(name) for doc, index in sources]
+        for item in items:
+            if (isinstance(item, (ArrayData, ObjectData, UserDataData))
+                    or type(getattr(item, 'value', None)) not in (int, float, str, bool)):
+                raise ValueError(f'{name!r} must exist as a scalar on each selected instance')
+        if len({(type(item), type(item.value), getattr(item, 'orig_type', '')) for item in items}) != 1:
+            raise ValueError(f'Incompatible RSZ field types for {name!r}')
+        plan.compare(items[0].value, items[1].value, base=items[2].value if base else None,
+                     field=name, instance=target[1], class_name=types[0])
+    return plan
+
+
+def apply_transfer(target, plan):
+    plan.ensure_applicable()
+    for row in plan.changes:
+        item = target.parsed_elements[row['instance']][row['field']]
+        if item.value != row['target']:
+            raise ValueError('The target changed after comparison')
+    for row in plan.changes:
+        target.parsed_elements[row['instance']][row['field']].value = row['donor']
+    return _verified_bytes(target)
