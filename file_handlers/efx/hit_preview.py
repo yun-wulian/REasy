@@ -5,6 +5,7 @@ from functools import lru_cache
 import math
 
 import numpy as np
+from .preview import AnimatedChannels
 
 
 SUPPORTED_TYPES = ("TypeRibbonLength", "TypeBillboard3D")
@@ -48,10 +49,6 @@ def _srgb_to_linear(rgb):
     return np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
 
 
-def _color(word):
-    return np.array(tuple(int(word).to_bytes(4, "little")), dtype=np.float32) / 255.0
-
-
 def _linear_texture(frame):
     rgba = np.asarray(frame, dtype=np.float32) / 255.0
     rgba[:, :, :3] = _srgb_to_linear(rgba[:, :, :3])
@@ -78,6 +75,7 @@ class Sprite:
     width: float
     opacity: float
     texture: np.ndarray
+    tint: np.ndarray
 
 
 class HitEmitter:
@@ -116,7 +114,8 @@ class HitEmitter:
         # Sunbreak stores soft-particle distance here; the preview has no scene depth.
         self.saturation = (self.get("ShaderSettings", "Saturation", 1.0)
                            if shader is not None and shader.version != 2818730 else 1.0)
-        self.tint = _color(self.get(self.kind, "Color", 0xffffffff))
+        self.color = self.get(self.kind, "Color", 0xffffffff)
+        self.animation = AnimatedChannels(self.attributes)
         self.roll = self.get(self.kind, "Rotation", (0, 0))[0]
 
     @property
@@ -153,6 +152,9 @@ class HitEmitter:
         first_alive = math.floor((elapsed - self.life) / self.interval) + 1
         for spawn in range(max(0, first_alive, last - min(self.maximum, 64) + 1), last + 1):
             age = elapsed - spawn * self.interval
+            birth = frame - age
+            position, scale = self.animation.transform("Transform3DClip", birth, self.position, self.scale)
+            scale = np.abs(scale)
             alpha = min(age / self.appear, 1.0) if self.appear else 1.0
             if self.fade and age > self.appear + self.keep:
                 alpha *= max(0.0, (self.life - age) / self.fade)
@@ -160,21 +162,27 @@ class HitEmitter:
             if self.ribbon:
                 length = self.get(self.kind, "Length", (1, 0))[0] * self.animated_size(1.0, age, "SizeY")
                 width = self.size("Width", age, "SizeX")
-                length *= float(np.linalg.norm(self.scale * (self.rotation.T @ self.axis)))
-                width *= float(self.scale[0])
+                length *= float(np.linalg.norm(scale * (self.rotation.T @ self.axis)))
+                width *= float(scale[0])
             else:
-                length = self.size("SizeX", age, "SizeX") * self.scale[0]
-                width = self.size("SizeY", age, "SizeY") * self.scale[1]
+                length = self.size("SizeX", age, "SizeX") * scale[0]
+                width = self.size("SizeY", age, "SizeY") * scale[1]
                 if not width:
                     width = length
-            center = self.position + self.offset + self.velocity * (_series(self.decay, age) / FPS)
+            delta, local = self.animation.transform("PtTransform3DClip", age, (0, 0, 0), (1, 1, 1))
+            center = np.asarray(position) + self.rotation @ (np.asarray(delta) * scale) + self.offset
+            center += self.velocity * (_series(self.decay, age) / FPS)
+            tint = np.asarray(self.animation.color(self.color, birth, age), dtype=np.float32) / 255.
             if self.frames:
                 offset = int(age * self.texture_fps / FPS)
                 texture = self.frames[(self.first_pattern + offset) % len(self.frames)]
             else:
-                texture = np.ones((1, 1, 4), dtype=np.float32)
-            opacity = alpha * self.tint[3] * (self.alpha_rate if self.alpha_rate > 0 else 1.0)
-            yield Sprite(center, length * size, width * size, opacity, texture)
+                texture = _WHITE
+            opacity = alpha * tint[3] * (self.alpha_rate if self.alpha_rate > 0 else 1.0)
+            yield Sprite(center, length * size * abs(local[0]), width * size * abs(local[1]), opacity, texture, tint)
+
+
+_WHITE = np.ones((1, 1, 4), dtype=np.float32)
 
 
 @lru_cache(maxsize=6)
@@ -201,7 +209,7 @@ def _texture_at(texture, u, v):
     return (top * (1.0 - fy) + bottom * fy).astype(np.float32)
 
 
-def _draw(canvas, emitter, sprite, project, eye, ribbon_uv, ribbon_width):
+def _quad(size, emitter, sprite, project, eye, ribbon_width):
     if sprite.opacity <= 0 or sprite.length <= 0 or sprite.width <= 0:
         return
     center = project(sprite.center)
@@ -214,11 +222,27 @@ def _draw(canvas, emitter, sprite, project, eye, ribbon_uv, ribbon_width):
         length = np.array((c, -s)) * sprite.length * project.unit
         width = np.array((s, c)) * sprite.width * project.unit
         anchor = .5
-    center += (canvas.shape[1] / 2, canvas.shape[0] / 2)
+    center += (size[0] / 2, size[1] / 2)
     origin = center - length * anchor - width * .5
     matrix = np.column_stack((length, width))
     if abs(np.linalg.det(matrix)) < 0.05:
         return
+    return origin, matrix
+
+
+def quads(emitters, frame, size, camera, ribbon_width):
+    right, up, eye = camera.basis()
+    project = _Projection(right, up, size[0] / max(0.1, camera.span))
+    sprites = [(float(sprite.center @ eye), emitter, sprite)
+               for emitter in emitters for sprite in emitter.sprites(frame)]
+    for _, emitter, sprite in sorted(sprites, key=lambda item: item[0]):
+        quad = _quad(size, emitter, sprite, project, eye, ribbon_width)
+        if quad is not None:
+            yield emitter, sprite, *quad
+
+
+def _draw(canvas, emitter, sprite, origin, matrix, ribbon_uv):
+    length, width = matrix.T
     corners = np.array((origin, origin + length, origin + width, origin + length + width))
     lo = np.maximum(np.floor(corners.min(axis=0)), 0).astype(int)
     hi = np.minimum(np.ceil(corners.max(axis=0)), (canvas.shape[1], canvas.shape[0])).astype(int)
@@ -237,7 +261,7 @@ def _draw(canvas, emitter, sprite, project, eye, ribbon_uv, ribbon_width):
     if emitter.saturation != 1.0:
         luma = (source @ np.array((.2126, .7152, .0722), dtype=np.float32))[..., None]
         source = np.maximum(0.0, luma + emitter.saturation * (source - luma))
-    source = source * _srgb_to_linear(emitter.tint[:3]) * min(64.0, emitter.energy)
+    source = source * _srgb_to_linear(sprite.tint[:3]) * min(64.0, emitter.energy)
     dest = canvas[lo[1]:hi[1], lo[0]:hi[0]]
     if emitter.blend in (2, 3):
         dest += alpha * source * (1.0 + min(8.0, emitter.intensity))
@@ -272,13 +296,9 @@ def _bloom(rgb):
 def render_hit(emitters, frame, *, size=(900, 500), camera=Camera(), exposure=0.0, bright=False, bloom=True,
                ribbon_uv="v", ribbon_width=1.0):
     width, height = size
-    right, up, eye = camera.basis()
-    project = _Projection(right, up, width / max(0.1, camera.span))
     canvas = _background(width, height, bright).copy()
-    sprites = [(float(sprite.center @ eye), emitter, sprite)
-               for emitter in emitters for sprite in emitter.sprites(frame)]
-    for _, emitter, sprite in sorted(sprites, key=lambda item: item[0]):
-        _draw(canvas, emitter, sprite, project, eye, ribbon_uv, ribbon_width)
+    for emitter, sprite, origin, matrix in quads(emitters, frame, size, camera, ribbon_width):
+        _draw(canvas, emitter, sprite, origin, matrix, ribbon_uv)
     canvas *= 2.0 ** exposure
     if bloom:
         canvas += _bloom(canvas)

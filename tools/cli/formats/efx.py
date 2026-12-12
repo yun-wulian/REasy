@@ -64,6 +64,76 @@ def register_edits(commands):
     parser.add_argument('--frame', type=float, required=True)
     parser.add_argument('--seed', type=int, default=0)
     parser.set_defaults(inspect=sample_particles)
+    parser = mutation_parser(commands, 'render', 'Render a Rise or Sunbreak hit preview to PNG')
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument('--entry', action='append', type=int, help='entry index, repeatable')
+    target.add_argument('--group', help='exact effect group name')
+    parser.add_argument('--game-dir', type=Path, help='Rise directory containing the texture and UVS archives')
+    parser.add_argument('--frame', type=float, default=4.)
+    parser.add_argument('--renderer', choices=('cpu', 'gpu'), default='cpu')
+    parser.add_argument('--exposure', type=float, default=0.)
+    parser.add_argument('--no-bloom', action='store_true')
+    parser.set_defaults(run=render)
+
+
+def render(args):
+    import math
+    from PySide6.QtCore import QBuffer, QIODevice
+    from PySide6.QtGui import QImage
+    from PySide6.QtWidgets import QApplication
+    from file_handlers.efx.hit_preview_window import (
+        RISE_VERSIONS, SUPPORTED_TYPES, RisePreviewFiles, emitter_type, load_emitter, render_image)
+    if args.output.suffix.lower() != '.png':
+        raise ValueError('Use a .png output path')
+    if not math.isfinite(args.frame) or args.frame < 0 or not -4 <= args.exposure <= 4:
+        raise ValueError('Expected a nonnegative finite frame and exposure in [-4, 4]')
+    doc = load_editable(args.source)
+    if doc.version not in RISE_VERSIONS:
+        raise ValueError('Hit preview requires a Rise or Sunbreak EFX')
+    indices = args.entry
+    if args.group is not None:
+        groups = [group for group in doc.groups if group.name == args.group]
+        if len(groups) != 1:
+            raise ValueError('Select one existing effect group by name')
+        indices = groups[0]['indices']
+    files = RisePreviewFiles(args.game_dir, args.source.resolve())
+    rendered, omitted, textures = [], [], {}
+    for index in indices:
+        if not 0 <= index < len(doc.entries):
+            raise ValueError(f'Invalid EFX entry {index}')
+        entry = doc.entries[index]
+        try:
+            if emitter_type(entry) not in SUPPORTED_TYPES:
+                raise ValueError('Unsupported emitter type')
+            rendered.append(load_emitter(entry, files, textures))
+        except (ValueError, OSError, IndexError, KeyError) as exc:
+            if args.entry:
+                raise ValueError(f'Entry {index}: {exc}') from exc
+            omitted.append(dict(entry=index, reason=str(exc)))
+    if not rendered:
+        raise ValueError(f'No drawable emitters: {omitted}')
+    renderer = None
+    try:
+        if args.renderer == 'gpu':
+            from file_handlers.efx.hit_gpu import HitRenderer
+            app = QApplication.instance() or QApplication([])
+            renderer = HitRenderer()
+        image = render_image(rendered, args.frame, renderer=renderer, exposure=args.exposure, bloom=not args.no_bloom)
+        device = renderer.device if renderer else 'CPU'
+    except (ImportError, RuntimeError) as exc:
+        raise ValueError(str(exc)) from exc
+    finally:
+        if renderer:
+            renderer.close()
+    buffer = QBuffer()
+    buffer.open(QIODevice.WriteOnly)
+    if not image.save(buffer, 'PNG'):
+        raise ValueError('Failed to encode preview')
+    data = bytes(buffer.data())
+    reopened = QImage.fromData(data)
+    if reopened.isNull() or reopened != image.convertToFormat(reopened.format()):
+        raise ValueError('PNG did not preserve the rendered image')
+    return EditResult(data, dict(frame=args.frame, device=device, rendered=len(rendered), omitted=omitted))
 
 
 def sample_particles(args):

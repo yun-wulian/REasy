@@ -615,7 +615,7 @@ class EfxViewer(QWidget):
         if selection and len(selection) > 1:
             branch, index = selection[:2]
             if branch in ('entries', 'groups'):
-                name = getattr(document, branch)[index].name
+                name = getattr(document, branch)[int(index)].name
                 item = panel.layer_set.findText(f'{"发射器" if branch == "entries" else "组"} · {name}')
                 if item >= 0:
                     panel.layer_set.setCurrentIndex(item)

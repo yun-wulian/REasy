@@ -33,11 +33,14 @@ python -m tools fsm variables input.motfsm2.43 --bank 0 --json
 python -m tools fsm callback-add input.motfsm2.43 --variable Tree_A3AC5DB6_71966264 --condition snow.player.fsm.PlayerFsm2ConditionStick --join or -o added.motfsm2.43
 python -m tools fsm logic-set added.motfsm2.43 --variable Tree_A3AC5DB6_71966264 --operator and -o joined.motfsm2.43
 python -m tools efx sample input.efx.2818730 --entry 0 --frame 12.5 --seed 4 --json
+python -m tools efx render input.efx.2818730 --group "0:Slash_L" --frame 4 --game-dir "D:\Games\MonsterHunterRise" --renderer gpu -o preview.png --json
 python -m tools msg compare base.msg.539100710 --donor translated.msg.539100710 --language SimplifiedChinese --json
 python -m tools msg copy-text base.msg.539100710 --donor translated.msg.539100710 --language 13 -o result.msg.539100710
 ```
 
-EFX sampling uses the same particle approximation as Preview and reports unsupported channels. MSG transfers match UUIDs by default. Use `--match name` for unique names. Repeat `--entry` or `--language` to narrow the transfer. Only shared entries and languages are copied. The target retains its sound IDs, attributes and entry order.
+EFX sampling uses the same particle approximation as Preview and reports unsupported channels. For a Rise hit preview, `efx render` accepts a named group or repeated `--entry` indices. It resolves UVS and TEX files from the project or game directory. Group reports list omitted layers. Explicit entry requests fail if a layer is unavailable. CPU rendering is the CLI default. GPU rendering requires desktop OpenGL 3.3.
+
+MSG transfers match UUIDs by default. Use `--match name` for unique names. Repeat `--entry` or `--language` to narrow the transfer. Only shared entries and languages are copied. The target retains its sound IDs, attributes and entry order.
 
 Motion/CLIP and effect/attack recipes target MHR MOTLIST 528, MOT 495, CLIP 43,
 PFB 17, and RCOL 20. Wilds import reads MOTLIST 992/1296 and writes a Rise target.

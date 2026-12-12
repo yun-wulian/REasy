@@ -5,7 +5,7 @@ from dataclasses import replace
 from pathlib import Path, PurePosixPath
 import sys
 
-from PySide6.QtCore import QElapsedTimer, QRectF, Qt, QTimer
+from PySide6.QtCore import QElapsedTimer, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QFontDatabase, QImage, QPainter
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout,
@@ -58,7 +58,24 @@ class RisePreviewFiles:
         return (virtual, stream.read()) if stream is not None else None
 
 
+def render_image(emitters, frame, *, renderer=None, **options):
+    if renderer is not None:
+        return renderer.render(emitters, frame, **options)
+    data = render_hit(emitters, frame, **options)
+    return QImage(data.data, data.shape[1], data.shape[0], data.strides[0], QImage.Format.Format_RGB888).copy()
+
+
+def load_emitter(entry, resolve, textures):
+    uv = next((a.body for a in entry.attributes if a.name == "UVSequence"), None)
+    frames, rate = load_uv_frames(uv, resolve, textures=textures)
+    if not frames:
+        raise ValueError("无 UVS 纹理，程序化图形暂未预览")
+    return HitEmitter(entry, frames, rate)
+
+
 class HitCanvas(QWidget):
+    gpu_failed = Signal(str)
+
     def __init__(self):
         super().__init__()
         self.setMinimumSize(420, 300)
@@ -72,14 +89,40 @@ class HitCanvas(QWidget):
         self.bloom = True
         self.ribbon_uv = "v"
         self.ribbon_width = 1.0
+        self.use_gpu = False
+        self.renderer = None
+
+    def set_gpu(self, enabled):
+        self.use_gpu = enabled
+        if not enabled:
+            self.release_renderer()
+        self.update()
+
+    def release_renderer(self):
+        if self.renderer is not None:
+            self.renderer.close()
+            self.renderer = None
+
+    def hideEvent(self, event):
+        self.release_renderer()
+        super().hideEvent(event)
 
     def paintEvent(self, event):
         ratio = min(1.0, 1100 / self.width(), 680 / self.height())
         size = (max(1, round(self.width() * ratio)), max(1, round(self.height() * ratio)))
-        data = render_hit(self.emitters, self.frame, size=size, camera=self.camera,
-                          exposure=self.exposure, bright=self.bright, bloom=self.bloom,
-                          ribbon_uv=self.ribbon_uv, ribbon_width=self.ribbon_width)
-        image = QImage(data.data, size[0], size[1], data.strides[0], QImage.Format.Format_RGB888)
+        options = dict(size=size, camera=self.camera, exposure=self.exposure, bright=self.bright,
+                       bloom=self.bloom, ribbon_uv=self.ribbon_uv, ribbon_width=self.ribbon_width)
+        if self.use_gpu:
+            try:
+                if self.renderer is None:
+                    from .hit_gpu import HitRenderer
+                    self.renderer = HitRenderer()
+                image = render_image(self.emitters, self.frame, renderer=self.renderer, **options)
+            except (ImportError, RuntimeError) as error:
+                self.set_gpu(False)
+                self.gpu_failed.emit(str(error))
+        if not self.use_gpu:
+            image = render_image(self.emitters, self.frame, **options)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         painter.drawImage(QRectF(self.rect()), image)
@@ -182,6 +225,11 @@ class HitPreviewWindow(QWidget):
         self.bloom = QCheckBox("泛光")
         self.bloom.setChecked(True)
         self.bright = QCheckBox("亮背景")
+        self.gpu = QCheckBox("GPU")
+        self.gpu.toggled.connect(self.canvas.set_gpu)
+        self.canvas.gpu_failed.connect(self._gpu_failed)
+        self.gpu.setChecked(QApplication.platformName() == "windows")
+        light.addWidget(self.gpu)
         light.addWidget(self.bloom)
         light.addWidget(self.bright)
         self.ribbon_uv = QComboBox()
@@ -214,6 +262,12 @@ class HitPreviewWindow(QWidget):
         self.ribbon_width.valueChanged.connect(self._lighting)
         self._set_choices()
 
+    def _gpu_failed(self, error):
+        self.gpu.setChecked(False)
+        self.gpu.setEnabled(False)
+        self.gpu.setText("GPU 不可用")
+        self.gpu.setToolTip(error)
+
     def _button(self, layout, title, slot):
         button = QPushButton(title)
         button.clicked.connect(slot)
@@ -241,12 +295,8 @@ class HitPreviewWindow(QWidget):
 
     def _emitter(self, index, entry):
         if index not in self.emitter_cache:
-            uv = next((a.body for a in entry.attributes if a.name == "UVSequence"), None)
             try:
-                frames, rate = load_uv_frames(uv, self.resolve, textures=self.texture_cache)
-                if not frames:
-                    raise ValueError("无 UVS 纹理，程序化图形暂未预览")
-                self.emitter_cache[index] = HitEmitter(entry, frames, rate), ""
+                self.emitter_cache[index] = load_emitter(entry, self.resolve, self.texture_cache), ""
             except (ValueError, OSError, IndexError, KeyError) as error:
                 self.emitter_cache[index] = None, str(error)
         return self.emitter_cache[index]
