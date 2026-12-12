@@ -12,7 +12,7 @@ Run from the repository root with its Python environment:
 
 | Group | Commands |
 | --- | --- |
-| `fsm` | `variables`, `callback-add`, `logic-set`, query/dump, node/Action/Condition/State edits, cloning, derivations, events. See the [detailed guide](fsm_cli.md) |
+| `fsm` | `variables`, `callback-add`, `callback-remove`, `logic-set`, `logic-not`, query/dump, node/Action/Condition/State edits, cloning, derivations, events. See the [detailed guide](fsm_cli.md) |
 | `motion` | `query`, `duplicate`, `bake`, `import-wilds`, `import-lmt`, `build` (native resource plan) |
 | `msg` | `compare`, `copy-text` for localized strings |
 | `mdf` | `query`, `compare`, `transfer` for named material parameters and texture bindings |
@@ -27,19 +27,25 @@ Run from the repository root with its Python environment:
 
 ## Visual editing from the CLI
 
-Use the Rise registry for these FSM commands. Bank 0 contains local variables. Banks 1 and above refer to base variables. `callback-add` joins a new condition to the expression. `logic-set` changes an existing AND or OR operator. Both default to the root. Pass `--node INDEX` to edit a nested node. Choose a `branch: true` node from `variables` for callback insertion. All uses of that Boolean output are routed through the new operator.
+Use the Rise registry for these FSM commands. Bank 0 contains local variables. Banks 1 and above refer to base variables. `callback-add` joins a new condition to the expression. `logic-set` changes an existing AND or OR operator. `logic-not` wraps a branch in NOT or removes the selected NOT. These commands default to the root. Pass `--node INDEX` to edit a nested node. Choose a `branch: true` node from `variables` for callback insertion. All uses of that Boolean output are routed through the new operator.
+
+`callback-remove` requires a callback node index. It removes a single child of a binary AND or OR, reconnects the remaining child and frees an unshared condition. Removing a sole callback clears the expression. Remove an enclosing NOT first. Use the returned node indices for the next command, since deletion can renumber nodes.
 
 ```powershell
 python -m tools fsm variables input.motfsm2.43 --bank 0 --json
 python -m tools fsm callback-add input.motfsm2.43 --variable Tree_A3AC5DB6_71966264 --condition snow.player.fsm.PlayerFsm2ConditionStick --join or -o added.motfsm2.43
 python -m tools fsm logic-set added.motfsm2.43 --variable Tree_A3AC5DB6_71966264 --operator and -o joined.motfsm2.43
+python -m tools fsm logic-not input.motfsm2.43 --variable Tree_A3AC5DB6_71966264 --node 1 -o inverted.motfsm2.43
+python -m tools fsm callback-remove added.motfsm2.43 --variable Tree_A3AC5DB6_71966264 --node 3 -o removed.motfsm2.43
 python -m tools efx sample input.efx.2818730 --entry 0 --frame 12.5 --seed 4 --json
 python -m tools efx render input.efx.2818730 --group "0:Slash_L" --frame 4 --game-dir "D:\Games\MonsterHunterRise" --renderer gpu -o preview.png --json
 python -m tools msg compare base.msg.539100710 --donor translated.msg.539100710 --language SimplifiedChinese --json
 python -m tools msg copy-text base.msg.539100710 --donor translated.msg.539100710 --language 13 -o result.msg.539100710
 ```
 
-EFX sampling uses the same particle approximation as Preview and reports unsupported channels. For a Rise hit preview, `efx render` accepts a named group or repeated `--entry` indices. It resolves UVS and TEX files from the project or game directory. Group reports list omitted layers. Explicit entry requests fail if a layer is unavailable. CPU rendering is the CLI default. GPU rendering requires desktop OpenGL 3.3.
+EFX sampling uses the same particle approximation as Preview and reports unsupported channels. For a Rise hit preview, `efx render` accepts a named group or repeated `--entry` indices. It resolves UVS, TEX, MESH and MDF2 files from the project or game directory. Group reports list omitted layers. Explicit entry requests fail if a layer is unavailable. CPU rendering is the CLI default. GPU rendering requires desktop OpenGL 3.3.
+
+For a strain ribbon attached to a bone, supply its position in emitter-local coordinates, for example `--anchor R_Weapon_00 1 0 0`. Repeat for additional bones. The preview uses a fixed anchor and does not track a live skeleton. Material previews use the primary texture or MDF base map, supported overrides and vertex animation atlases. Shader programs, random motion, scene depth and external behavior scripts can differ in game.
 
 MSG transfers match UUIDs by default. Use `--match name` for unique names. Repeat `--entry` or `--language` to narrow the transfer. Only shared entries and languages are copied. The target retains its sound IDs, attributes and entry order.
 
@@ -64,7 +70,7 @@ python -m tools rsz transfer target.user.2 --donor edit.user.2 --instance 1 --do
 python -m tools rsz compare target.user.2 --donor edit.user.2 --instance 1901 --field "_Param[0]" --donor-field "_Param[1]" --merge-objects --json
 ```
 
-Use `rsz query` to find the indices in your own files. Whole arrays replace the selection, including length. A copied object reference imports its reachable graph, preserving shared references inside the copy. Existing instances remain available to other users. Read `target_instance` in the output before chaining commands because insertion can move the target. Object imports require compatible registries and external userdata. Embedded userdata needs its own editor.
+Use `rsz query` to find the indices in your own files. Whole arrays replace the selection, including length. A copied object reference imports its reachable graph, preserving shared references inside the copy. Existing instances remain available to other references. Read `target_instance` in the output before chaining commands because insertion can move the target. Object imports require compatible registries. External userdata links retain their resource paths. Embedded userdata needs its own editor.
 
 Use `--merge-objects` to keep existing target references and reconcile matching fields by name, including across layouts. The merge follows existing links, checks sharing and pairs object arrays by position. Select individual elements when lengths differ. Review `skipped` for layout-specific fields and `conflicts` for edits made on both sides. Changes to a shared target object affect all its references.
 
