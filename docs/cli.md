@@ -12,16 +12,32 @@ Run from the repository root with its Python environment:
 
 | Group | Commands |
 | --- | --- |
-| `fsm` | Query/dump, node/Action/Condition/State edits, cloning, derivations, events; [detailed guide](fsm_cli.md) |
-| `motion` | `query`, `duplicate`, `bake`, `import-wilds`, `build` (native resource plan) |
+| `fsm` | `variables`, `callback-add`, `logic-set`, query/dump, node/Action/Condition/State edits, cloning, derivations, events. See the [detailed guide](fsm_cli.md) |
+| `motion` | `query`, `duplicate`, `bake`, `import-wilds`, `import-lmt`, `build` (native resource plan) |
+| `msg` | `compare`, `copy-text` for localized strings |
 | `audio` | `prepare`, `prepare-music` (jobs from an import IR), `build` (bound playback graph jobs) |
 | `clip` | `query`, `dump`, `layout`, `sequence-copy/delete`, `node-copy/delete`, `property-copy/delete`, `key-copy/delete`, `track-add`, `event-move`, `events-drop`, `effect-set`, `property-range`, `bool-window` |
 | `pfb` | `query`, `elements`, `element-add`, `element-edit` |
 | `rcol` | `query`, `request-add`, `request-edit` |
 | `rsz` | `query`, `scan`, `references`, `field-edit` for PFB/SCN/USER containers |
-| `efx` | `query`, `references`, `new`, `set`, `insert`, `copy`, `delete`, `move`, `replace`, `import`, `preset-export/import`, `parameter-value`, `material-value`, `curve-set/delete`, `expression-set/delete`, `sequence`, `uvs-edit`, `apply`, `batch`; RE Engine editing, World 711800 inspection |
+| `efx` | `query`, `sample`, `references`, `new`, `set`, `insert`, `copy`, `delete`, `move`, `replace`, `import`, `preset-export/import`, `parameter-value`, `material-value`, `curve-set/delete`, `expression-set/delete`, `sequence`, `uvs-edit`, `apply`, `batch`. RE Engine editing, World 711800 inspection |
 | `batch` | Chain editing commands against one candidate file |
 | `move` | `check`, `retime`: validate or retime an explicit MOTLIST/FSM/RCOL bundle |
+
+## Visual editing from the CLI
+
+Use the Rise registry for these FSM commands. Bank 0 contains local variables. Banks 1 and above refer to base variables. `callback-add` joins the current expression to a new Boolean condition. `logic-set` changes only an existing AND or OR root.
+
+```powershell
+python -m tools fsm variables input.motfsm2.43 --bank 0 --json
+python -m tools fsm callback-add input.motfsm2.43 --variable Tree_A3AC5DB6_71966264 --condition snow.player.fsm.PlayerFsm2ConditionStick --join or -o added.motfsm2.43
+python -m tools fsm logic-set added.motfsm2.43 --variable Tree_A3AC5DB6_71966264 --operator and -o joined.motfsm2.43
+python -m tools efx sample input.efx.2818730 --entry 0 --frame 12.5 --seed 4 --json
+python -m tools msg compare base.msg.539100710 --donor translated.msg.539100710 --language SimplifiedChinese --json
+python -m tools msg copy-text base.msg.539100710 --donor translated.msg.539100710 --language 13 -o result.msg.539100710
+```
+
+EFX sampling uses the same particle approximation as Preview and reports unsupported channels. MSG transfers match UUIDs by default. Use `--match name` for unique names. Repeat `--entry` or `--language` to narrow the transfer. Only shared entries and languages are copied. The target retains its sound IDs, attributes and entry order.
 
 Motion/CLIP and effect/attack recipes target MHR MOTLIST 528, MOT 495, CLIP 43,
 PFB 17, and RCOL 20. Wilds import reads MOTLIST 992/1296 and writes a Rise target.

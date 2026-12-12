@@ -152,6 +152,7 @@ class Motion:
     sync: list[SyncPoints] = field(default_factory=list)
     raw_sync: list[list[tuple[float, float]]] = field(default_factory=list)
     append: AppendData | None = None
+    aligned_master_size: bool = False
 
 
 @dataclass(eq=False, slots=True)

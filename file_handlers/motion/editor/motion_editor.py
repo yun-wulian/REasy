@@ -99,6 +99,10 @@ class MotionEditor(QWidget):
                        tool_button("import", self.tr("Replace the motion's keys with an action from a .blend"),
                                    self._import_blend)):
             row.addWidget(widget)
+        if isinstance(document.root, MotionList) and document.root.version == 528:
+            from .rise_tools import rise_menu
+            self.rise_tools = rise_menu(self)
+            row.addWidget(self.rise_tools)
         row.addStretch(1)
         layout.addWidget(bar)
         columns = QSplitter(Qt.Horizontal, self)

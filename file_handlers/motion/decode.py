@@ -147,6 +147,8 @@ class _MotReader(_Reader):
         motion = Motion(self.profile.version, self._string(h["name"]), h["end_frame"], h["loop_frame"],
                         h["raw_start_frame"], h["raw_end_frame"], h["fps"], h["attributes"], h["error_flags"],
                         h["joint_count"])
+        if motion.version == 495 and not self.standalone and h["master_size"]:
+            motion.aligned_master_size = h["master_size"] == h["skeleton"] and h["master_size"] % 16 == 0
         if h["skeleton"] and (self.standalone or not h["master_size"]):
             motion.skeleton = self._skeleton(h["skeleton"], h["joint_count"])
         if h["animation_count"]:

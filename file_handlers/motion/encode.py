@@ -147,6 +147,8 @@ class _MotWriter(_Writer):
             owner = motion.skeleton is not None or self.list_owner
         else:
             owner = motion.gpu is not None
+        if dependent and motion.aligned_master_size:
+            logical_end = self._pad(16)
         self._header(logical_end if self.rules.master_size and not owner else 0)
         return bytes(self.out)
 

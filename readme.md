@@ -41,7 +41,9 @@ The interface is available in English, Chinese, Russian and Spanish.
 
 The visual editor opens by default for MOTLIST .528 and .992 and for MOTFSM2 .43 with the Rise RSZ preset. Use the selector above the editor to switch to **Monster Hunter tools**. Switching transfers current edits and starts a new undo history. Save before switching to a read-only preview. The .1296 reader always uses the Wilds tools. Settings → Game → **Open Monster Hunter tools first for MOTLIST and Rise FSM** changes the initial choice.
 
-Rise camera intervals that match the keys follow edits in the visual timeline. Custom intervals stay independent. The EFX **Curves** dialog supports dragging keys and tangents, double-clicking to insert keys, and pressing F to fit the view.
+In a Rise .528 list, use **Rise** in the visual editor to bake local segments, import a Wilds .992 or .1296 motion, or bake Wilds or XX LMT segments. Select an embedded motion to replace it. Cross-game operations require the Rise player rig and a compatible idle template. Each operation creates one undo step. Rise camera intervals that match the keys follow edits in the visual timeline. Custom intervals stay independent.
+
+The EFX **Curves** dialog supports dragging keys and tangents, double-clicking to insert keys, and pressing F to fit the view. **Preview** opens a side panel that follows selection, edits and undo. The particle approximation samples emitter and particle position and scale curves. It does not reproduce game shaders.
 
 Select Blender in Settings to import or export actions. Motion-only workflows support Blender 4.5 and newer. Including meshes requires Blender 5.0 or newer for custom normals.
 
