@@ -1328,6 +1328,7 @@ class SdfShaderGraphEditor(QWidget):
         graph_layout.addWidget(graph_bar)
         graph_layout.addWidget(self.view, 1)
         splitter.addWidget(graph_page)
+        self._graph_panels = (palette_page, graph_page)
 
         self.inspector_tabs = QTabWidget()
         self.properties_scroll = QScrollArea()
@@ -2083,6 +2084,13 @@ class SdfShaderGraphEditor(QWidget):
         self._set_badge(self.tr("Custom HLSL · compile required"), "info")
 
     def set_source_page_visible(self, visible: bool) -> None:
+        if self._standalone_graph:
+            for panel in self._graph_panels:
+                panel.setVisible(not visible)
+            for page in (self.properties_scroll, self.validation_page):
+                self.inspector_tabs.setTabVisible(self.inspector_tabs.indexOf(page), not visible)
+            self.message.setVisible(not visible)
+            self.provenance_label.setVisible(not visible)
         index = self.inspector_tabs.indexOf(self._developer_source_page)
         if visible and index < 0:
             self.inspector_tabs.addTab(self._developer_source_page, self.tr("HLSL"))
@@ -2112,7 +2120,8 @@ class SdfShaderGraphEditor(QWidget):
             return
         self._set_source(generated.source, generated=True, metadata=generated)
         self._invalidate_compilation()
-        self.inspector_tabs.setCurrentWidget(self.properties_scroll)
+        if not self._standalone_graph:
+            self.inspector_tabs.setCurrentWidget(self.properties_scroll)
 
     def _generate_source(self):
         shader = self._program.shader(self._contract.stage) if self._program is not None else None

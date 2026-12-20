@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox,
     QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout,
-    QStackedWidget, QCompleter,
+    QStackedWidget, QCompleter, QLineEdit,
 )
 from PySide6.QtCore import Qt
 
@@ -23,7 +23,7 @@ lazy from .material_function import (
 )
 from .material_implementation import (
     MaterialProgramImplementation, group_implementation_routes, implementation_contract, implementation_execution,
-    implementation_routes,
+    implementation_routes, compile_implementation,
 )
 lazy from .surface_meaning import shader_bytes
 from .material_project import material_program_contract, material_program_routes
@@ -43,7 +43,8 @@ class MaterialImplementationDialog(QDialog):
         self.document = document
         self._source_name = Path(source_name).name if source_name else ""
         self._project_dir = project_dir
-        self._routes = material_program_routes(document, project)
+        self._source_only = project.source_material_model == "authored.hlsl"
+        self._routes = material_program_routes(document, None if self._source_only else project)
         self._active = None
         self._contract = None
         self._draft = None
@@ -105,6 +106,7 @@ class MaterialImplementationDialog(QDialog):
         self._buttons = {}
         for label, icon, callback in ((self.tr("Recover Editable Body"), "wand", self.recover),
                                       (self.tr("New Body"), "new_file", self.new_body),
+                                      (self.tr("New HLSL"), "new_file", self.new_hlsl),
                                       (self.tr("Import Function…"), "import", self.import_function),
                                       (self.tr("Extract Function…"), "export", self.extract_function),
                                       (self.tr("Expand Function"), "expand_all", self.expand_function),
@@ -117,11 +119,25 @@ class MaterialImplementationDialog(QDialog):
             actions.addWidget(button)
         actions.addStretch(1)
         self.hlsl = QCheckBox(self.tr("Write HLSL for this pass"))
-        self.hlsl.setToolTip(self.tr(
-            "Replace the HLSL this pass's graph generates with your own, starting from Generate from graph. The build "
-            "checks it against the pass's interface like a graph."))
+        self.hlsl.setToolTip(self.tr("Compile a complete shader with the selected pass's interface."))
         self.hlsl.toggled.connect(self._show_hlsl)
         actions.addWidget(self.hlsl)
+        root.addLayout(actions)
+        actions = QHBoxLayout()
+        self.water = QPushButton(self.tr("Rise Water HLSL Function…"))
+        self.water.setVisible(document.profile.shader_graph_profile.profile_id == "MHRISE")
+        self.water.clicked.connect(self.edit_water)
+        actions.addWidget(self.water)
+        self.entry = QLineEdit("main")
+        self.entry.setPlaceholderText(self.tr("Entry point"))
+        self.entry.setMaximumWidth(180)
+        self.entry.textEdited.connect(self._changed)
+        self.check_source = QPushButton(self.tr("Check HLSL"))
+        self.check_source.clicked.connect(self.check_hlsl)
+        actions.addStretch(1)
+        actions.addWidget(QLabel(self.tr("Entry point")))
+        actions.addWidget(self.entry)
+        actions.addWidget(self.check_source)
         root.addLayout(actions)
         self.editor = SdfShaderGraphEditor(self)
         self.editor.graph_changed.connect(self._changed)
@@ -137,8 +153,14 @@ class MaterialImplementationDialog(QDialog):
         self.status = QLabel()
         self.status.setWordWrap(True)
         root.addWidget(self.status)
+        self.only_hlsl = QCheckBox(self.tr("Build only HLSL overrides and discard the material graph"))
+        self.only_hlsl.setChecked(self._source_only)
+        self.only_hlsl.setEnabled(project.domain != "implementation")
+        root.addWidget(self.only_hlsl)
         self.detach = QCheckBox(self.tr("Remove the imported master (requires authored bodies for every route)"))
-        self.detach.setChecked(project.domain == "implementation")
+        self.detach.setChecked(project.domain == "implementation" and not self._source_only)
+        self.detach.setEnabled(not self._source_only)
+        self.only_hlsl.toggled.connect(self.detach.setDisabled)
         root.addWidget(self.detach)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         self.buttons.accepted.connect(self.accept)
@@ -179,9 +201,11 @@ class MaterialImplementationDialog(QDialog):
         kept = self._without_active_routes()
         target, index, role = self._active
         label = f"{self.document.sdf.targets[target].programs[index].name} · {role}"
-        source = self.editor.source_text() if self.hlsl.isChecked() and not self.editor.source_is_generated() else ""
+        full = self.hlsl.isChecked() and (not self.editor.source_is_generated() or self.entry.text().strip() != "main")
+        source = self.editor.source_text() if full else ""
         kept.append(MaterialProgramImplementation(label, self._groups[self._active],
-            self._contract, deepcopy(self.editor.graph), source))
+            self._contract, deepcopy(self.editor.graph), source, "hlsl" if full else "graph",
+            self.entry.text().strip() if full else "main"))
         self.project.implementations = kept
         self._draft = None
 
@@ -194,13 +218,23 @@ class MaterialImplementationDialog(QDialog):
         return kept
 
     def _activate(self, *_args):
-        self._store_draft()
+        try:
+            self._store_draft()
+        except ShaderGraphError as exc:
+            self.routes.blockSignals(True)
+            self.routes.setCurrentIndex(find_combo_data(self.routes, self._active))
+            self.routes.blockSignals(False)
+            show_status(self.status, str(exc), "danger")
+            return
         self._active = self.routes.currentData()
         self._contract = None
         self.editor.setEnabled(False)
         self.editor.scene.set_graph(None, None)
         self.pages.setCurrentWidget(self.empty)
-        self.empty.setText(self.tr("No graph loaded. Recover the shader or create a new body to edit it."))
+        self.empty.setText(self.tr("Recover the shader, create a graph or start with New HLSL."))
+        self.hlsl.setEnabled(False)
+        self.entry.setEnabled(False)
+        self.check_source.setEnabled(False)
         for button in self._buttons.values():
             button.setEnabled(False)
         if self._active is None:
@@ -213,7 +247,8 @@ class MaterialImplementationDialog(QDialog):
                 self._contract = implementation_contract(self._contract, shader_bytes(shader))
             existing = implementation_routes(self.project).get(self._active)
             self.hlsl.blockSignals(True)
-            self.hlsl.setChecked(existing is not None and bool(existing.source))
+            self.hlsl.setChecked(existing is not None and existing.mode == "hlsl")
+            self.entry.setText(existing.entry_point if existing else "main")
             self.hlsl.blockSignals(False)
             if existing is None:
                 show_status(self.status, self.tr("Using the original shader."))
@@ -223,12 +258,12 @@ class MaterialImplementationDialog(QDialog):
                                       early_depth_stencil=self._early_depth(shader))
                 self.pages.setCurrentWidget(self.editor)
                 show_status(self.status, self.tr("This graph replaces the original shader."))
-                self.editor.set_source_text(existing.source, generated=not existing.source)
-                if existing.source:
+                self.editor.set_source_text(existing.source, generated=existing.mode != "hlsl")
+                if existing.mode == "hlsl":
                     show_status(self.status, self.tr("This pass's HLSL replaces the original shader."))
             self.editor.set_source_page_visible(self.hlsl.isChecked())
             self._draft = None
-            for name in ("recover", "new_body"):
+            for name in ("recover", "new_body", "new_hlsl"):
                 self._buttons[name].setEnabled(self._contract.stage in SHADER_GRAPH_STAGES and shader.binary_format in {"dxbc-container", "spirv-module"})
             self._body_actions(existing is not None)
         except ValueError as exc:
@@ -237,9 +272,11 @@ class MaterialImplementationDialog(QDialog):
 
     def _body_actions(self, enabled):
         for name in ("import_function", "extract_function", "expand_function"):
-            self._buttons[name].setEnabled(enabled)
-        self._buttons["restore"].setEnabled(enabled and self.project.domain != "implementation")
+            self._buttons[name].setEnabled(enabled and not self.hlsl.isChecked())
+        self._buttons["restore"].setEnabled(enabled and (self._source_only or self.project.domain != "implementation"))
         self.hlsl.setEnabled(enabled)
+        self.entry.setEnabled(enabled and self.hlsl.isChecked())
+        self.check_source.setEnabled(enabled and self.hlsl.isChecked())
 
     @staticmethod
     def _early_depth(shader) -> bool:
@@ -247,12 +284,75 @@ class MaterialImplementationDialog(QDialog):
 
     def _show_hlsl(self, shown: bool) -> None:
         self.editor.set_source_page_visible(shown)
-        if shown and not self.editor.source_text():
+        self._body_actions(True)
+        if shown and self.editor.source_is_generated() and not self.editor.source_text():
             try:
                 self.editor.set_source_text(self.editor.generated_source_text(), generated=True)
             except ShaderGraphError as exc:
                 show_status(self.status, str(exc), "danger")
         self._changed()
+
+    def new_hlsl(self):
+        if self._contract is None:
+            return
+        if self.editor.isEnabled() and QMessageBox.question(self, self.tr("New HLSL"),
+                self.tr("Replace this group's current body?")) != QMessageBox.StandardButton.Yes:
+            return
+        from .hlsl_authoring import pixel_source
+        try:
+            target, index, role = self._active
+            shader = self.document.sdf.targets[target].programs[index].shader(role)
+            source = pixel_source(self._contract, early_depth_stencil=self._early_depth(shader)) if role == "pixel" else ""
+            self._set_body(new_shader_graph(self._contract))
+            self.editor.set_source_text(source, generated=False)
+            self.hlsl.setChecked(True)
+            self.editor.source_editor.setFocus()
+            show_status(self.status, self.tr("Enter a complete {target} shader or open an HLSL file.").format(
+                target=self._contract.target))
+        except ValueError as exc:
+            show_status(self.status, str(exc), "danger")
+
+    def check_hlsl(self):
+        try:
+            self._store_draft()
+            item = implementation_routes(self.project)[self._active]
+            self._check_source(item)
+            show_status(self.status, self.tr("Compiled and verified the shader interface."), "success")
+        except ValueError as exc:
+            show_status(self.status, str(exc), "danger")
+
+    def _check_source(self, item):
+        from file_handlers.sdf.shader_graph import validate_shader_contract
+        checked = set()
+        for target, index, role in item.routes:
+            shader = self.document.sdf.targets[target].programs[index].shader(role)
+            code = shader_bytes(shader)
+            contract = material_program_contract(self.document, target, index, role, allow_unreflected_material_fields=True)
+            item.renderer_contract(implementation_contract(contract, code))
+            execution = implementation_execution(code)
+            key = shader.binary_format, execution
+            if key in checked:
+                continue
+            generated = item.generate(item.contract, early_depth_stencil=execution.early_depth_stencil,
+                                      source_profile=self.project.source_profile)
+            compiled = compile_implementation(generated, item.contract, shader.binary_format)
+            if implementation_execution(compiled.bytecode) != execution:
+                raise ShaderGraphError("The replacement changed shader execution requirements.")
+            report = validate_shader_contract(item.contract, compiled.semantic_contract)
+            if not report.compatible:
+                raise ShaderGraphError("\n".join(issue.message for issue in report.errors))
+            checked.add(key)
+
+    def edit_water(self):
+        from .water_editor import WaterFunctionDialog
+        try:
+            dialog = WaterFunctionDialog(self.project, self.document, self)
+        except ValueError as exc:
+            show_status(self.status, str(exc), "danger")
+            return
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.project = dialog.project
+            super().accept()
 
     def _changed(self):
         if self._contract is not None:
@@ -263,6 +363,7 @@ class MaterialImplementationDialog(QDialog):
         self.editor.set_graph(graph, self._contract, early_depth_stencil=self._early_depth(
             self.document.sdf.targets[target].programs[index].shader(role)))
         self.editor.set_source_text("", generated=True)
+        self.entry.setText("main")
         self.hlsl.setChecked(False)
         self.pages.setCurrentWidget(self.editor)
         self._body_actions(True)
@@ -303,7 +404,7 @@ class MaterialImplementationDialog(QDialog):
             self._set_body(new_shader_graph(self._contract))
 
     def restore(self):
-        if self._active is None or self.project.domain == "implementation":
+        if self._active is None or (self.project.domain == "implementation" and not self._source_only):
             return
         self.project.implementations = self._without_active_routes()
         self._draft = None
@@ -357,7 +458,12 @@ class MaterialImplementationDialog(QDialog):
                 errors = [d.message for d in item.diagnostics(source_profile=self.project.source_profile) if d.severity == "error"]
                 if errors:
                     raise ShaderGraphError("\n".join(errors))
-            if self.detach.isChecked():
+                if item.mode == "hlsl":
+                    self._check_source(item)
+            if self.only_hlsl.isChecked():
+                from .hlsl_authoring import source_project
+                self.project = source_project(self.document, self.project)
+            elif self.detach.isChecked():
                 if set(by_route) != set(self._routes):
                     raise ShaderGraphError("The imported master cannot be removed until every required renderer route has an authored body.")
                 self.project.graph = ShaderGraph("material", "")
@@ -367,7 +473,7 @@ class MaterialImplementationDialog(QDialog):
                 self.project._prepare_semantics = None
             elif self.project.domain == "implementation":
                 raise ShaderGraphError("This project has no imported master to restore. Reopen the original MMTR to use its body.")
-        except ShaderGraphError as exc:
+        except ValueError as exc:
             show_status(self.status, str(exc), "danger")
             return
         super().accept()

@@ -14,7 +14,8 @@ lazy from file_handlers.sdf.models import STAGE_KEYS
 lazy from file_handlers.sdf.shader_contract_storage import contract_from_storage, contract_to_storage
 lazy from file_handlers.sdf.shader_stage_execution import ShaderPrimitiveExecution, ShaderMeshExecution
 lazy from file_handlers.sdf.shader_graph import (
-    ShaderContract, ShaderGraph, ShaderGraphError, generate_graph_hlsl, validate_graph, validate_shader_contract,
+    GeneratedShaderSource, ShaderContract, ShaderGraph, ShaderGraphDiagnostic, ShaderGraphError,
+    generate_graph_hlsl, validate_graph, validate_shader_contract,
 )
 lazy from file_handlers.sdf import dxc
 lazy from file_handlers.sdf.spirv_contract import spirv_shader_contract
@@ -60,6 +61,8 @@ class MaterialProgramImplementation:
     contract: ShaderContract
     graph: ShaderGraph
     source: str = ""
+    mode: str = ""
+    entry_point: str = "main"
 
     def __post_init__(self):
         if not isinstance(self.name, str) or not self.name.strip() or len(self.name) > 256:
@@ -77,6 +80,14 @@ class MaterialProgramImplementation:
             raise ShaderGraphError("The implementation graph has a different stage from its renderer ABI.")
         if not isinstance(self.source, str) or len(self.source.encode("utf-8")) > 4 * 1024 * 1024:
             raise ShaderGraphError("An implementation's HLSL is invalid or larger than 4 MiB.")
+        if self.mode == "":
+            self.mode = "hlsl" if self.source else "graph"
+        if self.mode not in ("graph", "hlsl", "function") or (self.mode != "hlsl" and self.source):
+            raise ShaderGraphError("Invalid shader implementation mode.")
+        if not isinstance(self.entry_point, str) or not re.fullmatch(r"[A-Za-z_]\w*", self.entry_point, re.ASCII):
+            raise ShaderGraphError("Invalid HLSL entry point.")
+        if self.mode != "hlsl" and self.entry_point != "main":
+            raise ShaderGraphError("Only full HLSL can specify a custom entry point.")
 
     @property
     def content_hash(self):
@@ -85,20 +96,28 @@ class MaterialProgramImplementation:
     def to_dict(self):
         return {"name": self.name, "routes": [list(row) for row in self.routes],
             "contract": contract_to_storage(self.contract), "graph": self.graph.to_dict(),
-            **({"source": self.source} if self.source else {})}
+            **({"mode": self.mode} if self.mode != "graph" else {}),
+            **({"entry_point": self.entry_point, "source": self.source}
+               if self.mode == "hlsl" else {})}
 
     @classmethod
     def from_dict(cls, value):
-        if not isinstance(value, dict) or set(value) - {"source"} != {"name", "routes", "contract", "graph"}:
+        if not isinstance(value, dict) or set(value) - {"source", "mode", "entry_point"} != {"name", "routes", "contract", "graph"}:
             raise ShaderGraphError("Invalid material implementation.")
         routes = value["routes"]
         if not isinstance(routes, list) or len(routes) > 65536 or any(not isinstance(row, list) or len(row) != 3 for row in routes):
             raise ShaderGraphError("Invalid material implementation routes.")
         return cls(value["name"], tuple(tuple(row) for row in routes),
             contract_from_storage(value["contract"], source_sha256=""), ShaderGraph.from_dict(value["graph"]),
-            value.get("source", ""))
+            value.get("source", ""), value.get("mode", ""), value.get("entry_point", "main"))
 
     def diagnostics(self, *, source_profile=None):
+        if self.mode == "function":
+            return ()
+        if self.mode == "hlsl":
+            if not self.source.strip():
+                return (ShaderGraphDiagnostic("error", "hlsl", "Enter a complete HLSL shader."),)
+            return ()
         return validate_graph(compilation_graph(self.graph, source_profile=source_profile), self.contract)
 
     def renderer_contract(self, native):
@@ -109,12 +128,20 @@ class MaterialProgramImplementation:
         _check_interpolation(self.contract, native)
         return self.contract
 
-    def generate(self, contract, *, early_depth_stencil=False, source_profile=None):
+    def generate(self, contract, *, early_depth_stencil=False, source_profile=None, hlsl_function=None):
         if contract.fingerprint != self.contract.fingerprint:
             raise ShaderGraphError("The renderer ABI changed. Rebind this implementation explicitly before building.")
-        generated = generate_implementation_source(self, contract, early_depth_stencil=early_depth_stencil,
+        if self.mode == "function":
+            if hlsl_function is None:
+                raise ShaderGraphError("Missing HLSL function.")
+            source = hlsl_function.generate(contract, early_depth_stencil=early_depth_stencil)
+            return GeneratedShaderSource(source, "main", contract.target)
+        if self.mode == "hlsl":
+            if not self.source.strip():
+                raise ShaderGraphError("Enter a complete HLSL shader.")
+            return GeneratedShaderSource(self.source, self.entry_point, contract.target)
+        return generate_implementation_source(self, contract, early_depth_stencil=early_depth_stencil,
             source_profile=source_profile, generator=generate_graph_hlsl, graph_builder=compilation_graph)
-        return replace(generated, source=self.source) if self.source else generated
 
     def _bind_material_interface_for_compilation(self, source, target, project, profile):
         if source.fingerprint != self.contract.fingerprint:
@@ -123,6 +150,8 @@ class MaterialProgramImplementation:
             structured_buffers=source.structured_buffers, resources=source.resources)
         if structural.fingerprint != source.fingerprint:
             raise ShaderGraphError("A material interface edit changed the renderer execution interface.")
+        if self.mode == "hlsl":
+            return replace(self, contract=target)
         logical = profile.logical_parameter_name
         definitions = {str(item.source_name or item.name): item.name for item in project.parameters}
         graph = compiler_graph_copy(self.graph)

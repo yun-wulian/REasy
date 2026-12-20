@@ -544,8 +544,10 @@ class MmtrMaterialEditor(QWidget):
                     self._project = MmtrMaterialProject.from_json(
                         existing_sidecar.read_text(encoding="utf-8")
                     )
+                    if self._project.fixed_hlsl_layout:
+                        material_program_routes(document, self._project)
                     self._project_path = str(existing_sidecar)
-                except (OSError, UnicodeError, MaterialProjectError) as exc:
+                except (OSError, UnicodeError, MaterialProjectError, ShaderGraphError) as exc:
                     unreadable_sidecar = self.tr(
                         "The material project {path} could not be read: {error} A new one was started; saving the "
                         "MMTR replaces that file."
@@ -2178,14 +2180,18 @@ class MmtrMaterialEditor(QWidget):
             self._show_message(self.tr("Native Shader Overrides are not available for shader-LOD families. The "
                                        "material graph can still be edited."))
             return
-        from .implementation_editor import MaterialImplementationDialog
-        dialog = MaterialImplementationDialog(
-            self._project,
-            self._document,
-            self,
-            source_name=self.source_path,
-            project_dir=self.project_dir,
-        )
+        if self._project.hlsl_function is not None:
+            from .water_editor import WaterFunctionDialog
+            try:
+                dialog = WaterFunctionDialog(self._project, self._document, self)
+            except ValueError as exc:
+                self._show_message(str(exc))
+                return
+        else:
+            from .implementation_editor import MaterialImplementationDialog
+            dialog = MaterialImplementationDialog(
+                self._project, self._document, self, source_name=self.source_path, project_dir=self.project_dir,
+            )
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._project = dialog.project
             self._refresh_document_contract()
@@ -2460,6 +2466,8 @@ class MmtrMaterialEditor(QWidget):
         try:
             raw = Path(filename).read_bytes()
             project = MmtrMaterialProject.from_json(raw.decode("utf-8"))
+            if project.fixed_hlsl_layout:
+                material_program_routes(self._document, project)
             self._upgrade_loaded_project(project)
         except (OSError, UnicodeError, MaterialProjectError, ShaderGraphError) as exc:
             QMessageBox.critical(self, self.tr("Material open failed"), str(exc))

@@ -37,6 +37,7 @@ from file_handlers.sdf.shader_graph import (
 )
 
 lazy from .pass_purpose import pass_purpose, purpose_title
+lazy from .rise_water import RiseWaterFunction
 lazy from .pipeline_settings import PipelineSettingError, apply_pipeline_states, validate_pipeline_states
 lazy from .material_function import (
     MaterialFunctionError,
@@ -379,6 +380,15 @@ class MmtrMaterialProject:
     _prepare_semantics: Callable[[MmtrMaterialProject], None] | None = field(
         default=None, repr=False, compare=False,
     )
+    hlsl_function: RiseWaterFunction | None = None
+
+    @property
+    def fixed_hlsl_layout(self) -> bool:
+        return self.hlsl_function is not None or self.source_material_model == "authored.hlsl"
+
+    def hlsl_build_inputs(self):
+        bodies = tuple(item.content_hash for item in self.implementations if item.mode != "graph")
+        return (self.hlsl_function, bodies) if bodies else ()
 
     def prepare_semantics(self) -> None:
         if self.domain == "implementation":
@@ -412,6 +422,7 @@ class MmtrMaterialProject:
             "implementations": [item.to_dict() for item in self.implementations],
             "renderer_template_routes": [list(row) for row in self.renderer_template_routes],
             "pipeline_states": self.pipeline_states,
+            **({"hlsl_function": self.hlsl_function.to_dict()} if self.hlsl_function is not None else {}),
         }
 
     def to_json(self) -> str:
@@ -480,6 +491,7 @@ class MmtrMaterialProject:
                 implementations=implementations,
                 renderer_template_routes=[tuple(row) for row in template_routes],
                 pipeline_states={str(key): item for key, item in pipeline_states.items()},
+                hlsl_function=RiseWaterFunction.from_dict(value["hlsl_function"]) if "hlsl_function" in value else None,
             )
             errors = [item.message for item in validate_material_project(project) if item.severity == "error"]
             if errors:
@@ -887,7 +899,14 @@ def validate_material_project(
     try:
         implementation_routes(project)
         for implementation in project.implementations:
+            if (implementation.mode == "function") != (project.hlsl_function is not None):
+                raise ShaderGraphError("HLSL function bindings do not match the material project.")
             issues.extend(implementation.diagnostics(source_profile=project.source_profile))
+        if project.hlsl_function is not None and project.domain != "implementation":
+            raise ShaderGraphError("An HLSL function needs explicit template routes.")
+        if project.source_material_model == "authored.hlsl" and (
+                project.domain != "implementation" or any(item.mode != "hlsl" for item in project.implementations)):
+            raise ShaderGraphError("An HLSL-only project needs explicit full-source implementations.")
     except ShaderGraphError as exc:
         issues.append(ShaderGraphDiagnostic("error", "implementation", str(exc)))
     if project.domain == "implementation":
@@ -1132,6 +1151,7 @@ class MmtrMaterialBuild:
     family_builds: tuple["MmtrMaterialBuild", ...] = ()
     pipeline_states: Mapping[str, Mapping] = field(default_factory=dict)
     fallbacks: tuple[tuple[tuple[int, int, str], tuple[tuple[str, tuple[str, ...]], ...]], ...] = ()
+    hlsl_inputs: tuple = ()
 
 
 def material_parameter_abi(interface, layout: MaterialBufferLayout):
@@ -2020,6 +2040,9 @@ def _build_prepared_material_project(project: MmtrMaterialProject, document) -> 
             raise MaterialBuildError(str(exc)) from exc
     try:
         targets = material_program_routes(document, project)
+        if project.hlsl_function is not None:
+            from .rise_water import validate_water_project
+            validate_water_project(document, project)
     except ShaderGraphError as exc:
         raise MaterialBuildError(
             "This material project does not match the selected master material.",
@@ -2108,11 +2131,14 @@ def _build_prepared_material_project(project: MmtrMaterialProject, document) -> 
                         # A body reads only its template's resources; added material textures would become new bindings.
                         adjusted, candidate_layout = _augmented_contract(project, base_contract, profile, document,
                                                                          shader_role, augment_textures=False)
-                        rebound = authored._bind_material_interface_for_compilation(base_contract, adjusted, project,
-                                                                                    profile)
+                        if project.fixed_hlsl_layout:
+                            rebound = authored
+                        else:
+                            rebound = authored._bind_material_interface_for_compilation(base_contract, adjusted, project,
+                                                                                        profile)
                         adjusted = rebound.contract
                         generated = rebound.generate(adjusted, early_depth_stencil=execution.early_depth_stencil,
-                                                     source_profile=project.source_profile)
+                                                     source_profile=project.source_profile, hlsl_function=project.hlsl_function)
                         recovered_product = (generated, adjusted, candidate_layout, semantic_key)
                     else:
                         recovered_product = profile.generate_recovered_material_shader_source(
@@ -2335,6 +2361,19 @@ def _build_prepared_material_project(project: MmtrMaterialProject, document) -> 
         raise preparation_error
     if layout is None:
         raise MaterialBuildError("No material build products were generated.")
+    if project.fixed_hlsl_layout:
+        if not layout.byte_size and document.material_interface.parameters:
+            # A selection can consist entirely of byte-addressed instance passes.
+            for route in material_program_routes(document):
+                try:
+                    native = material_program_contract(document, *route, allow_unreflected_material_fields=True)
+                except (SdfContractError, ShaderGraphError) as exc:
+                    raise MaterialBuildError(f"Cannot verify the reference material layout on {route}: {exc}") from exc
+                if native.buffer(profile.user_buffer_name):
+                    _, layout = _augmented_contract(project, native, profile, document, route[2], augment_textures=False)
+                    break
+        if document.material_interface.parameters and not material_interface_matches_layout(document, layout):
+            raise MaterialBuildError("HLSL overrides must keep the native material parameter layout.")
     if not layout.variables:
         shipped = {str(item.name) for item in document.material_interface.parameters}
         stranded = [item.name for item in project.parameters
@@ -2366,6 +2405,7 @@ def _build_prepared_material_project(project: MmtrMaterialProject, document) -> 
             )
         ),
         compiled_contracts=len(cache),
+        hlsl_inputs=project.hlsl_build_inputs(),
         source_descriptor_layout=descriptor_layouts[0],
         descriptor_layout=descriptor_layouts[1],
         pipeline_states=project.pipeline_states,

@@ -342,6 +342,8 @@ def _texture_contract_errors(material, document, descriptor_layout, compiled_awa
 
 
 def _rebuild_variant_member(document, build, project, path):
+    if build.hlsl_inputs != project.hlsl_build_inputs():
+        raise MaterialVariantError("The HLSL has changed. Compile again before creating a variant.")
     coverage = material_authoring_coverage(document, project)
     keys = {(int(item.target_index), int(item.program_index), item.stage) for item in build.replacements}
     if not coverage.complete or keys != set(material_program_routes(document, project)):
@@ -432,6 +434,7 @@ def create_material_variant_artifacts(
     texture_results: list[MaterialTextureSyncResult] = []
     names: list[str] = []
     compiled_away = _compiled_away_textures(build)
+    texture_layouts = {}
     for index in selected:
         material = mdf.materials[index]
         if material.shader_lod_redirects and family is None:
@@ -441,13 +444,26 @@ def create_material_variant_artifacts(
         if build.source_descriptor_layout is not None:
             if MaterialDescriptorLayout.from_material(material) != build.source_descriptor_layout:
                 raise MaterialVariantError("The selected MDF has a different bindless descriptor/LOD layout than the source shader ABI.")
+        if project.fixed_hlsl_layout:
+            errors = parameter_layout_errors(material, build.buffer_layout)
+            if project.hlsl_function is not None:
+                errors += texture_layout_errors(material, build.texture_layout)
+            if errors:
+                raise MaterialVariantError(f"MDF material {material.header.mat_name!r} does not match the HLSL template: "
+                                           + "; ".join(errors))
         material.header.mmtr_path = resource_path
         results.append(
             synchronize_material_parameters(material, build.buffer_layout)
         )
-        texture_results.append(
-            synchronize_material_textures(material, build.texture_layout)
-        )
+        slots = build.texture_layout
+        if not slots and not build.source_texture_names and any(item.mode == "hlsl" for item in project.implementations):
+            # Some profiles expose no editable textures. Keep the MDF's native slots and validate
+            # each one against the rebuilt master below.
+            from .material_project import MaterialTextureSlot
+            slots = tuple(MaterialTextureSlot(t.tex_type, t.tex_type, None, source_name=t.tex_type)
+                          for t in material.textures)
+        texture_layouts[index] = slots
+        texture_results.append(synchronize_material_textures(material, slots))
         if build.descriptor_layout is not None:
             material.shader_lod_redirects = [(list(t), list(b)) for t, b in build.descriptor_layout.shader_lod_redirects]
         texture_errors = _texture_contract_errors(material, rebuilt_document, build.descriptor_layout, compiled_away)
@@ -457,7 +473,7 @@ def create_material_variant_artifacts(
                 f"by this MMTR: {', '.join(texture_errors)}."
             )
         layout_errors = parameter_layout_errors(material, build.buffer_layout)
-        layout_errors += texture_layout_errors(material, build.texture_layout)
+        layout_errors += texture_layout_errors(material, slots)
         if layout_errors:
             raise MaterialVariantError(
                 f"MDF material {material.header.mat_name!r} could not be synchronized: "
@@ -474,7 +490,7 @@ def create_material_variant_artifacts(
     for index in selected:
         material = reparsed_mdf.materials[index]
         errors = parameter_layout_errors(material, build.buffer_layout)
-        errors += texture_layout_errors(material, build.texture_layout)
+        errors += texture_layout_errors(material, texture_layouts[index])
         if build.descriptor_layout is not None:
             if MaterialDescriptorLayout.from_material(material) != build.descriptor_layout:
                 errors += ("The saved MDF does not reproduce the compiled bindless descriptor layout.",)
