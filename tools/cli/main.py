@@ -82,7 +82,7 @@ def build_parser():
             if domain == 'rcol':
                 sub.set_defaults(extra_inputs=lambda args: (args.registry,))
             elif domain == 'pfb':
-                sub.set_defaults(extra_inputs=lambda args: (MHR_REGISTRY,))
+                sub.set_defaults(extra_inputs=lambda args: (MHR_REGISTRY, getattr(args, 'donor', None)))
             for action in sub._actions:
                 if action.type is int:
                     action.type = integer
@@ -99,6 +99,8 @@ def build_parser():
                     sub.add_argument('--other', required=True, type=Path)
                 sub.set_defaults(inspect=motion.inspect)
             if domain == 'motion':
+                sub = read_parser(commands, 'joint-graph', 'Inspect a Wilds JEXG v6 graph and resolve joint offsets')
+                motion.configure_joint_graph(sub)
                 from .formats import motion_batch
                 motion_batch.configure(commands)
                 from .formats import motion_bake
@@ -109,12 +111,16 @@ def build_parser():
                 motion.configure_duplicate(sub)
                 sub.set_defaults(run=motion.duplicate)
                 from .formats import wilds_import
+                sub = mutation_parser(commands, 'convert-weapon', 'Bake Wilds local joint tracks for a matching Rise weapon mesh')
+                wilds_import.configure_weapon(sub)
                 for command, title in (('import-wilds', 'Wilds'), ('import-lmt', 'XX LMT')):
                     sub = mutation_parser(commands, command, f'Import selected {title} animations into a Rise motion list')
                     wilds_import.configure(sub)
                     sub.set_defaults(run=wilds_import.run,
                                      extra_inputs=lambda args: (args.donor, args.hold_template, args.skeleton))
             else:
+                from .formats.clip import cues
+                cues.register(commands)
                 for name in ('dump', 'layout'):
                     sub = read_parser(commands, name, 'Inspect CLIP trees' if name == 'dump' else 'Inspect sequence byte layout')
                     motion.configure_query(sub)

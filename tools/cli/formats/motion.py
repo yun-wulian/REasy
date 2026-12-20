@@ -1,9 +1,38 @@
 """Motion catalog/CLIP inspection and native slot duplication."""
+from pathlib import Path
 from file_handlers.motion.inspection import describe_motion_list
 from file_handlers.motion.mhr.codec import MHR_MOTION_FORMAT_CODEC as RISE
 from file_handlers.motion.mhr.editing import duplicate_slot, next_motion_id
 from tools.cli.runtime import integer
 from tools.cli.runtime import EditResult
+
+
+def configure_joint_graph(parser):
+    from tools.cli.runtime import MHR_REGISTRY
+    parser.add_argument('--registry', type=Path, default=MHR_REGISTRY.with_name('rszmhwilds.json'))
+    parser.add_argument('--mesh', type=Path, help='Wilds or converted Rise MESH for joint name resolution')
+    parser.add_argument('--mesh-stream', type=Path, help='streaming buffer for a split Wilds mesh')
+    parser.set_defaults(inspect=joint_graph)
+
+
+def joint_graph(args):
+    from file_handlers.mesh.mesh_file import MeshFile
+    from file_handlers.motion.wilds.joint_graph import position_drivers, read_joint_graph
+    from utils.type_registry import TypeRegistry
+    if args.mesh_stream and not args.mesh:
+        raise ValueError('--mesh-stream requires --mesh')
+    graph = read_joint_graph(args.source.read_bytes(), TypeRegistry(str(args.registry)))
+    names = []
+    if args.mesh:
+        version = integer(args.mesh.suffix[1:])
+        game = {241111606: 'MHWilds', 2109148288: 'MHRise'}.get(version)
+        if not game:
+            raise ValueError('Expected a Wilds .mesh.241111606 or Rise .mesh.2109148288')
+        mesh = MeshFile()
+        mesh.read(args.mesh.read_bytes(), file_version=version, game=game,
+                  streaming_data=args.mesh_stream.read_bytes() if args.mesh_stream else None)
+        names = [mesh.names[i] for i in mesh.bone_indices]
+    return {**graph, 'positions': position_drivers(graph, names)}
 
 
 def configure_query(parser):

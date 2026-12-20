@@ -15,11 +15,11 @@ Run from the repository root with its Python environment:
 | `discover`, `search`, `inspect` | Browse domains, search command and field names, identify an input file |
 | `capabilities`, `schema` | Handler coverage, arguments, field metadata and example argv |
 | `fsm` | Query/dump, transitions, validation, `variables`, `callback-add`, `callback-remove`, `logic-set`, `logic-not`, node/Action/Condition/State edits, cloning, derivations, events. See the [detailed guide](fsm_cli.md) |
-| `motion` | `query`, `tracks`, `track-edit`, `validate`, `diff`, `duplicate`, `bake`, `import-wilds`, `import-lmt`, `build` |
+| `motion` | `query`, `tracks`, `track-edit`, `validate`, `diff`, `duplicate`, `bake`, `import-wilds`, `import-lmt`, `convert-weapon`, `joint-graph`, `build` |
 | `motbank`, `mcambank` | Motion and camera bank entries and paths |
 | `timeline` | Standalone CLIP, TML and UCurve tracks, nodes, properties, keys and references |
-| `audio` | `prepare`, `prepare-music` (jobs from an import IR), `build` (bound playback graph jobs) |
-| `clip` | Embedded CLIP inspection, validation, sequence/node/property/key copy, edit and delete, speed points, tracks, events, property ranges and Boolean windows |
+| `audio` | `prepare`, `prepare-music` (jobs from an import IR), `build` (bound playback graph jobs), `add-one-shots` |
+| `clip` | Embedded CLIP inspection, validation, sequence/node/property/key copy, edit and delete, speed points, tracks, events, `cues`, `add-cues`, property ranges and Boolean windows |
 | `pfb` | `query`, `elements`, `element-add`, `element-edit`, `import-wilds` |
 | `rcol` | Requests, shape groups, geometry, typed userdata, ignore tags and generated joints |
 | `rsz` | Typed fields, arrays, references, object graphs, dependencies, validation, `compare` and `transfer` for PFB, SCN, USER and bare RSZ including WCC |
@@ -229,6 +229,75 @@ For embedded sequences choose `--scope motion` or `--scope override`. Use `clip 
 category, duration and track metadata, `node-edit` for names, `property-edit` for timing and flags,
 `key-edit` for typed values and interpolation, and `speed-edit` for speed points. Use `--terminal`
 to target a property's active last key. Curve edits require an existing curve of the same dimension.
+
+### Wilds weapon joints
+
+```powershell
+& $py -m tools motion joint-graph blade.jntexprgraph.6 --mesh blade.mesh.2109148288 --json
+& $py -m tools motion convert-weapon blade.motlist.992 --mesh blade.mesh.2109148288 --motion 1:101 -o out/blade.motlist.528 --dry-run --json
+```
+
+`joint-graph` reads single-layer JEXG v6 scalar graphs. It reports node order, pins, links and
+local position coefficients in metres per unit of the upstream signal. Pass a Rise mesh or a
+Wilds `.mesh.241111606` with its optional `--mesh-stream` to resolve joint hashes.
+An unmatched hash retains a null joint. Wave phase and runtime input values remain external.
+`convert-weapon` separately bakes selected local tracks for a rig with aligned joint axes.
+Repeat `--motion` to select other slots. Use `--bone-map` for renamed joints.
+
+### Synchronized Rise impact effects and sounds
+
+Start with a MOTLIST 528 containing CLIP 43 point tracks. Inspect both the template and the target.
+The following example uses the Great Sword landing provider and two contacts in motion 117.
+Choose unused IDs in your own provider and audio banks.
+
+```powershell
+& $py -m tools clip cues plw_greatsword_100.motlist.528 --motion 102 --json
+& $py -m tools clip cues plw_greatsword_100.motlist.528 --motion 117 --effect 0-0 --json
+& $py -m tools clip add-cues plw_greatsword_100.motlist.528 --template-motion 102 --vfx-track 0 --sound-track 11 --cues hits.json -o out/plw_greatsword_100.motlist.528 --dry-run --json
+```
+
+Use a JSON array in `hits.json`. Track indices and occurrences start at zero. Each row adds
+an effect, a trigger or both. Anchors count opening keys in frame and track order on the original
+timeline. Paired range ends are ignored. A negative shift stops at frame zero. An explicit
+`frame` replaces `anchor`, `occurrence` and `shift`. Specify an offset when the anchor lacks
+an exact position. Use single-key templates without curves. Shared or overridden target slots
+require separate preparation.
+
+```json
+[
+  {"motion":117,"anchor":"0-0","occurrence":0,"shift":-2,"effect":"50-17811","offset":[-0.17,0,4.38],"scale":[1,1,1],"trigger":1712092501},
+  {"motion":117,"anchor":"0-0","occurrence":1,"shift":-2,"effect":"50-17810","scale":[1,1,1],"trigger":1712092500}
+]
+```
+
+Register each new element in the provider selected by the effect prefix. The example below
+adds the first contact. Repeat with the resulting provider as input for the next element.
+`--clear-groups` removes the cloned terrain selectors. Omit it to retain the group graph.
+`--effect-resource` updates a single v0 link and the PFB resource table. Supply the actual
+EFX separately. For repeatable builds, use a distinct `--guid` per element.
+
+```powershell
+& $py -m tools pfb element-add weapon.pfb.17 --donor landing.pfb.17 --clone 0 --new-id 17811 --clear-groups --color-enable --effect-resource vfx/custom/contact.efx -o out/weapon.pfb.17 --dry-run --json
+```
+
+For new audio, use a WEL 11 and matching split Wwise v140 banks. The template must route a
+single Play action through a one-item, non-looping container under a mixer to embedded Vorbis
+media. The original trigger and its sound remain available. Prepare Rise-compatible mono
+48 kHz Vorbis WEM files. Their paths resolve relative to `sounds.json`.
+
+```json
+[
+  {"trigger":1712092501,"event":3718926142,"action":721860356,"group":721860357,"sound":721860358,"source":721860359,"wem":"contact.wem"},
+  {"trigger":1712092500,"event":3718926141,"action":721860352,"group":721860353,"sound":721860354,"source":721860355,"wem":"impact.wem"}
+]
+```
+
+```powershell
+& $py -m tools audio add-one-shots pl_wp_g_swd_com.wel.11 --bank pl_wp_g_swd_com.bnk.2.x64 --media pl_wp_g_swd_com_media.bnk.2.x64 --template-trigger 1710458914 --cues sounds.json -o out/audio --dry-run --json
+```
+
+Remove `--dry-run` to publish each verified edit. The audio command writes all three
+original filenames into one directory. Place each under its original game-relative path.
 
 ### RCOL group ownership
 
@@ -612,7 +681,7 @@ converted files under `natives/STM`.
 
 | Input | Output | Requirements |
 | --- | --- | --- |
-| `.efx.6227468` | `.efx.2818730` | Supply native Rise effects with matching primitives and shaders using repeated `--template` options. |
+| `.efx.5571972`, `.efx.6227468` | `.efx.2818730` | Supply native Rise effects with matching primitives and shaders using repeated `--template` options. |
 | `.tex.241106027` | `.tex.28` | A resident single-image 2D texture with all mip levels. |
 | `.uvs.8` | `.uvs.7` | Valid texture indices and UV frames. Texture links are preserved. |
 | `.uvar.3` | `.uvar.3` | The external variable table must round-trip byte for byte. |
@@ -631,6 +700,11 @@ For a preview, add `--allow-approximations --dry-run --json` and review
 Remove `--dry-run` to write the candidate. The optional `--rotate-y-180` applies
 the hit direction correction to Transform3D and EmitterShape3D. External assets,
 material authoring and gameplay bindings require separate work.
+
+Use `--delay-expressions` to translate fixed rotation and size start delays into
+particle-age multipliers on active additive channels. Variable delays and existing
+overlapping animation clips or expressions require manual handling. They stop strict
+conversion or appear in the issues list with `--allow-approximations`.
 
 For `PtBehavior`, supply a native effect containing the same script. The
 converter matches property names and value layouts. Pass

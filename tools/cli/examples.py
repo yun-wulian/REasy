@@ -149,6 +149,16 @@ def _samples(path, args):
         data['donor'] = 'preset.json'
     if name == 'motion import-wilds':
         data['donor'] = 'donor.motlist.1296'
+    if name == 'motion convert-weapon':
+        data.update(source=str(args.source or 'wpg_sample.motlist.992'), mesh='weapon.mesh.2109148288',
+                    output='out/wpg_sample.motlist.528')
+    if name == 'clip add-cues':
+        data.update(cues='cues.json', template_motion='102', vfx_track='0', sound_track='11')
+    if name == 'audio add-one-shots':
+        data.update(source=str(args.source or 'sample.wel.11'), bank='sample.bnk.2.x64',
+                    media='sample_media.bnk.2.x64', template_trigger='1', cues='sounds.json')
+    if name == 'motion joint-graph':
+        data['source'] = str(args.source or 'sample.jntexprgraph.6')
     if name == 'motion import-lmt':
         data['donor'] = 'donor.lmt'
     if name == 'efx convert-sunbreak':

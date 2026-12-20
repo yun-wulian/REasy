@@ -1,4 +1,4 @@
-"""Extract one unskinned beta VFX LOD into a resident Rise MESH."""
+"""Extract one unskinned Wilds VFX LOD into a resident Rise MESH."""
 import math
 import struct
 
@@ -14,7 +14,15 @@ def beta_static_mesh(raw, *, streaming=None, lod_index=0):
         return struct.unpack_from('<Q', raw, at)[0]
 
     if len(raw) < 184 or struct.unpack_from('<3I', raw) != (0x4853454d, 240704828, len(raw)):
-        raise ValueError('Not the verified Ascendance resident MESH layout')
+        raise ValueError('Not the verified Wilds MESH layout')
+    if q(0x30) == 176 and q(0x38) == 0 and 176 < q(0x58) < q(0x28) < len(raw):
+        mesh = MeshFile()
+        mesh.read(raw, file_version=241111606, game='MHWilds', streaming_data=streaming)
+        if mesh.bones or len(mesh.meshes) != 1 or len(mesh.material_names) != 1:
+            raise ValueError('Expected a single-material static Wilds MESH')
+        if bool(mesh.streaming_buffer_count) != (streaming is not None):
+            raise ValueError('Streaming companion does not match the Wilds MESH')
+        return _static_lod(mesh.mesh_buffer, mesh.meshes[0], mesh.material_names[0], lod_index)
     # This beta moved the vertex/LOD pointers ahead of the optional-section table.
     # The stock released-Wilds header parser places them eight bytes earlier.
     if any(q(at) for at in (0x40, 0x48, 0x50, 0x58, 0x68, 0x78, 0x80, 0x90, 0x98, 0xb0)):
@@ -47,18 +55,22 @@ def beta_static_mesh(raw, *, streaming=None, lod_index=0):
     h.seek(q(0x38))
     data = MeshData(buffer)
     data.read(h, read_all_lods=True)
-    if (data.material_count, data.uv_count, data.integer_faces) != (1, 1, 0):
-        raise ValueError('Only one-material, UV0, 16-bit static VFX meshes are supported')
-    if not 0 <= lod_index < len(data.lods):
-        raise ValueError(f'MESH has no LOD {lod_index}')
-    select_lod(buffer, data, lod_index)
     material_index = struct.unpack_from('<H', raw, q(0x88))[0]
     name_ptr = struct.unpack_from('<Q', raw, q(0xa0) + material_index*8)[0]
     if name_ptr < 184 or name_ptr >= len(raw):
         raise ValueError('Invalid MESH material name pointer')
     name = raw[name_ptr:raw.index(b'\0', name_ptr)].decode('utf8')
+    return _static_lod(buffer, data, name, lod_index)
+
+
+def _static_lod(buffer, data, name, lod_index):
+    if (data.material_count, data.uv_count, data.integer_faces) != (1, 1, 0):
+        raise ValueError('Only one-material, UV0, 16-bit static VFX meshes are supported')
+    if not 0 <= lod_index < len(data.lods):
+        raise ValueError(f'MESH has no LOD {lod_index}')
     if not name:
         raise ValueError("Missing static mesh material name")
+    select_lod(buffer, data, lod_index)
     validate_static(buffer, data)
     return buffer, data, name
 
@@ -92,6 +104,7 @@ def select_lod(buffer, data, lod_index):
     buffer.streaming_buffer_headers.clear()
     buffer.streaming_buffer_count = 0
     buffer.index_counts_by_buffer = {0: len(payload.faces)}
+    buffer.vertex_counts_by_buffer = {0: vertices}
     buffer.vertex_buffer_size = len(payload.vertex_bytes)
     buffer.index_buffer_size = len(payload.face_bytes)
     buffer.total_buffer_size = buffer.vertex_buffer_size + buffer.index_buffer_size

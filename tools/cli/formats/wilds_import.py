@@ -9,6 +9,7 @@ Native poses, IK goals and the imported hold timeline are verified before writin
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 import sys
 
@@ -38,6 +39,32 @@ def motion_mapping(value):
         raise argparse.ArgumentTypeError('Use SOURCE_ID[:TARGET_ID], with IDs from 0 to 65535') from None
 
 from tools.cli.runtime import EditResult
+
+
+def configure_weapon(parser):
+    parser.add_argument('--mesh', required=True, type=Path, help='converted Rise weapon MESH 2109148288')
+    parser.add_argument('--bone-map', type=json.loads, help='JSON name map for aligned local axes. Use null to omit a joint')
+    parser.add_argument('--motion', required=True, action='append', type=motion_mapping, metavar='SOURCE_ID[:TARGET_ID]')
+    parser.add_argument('--omit-events', action='store_true', help='omit and report source event sequences')
+    parser.set_defaults(run=convert_weapon, extra_inputs=lambda args: (args.mesh,))
+
+
+def convert_weapon(args):
+    from file_handlers.mesh.mesh_file import MeshFile
+    from file_handlers.motion.decode import read_motlist
+    from file_handlers.motion.evaluation.mesh_adapter import rig_from_re_engine_mesh
+    from file_handlers.motion.mhr.weapon import convert_weapon_list
+    suffix = '.motlist.528'
+    if not args.output.name.lower().endswith(suffix):
+        raise MotionWriteError('Weapon output must end in .motlist.528')
+    mesh = MeshFile()
+    mesh.read(args.mesh.read_bytes(), file_version=2109148288, game='MHRise')
+    source = read_motlist(args.source.read_bytes())
+    mapping = [(src, src if dst is None else dst) for src, dst in args.motion]
+    raw, report = convert_weapon_list(source, rig_from_re_engine_mesh(mesh), mapping,
+                                     name=args.output.name[:-len(suffix)], bone_map=args.bone_map,
+                                     omit_events=args.omit_events)
+    return EditResult(raw, dict(motions=report))
 
 
 def configure_donor(parser, *, required=True):

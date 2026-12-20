@@ -1,4 +1,4 @@
-"""Ascendance EFX 6227468 to Sunbreak 2818730, using audited native templates."""
+"""Wilds sized EFX to Sunbreak 2818730, using audited native templates."""
 from collections import Counter
 from copy import deepcopy
 from dataclasses import dataclass
@@ -8,13 +8,21 @@ import struct
 
 from .efx_file import (EfxFile, EfxRecord, EfxField, EfxAttribute, EfxEntry,
                        schema_for_version, condition_enabled, field_class, write_record)
-from .editing import empty_file
+from .editing import empty_file, record_from_data
+from .expressions import compile_expression
 from .graph import scopes
 from .inspection import record_data
 from .sunbreak_schema import DEPTH_SCALARS
 from .sunbreak_validation import VERSION as TARGET_VERSION, audit_sunbreak
 
-SOURCE_VERSION = 6227468
+SOURCE_LAYOUT = 6227468
+SOURCE_VERSIONS = (5571972, 6227468)
+
+_DELAY_CHANNELS = {
+    'RotateAnim': ('RotationDelayFrame', ('RotationAddX', 'RotationAddY', 'RotationAddZ')),
+    'ScaleAnim': ('SizeDelayFrame', ('SizeScalarAdd', 'SizeXAdd', 'SizeYAdd', 'SizeZAdd')),
+}
+_PARTICLE_AGE = 2589222962
 
 
 class ConversionError(ValueError):
@@ -183,10 +191,11 @@ def depth_values(source):
 
 class Converter:
     def __init__(self, native_documents, *, allow_approximations=False, mesh_port=None,
-                 experimental_vfx=False, behavior_registry=None):
+                 experimental_vfx=False, behavior_registry=None, delay_expressions=False):
         if experimental_vfx and not allow_approximations:
             raise ConversionError('Experimental VFX requires --allow-approximations')
         self.experimental_vfx = experimental_vfx
+        self.delay_expressions = delay_expressions
         self.schema = schema_for_version(TARGET_VERSION)
         self.allow_approximations = allow_approximations
         self.issues = []
@@ -255,7 +264,7 @@ class Converter:
                                       for a in entry.attributes])
         return EfxEntry(entry.index, entry.name, entry.assignment, entry.name_hash, [], entry.original_name)
 
-    def record(self, source, definition=None, *, overrides=None, path='', bones=None):
+    def record(self, source, definition=None, *, overrides=None, path='', bones=None, handled=()):
         definition = definition or self.schema['Structs'].get(source.classname)
         if definition is None:
             raise ConversionError(f'{path}: No target structure {source.classname}')
@@ -311,7 +320,7 @@ class Converter:
         if simple not in ('EFXAttributeSpawn', 'EFXAttributeTypeNoDraw', 'DepthOperator',
                           'EFXAttributeTypeGpuBillboard', 'EFXAttributeTypeGpuRibbonLength',
                           'EFXAttributeTypeGpuRibbonFollow', 'RgbCommon'):
-            dropped = sorted(source.fields.keys() - fields.keys())
+            dropped = sorted(source.fields.keys() - fields.keys() - set(handled))
             if dropped:
                 self.issue(path, simple, 'No target fields for ' + ', '.join(dropped))
         result = EfxRecord(classname, fields, deepcopy(definition), TARGET_VERSION)
@@ -370,6 +379,34 @@ class Converter:
         result.fields['properties'].elements = None
         result['varCount'] = len(properties)
         return EfxAttribute(self.schema['AttributeTypes']['PtBehavior']['TypeID'], attr.name, attr.unique_id, result)
+
+    def _animation(self, attr, names, uid, path):
+        """Translate a Wilds fixed start into multipliers on the Rise particle clock."""
+        name, src = attr.name, attr.body
+        field, channels = _DELAY_CHANNELS[name]
+        delay, spread = src[field]
+        definition = self.schema['AttributeTypes'][name]
+        body = self.record(src, definition, handled=(field,), path=path)
+        result = [EfxAttribute(definition['TypeID'], name, attr.unique_id, body)]
+        if delay == spread == 0:
+            return result
+        expression = name + 'Expression'
+        if delay <= 0 or spread or delay > 2**24 or names.intersection(
+                (expression, name + 'Clip', name + 'DelayFrame')):
+            self.issue(path, field, 'Cannot replace a variable, overlapping or unrepresentable delay',
+                       delay=delay, spread=spread)
+            return result
+        # Each additive channel occupies two bits: base rate, then random rate.
+        mask = sum(1 << (2*i + j) for i, key in enumerate(channels)
+                   for j, value in enumerate(src[key]) if value)
+        if mask:
+            definition = self.schema['AttributeTypes'][expression]
+            slots = {d['Name']: 2 for d in definition['Fields'] if d['FieldType'] == 'S32'}
+            gate = compile_expression(f'remap(ext({_PARTICLE_AGE}), {delay-1}, {delay}, 0, 1)')
+            values = dict(slots, expressionBits=[mask], expressions={'expressions': [gate]*mask.bit_count()})
+            expr = record_from_data(TARGET_VERSION, definition['Classname'], values, definition)
+            result.append(EfxAttribute(definition['TypeID'], expression, uid, expr))
+        return result
 
     def attribute(self, attr, entry, path, bones=None):
         name, source = attr.name, attr.body
@@ -571,9 +608,9 @@ class Converter:
             detail = f' (excluded primitives: {", ".join(sorted(missing))})' if missing else ''
             return ConversionError(f'{path}: {reason}{detail}')
 
-        if source.version != SOURCE_VERSION:
-            raise ConversionError(f'Expected source EFX {SOURCE_VERSION}, got {source.version}')
-        if source.resource_version != SOURCE_VERSION:
+        if source.version != SOURCE_LAYOUT:
+            raise ConversionError(f'Expected source EFX layout {SOURCE_LAYOUT}, got {source.version}')
+        if source.resource_version not in SOURCE_VERSIONS:
             raise ConversionError('An inferred source version cannot be used for conversion')
         target = empty_file(TARGET_VERSION, source.dimension)
         if parent_bones is not None:
@@ -654,6 +691,11 @@ class Converter:
                         output.append(self._excluded(source, category, i, path, 'unsupported shader emitter', str(error)))
                         continue
                 for attr in entry.attributes:
+                    if self.delay_expressions and attr.name in _DELAY_CHANNELS:
+                        converted = self._animation(attr, names, next_uid, f'{path}/{category}/{i}/{attr.name}')
+                        attributes.extend(converted)
+                        next_uid += len(converted) - 1
+                        continue
                     converted = self.attribute(attr, entry, f'{path}/{category}/{i}/{attr.name}', target.effective_bones)
                     if converted is not None:
                         attributes.append(converted)

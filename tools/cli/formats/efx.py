@@ -3,13 +3,15 @@ import json
 from pathlib import Path
 
 from file_handlers.efx.efx_file import EfxFile
+from file_handlers.efx.ascendance_conversion import SOURCE_VERSIONS
 from file_handlers.efx.inspection import document_data
 from file_handlers.efx.format_registry import read_efx
 from file_handlers.efx.editing import EfxEditor, empty_file, references
 from tools.cli.runtime import EditResult, mutation_parser, read_parser
 
 EXPERIMENTAL_WARNING = 'Experimental VFX may not work in game.'
-SUNBREAK_FORMATS = {'.efx.6227468': '.efx.2818730', '.tex.241106027': '.tex.28',
+SUNBREAK_FORMATS = {**dict.fromkeys((f'.efx.{v}' for v in SOURCE_VERSIONS), '.efx.2818730'),
+                     '.tex.241106027': '.tex.28',
                      '.uvs.8': '.uvs.7', '.mesh.241111606': '.mesh.2109148288', '.uvar.3': '.uvar.3'}
 
 
@@ -49,7 +51,7 @@ def register_edits(commands):
     parser.add_argument('--game-dir', type=Path, help='also verify UVS, TEX, mesh and MDF links in Rise')
     parser.set_defaults(inspect=audit_sunbreak)
     parser = mutation_parser(commands, 'convert-sunbreak',
-                             'Convert one Ascendance EFX, TEX, UVS, UVAR or static VFX MESH to Rise. '
+                             'Convert one Wilds EFX (5571972 or 6227468), TEX, UVS, UVAR or static VFX MESH to Rise. '
                              'Convert linked resources separately.')
     parser.add_argument('--template', action='append', type=Path, default=[],
                         help='native Rise EFX (repeat for more renderers), or one compatible Rise MESH')
@@ -57,6 +59,8 @@ def register_edits(commands):
                         help='allow reported EFX substitutions and omissions, retaining all binary checks')
     parser.add_argument('--rotate-y-180', action='store_true',
                         help='apply hit direction correction to Transform3D and EmitterShape3D')
+    parser.add_argument('--delay-expressions', action='store_true',
+                        help='translate fixed Wilds rotation/scale delays into Rise particle-age expressions')
     parser.add_argument('--vfx-root', help='remap Art/VFX links in EFX and UVS to this relative Rise directory')
     parser.add_argument('--bone-map', type=json.loads, help='JSON joint map, use null to detach a binding')
     parser.add_argument('--behavior-registry', type=Path, help='target RSZ registry for additional native scalar behavior fields')
@@ -282,11 +286,11 @@ def convert_sunbreak(args):
     from file_handlers.efx.sunbreak_validation import audit_sunbreak as audit
     suffix = next((v for k, v in SUNBREAK_FORMATS.items() if args.source.name.lower().endswith(k)), None)
     if suffix is None:
-        raise ValueError('Unsupported Ascendance effect asset or source version')
+        raise ValueError('Unsupported Wilds effect asset or source version')
     if args.mesh_plan and suffix != '.efx.2818730':
-        raise ValueError('--mesh-plan requires an Ascendance EFX input')
+        raise ValueError('--mesh-plan requires a Wilds EFX input')
     if args.behavior_registry and suffix != '.efx.2818730':
-        raise ValueError('--behavior-registry requires an Ascendance EFX input')
+        raise ValueError('--behavior-registry requires a Wilds EFX input')
     if args.experimental_vfx and (suffix != '.efx.2818730' or not args.allow_approximations):
         raise ValueError('--experimental-vfx requires EFX and --allow-approximations')
     if (args.mesh_stream or args.lod_index is not None) and suffix != '.mesh.2109148288':
@@ -299,15 +303,15 @@ def convert_sunbreak(args):
     if paths.root and suffix not in ('.efx.2818730', '.uvs.7'):
         raise ValueError('--vfx-root applies only to EFX and UVS')
     if suffix == '.efx.2818730':
-        source = EfxFile.from_bytes(raw, version=6227468)
+        source = read_efx(raw, str(args.source), game='MHWilds')
         if source.build_validated() != raw:
-            raise ValueError('Ascendance EFX changed on round trip')
+            raise ValueError('Wilds EFX changed on round trip')
         port, effect_path = _mesh_port(args) if args.mesh_plan else (None, None)
         from utils.type_registry import TypeRegistry
         converter = Converter([load_editable(p) for p in args.template],
                               behavior_registry=TypeRegistry(str(args.behavior_registry)) if args.behavior_registry else None,
                               allow_approximations=args.allow_approximations, mesh_port=port,
-                              experimental_vfx=args.experimental_vfx)
+                              experimental_vfx=args.experimental_vfx, delay_expressions=args.delay_expressions)
         document = converter.document(source, direction=args.rotate_y_180, bone_map=args.bone_map)
         if port:
             result, counts = port.package(document, effect_path)
@@ -331,8 +335,8 @@ def convert_sunbreak(args):
         return EditResult(result, {**details, 'issues': converter.issues, 'links': paths.links,
                                    'bone_map': args.bone_map, 'rotate_y_180': args.rotate_y_180,
                                    'external_assets_verified': False})
-    if args.rotate_y_180 or args.allow_approximations or args.bone_map is not None:
-        raise ValueError('Joint, direction and approximation options apply only to EFX')
+    if args.rotate_y_180 or args.allow_approximations or args.bone_map is not None or args.delay_expressions:
+        raise ValueError('Joint, delay, direction and approximation options apply only to EFX')
     if suffix == '.mesh.2109148288':
         from file_handlers.efx.ascendance_mesh import build_rise_static_mesh
         if len(args.template) != 1 or not args.template[0].name.lower().endswith(suffix):

@@ -197,6 +197,55 @@ class SunbreakWireTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'mode 4'):
             Converter([], allow_approximations=True).document(EfxFile.from_bytes(depth(4), version=6227468))
 
+    def test_rotate_animation_expression_boundaries(self):
+        # Particle age remapped over frames 2..3, applied to X and Z speed.
+        age = 2589222962
+        step = struct.pack('<III fI II', 1, 6, age, 0., 2, 4, age)
+        step += b''.join(struct.pack('<If', 0, x) for x in (2., 3., 0., 1.))
+        step += struct.pack('<II', 3, 21)
+        body = struct.pack('<I12iI', 0x11, *([2] * 12), len(step) * 2) + step * 2
+        raw = effect((80, body), (82, bytes(64)))
+        self.assertEqual(audit_sunbreak(raw)['types'], {80: 1, 82: 1})
+        attrs = EfxFile.from_bytes(raw, version=2818730).entries[0].attributes
+        self.assertEqual([a.name for a in attrs], ['RotateAnimExpression', 'ScaleAnim'])
+        self.assertEqual(len(attrs[0].body['expressions']['expressions']), 2)
+        self.assertEqual(payload_size(80, bytes(4) + body), len(body) + 4)
+        with self.assertRaisesRegex(ValueError, 'truncated length'):
+            payload_size(80, bytes(59))
+
+    def test_delays_select_only_nonzero_rates_and_keep_the_original(self):
+        from file_handlers.efx.inspection import record_data
+        rotation = struct.pack('<I12f2i', 0, 1, .5, 0, 0, 3, 0, 1, 0, 1, 0, 1, 0, 3, 0)
+        scale = struct.pack('<16f2i', .1, .2, 1, 0, 3, 0, 1, 0, 0, 0, 1, 0, 0, .25, 1, 0, 5, 0)
+        raw = effect((87, rotation), (90, scale), beta=True)
+        source = EfxFile.from_bytes(raw, version=6227468)
+        result = Converter([], delay_expressions=True).document(source)
+        self.assertEqual(source.build_validated(), raw)
+        attrs = result.entries[0].attributes
+        self.assertEqual([(a.type_id, a.unique_id) for a in attrs], [(79, 1), (80, 3), (82, 2), (83, 4)])
+        for expr, mask, frame in [(attrs[1], 0x13, 3), (attrs[3], 0x87, 5)]:
+            body = record_data(expr.body)
+            self.assertEqual(body['expressionBits'], [mask])
+            curves = body['expressions']['expressions']
+            self.assertEqual(len(curves), mask.bit_count())
+            for curve in curves:
+                self.assertEqual(curve['parameters'][0]['parameterNameHash'], 2589222962)
+                self.assertEqual(curve['parameters'][0]['source'], 2)
+                self.assertEqual([c['data']['value'] for c in curve['components'][1:]],
+                                 [frame - 1, frame, 0, 1, 21])
+        self.assertEqual(result.build_validated(), EfxFile.from_bytes(
+            result.build_validated(), version=2818730).build_validated())
+
+    def test_variable_delay_requires_visible_approximation(self):
+        raw = effect((87, bytes(52) + struct.pack('<2i', 4, 2)), beta=True)
+        source = EfxFile.from_bytes(raw, version=6227468)
+        with self.assertRaisesRegex(ValueError, 'RotationDelayFrame'):
+            Converter([], delay_expressions=True).document(source)
+        converter = Converter([], delay_expressions=True, allow_approximations=True)
+        attrs = converter.document(source).entries[0].attributes
+        self.assertEqual([a.name for a in attrs], ['RotateAnim'])
+        self.assertEqual(converter.issues[0]['spread'], 2)
+
     def test_expression_id_168_is_not_depth(self):
         raw = effect((168, struct.pack('<I12iI', 0, *([2] * 12), 0)), (169, bytes(44)))
         self.assertEqual(audit_sunbreak(raw)['types'], {168: 1, 169: 1})
@@ -357,6 +406,29 @@ class ConversionCliTests(unittest.TestCase):
             self.assertEqual([x['parameter'] for x in report['details']['issues']], ['Count'])
             self.assertEqual(dst.read_bytes(), behavior('fx.A', [('Scale', .5), ('WidthFactor', 3)]))
 
+    def test_wilds_retail_requires_sized_layout_and_known_resource_version(self):
+        raw = depth(2)
+        retail = EfxFile.from_bytes(raw, version=5571972, game='MHWilds')
+        self.assertEqual((retail.resource_version, retail.version), (5571972, 6227468))
+        self.assertEqual(retail.build_validated(), raw)
+        expected = Converter([]).document(EfxFile.from_bytes(raw, version=6227468)).build_validated()
+        self.assertEqual(Converter([]).document(retail).build_validated(), expected)
+        for tag in (None, 9999999):
+            with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, 'inferred'):
+                Converter([]).document(EfxFile.from_bytes(raw, version=tag, game='MHWilds'))
+        with tempfile.TemporaryDirectory() as directory:
+            src = Path(directory) / 'retail.efx.5571972'
+            dst = Path(directory) / 'rise.efx.2818730'
+            src.write_bytes(raw)
+            cmd = ['convert-sunbreak', src, '-o', dst]
+            status, report = self.run_cli(*cmd)
+            self.assertEqual(status, 0, report)
+            self.assertEqual(dst.read_bytes(), expected)
+            for invalid in (raw[:-1], raw + b'\0', expected):
+                src.write_bytes(invalid)
+                self.assertEqual(self.run_cli(*cmd)[0], 2)
+                self.assertEqual(dst.read_bytes(), expected)
+
     def test_strict_conversion_dry_run_and_verified_publication(self):
         with tempfile.TemporaryDirectory() as directory:
             src = Path(directory) / 'beta.efx.6227468'
@@ -453,6 +525,25 @@ class ConversionCliTests(unittest.TestCase):
 
 
 class EffectAssetTests(unittest.TestCase):
+    def test_streaming_lod_keeps_its_own_vertex_count_when_made_resident(self):
+        from file_handlers.efx.ascendance_mesh import select_lod
+        from file_handlers.mesh.mesh_file import MeshBuffer, MeshBufferItemHeader, MeshBufferPayload, VertexBufferType
+        buffer = MeshBuffer(MeshMainVersion.MHWILDS)
+        headers = [MeshBufferItemHeader(VertexBufferType(tag), size, offset)
+                   for tag, size, offset in ((0, 12, 0), (1, 8, 36), (2, 4, 60))]
+        payload = MeshBufferPayload(vertex_bytes=bytes(72), face_bytes=struct.pack('<3H', 0, 1, 2),
+                                    buffer_headers=headers)
+        buffer.vertex_counts_by_buffer = {0: 1, 1: 3}
+        buffer.buffer_payloads = {1: payload}
+        buffer.finalize_payloads()
+        draw = SimpleNamespace(buffer_index=1)
+        lod = SimpleNamespace(mesh_groups=[SimpleNamespace(submeshes=[draw])])
+        select_lod(buffer, SimpleNamespace(lods=[lod]), 0)
+        self.assertEqual(draw.buffer_index, 0)
+        self.assertEqual(buffer.vertex_counts_by_buffer, {0: 3})
+        self.assertEqual(len(buffer.buffer_payloads[0].positions), 9)
+        self.assertEqual(list(buffer.buffer_payloads[0].colors), [255] * 12)
+
     def test_joint_exception_changes_only_binding_and_bone_table(self):
         from tests.test_efx import golden
         for target in ('R_Wrist_00', None):
